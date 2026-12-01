@@ -2,12 +2,22 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getConfigQueryKey } from '@/api/@tanstack/react-query.gen';
 import { fireEvent, render, screen, server, waitFor, within } from '@/test-utils';
-import { accountsHandlers, configFixture, trafficHandlers, trendsHandlers } from '@/test-utils/handlers';
+import {
+  accountsHandlers,
+  configFixture,
+  forecastsHandlers,
+  trafficHandlers,
+  trendsHandlers,
+} from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { AccountsPage } from './AccountsPage';
 
-/** Renders the page with the configuration the server would have injected. */
-function renderPage(controls = true): ReturnType<typeof render> {
+/**
+ * Renders the page with the configuration the server would have injected,
+ * and the server's forecasts unless a test set its own.
+ */
+function renderPage(controls = true, forecasts = forecastsHandlers.ok): ReturnType<typeof render> {
+  server.use(forecasts);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(getConfigQueryKey(), { ...configFixture, controls });
   return render(<AccountsPage />, client);
@@ -28,11 +38,14 @@ describe('AccountsPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
 
     const totals = within(await screen.findByRole('list', { name: 'Totals' }));
-    // Two Claude seats with 76% and 19% of the week used; one Codex seat with 66%.
-    expect(totals.getByRole('listitem', { name: 'Anthropic 7 Day' })).toHaveTextContent(
-      'Anthropic7 Day · 2 seats48%usednext 21h'
-    );
-    expect(totals.getByRole('listitem', { name: 'OpenAI Codex 7 days' })).toHaveTextContent('66%usedin 4d 14h');
+    // Two Claude seats with 76% and 19% of the week used; one Codex seat with 66%. Each line is the
+    // provider, the share and one verdict from the server's forecast; the window, the seats and the
+    // next reset are in its name.
+    const claude = (await totals.findByText('7 Day · 2 seats · next reset in 21h')).closest('li')!;
+    expect(claude).toHaveTextContent(/^Anthropic 7 Day · 2 seats · next reset in 21h48%used/);
+    expect(await within(claude).findByTestId('verdict')).toHaveTextContent(/^~31% wasted/);
+    const codex = totals.getByText('7 days · resets in 4d 14h').closest('li')!;
+    expect(within(codex).getByTestId('verdict')).toHaveTextContent(/^▲ out in 2d 9h/);
     // The API key reports no usage, so it has no total.
     expect(totals.getAllByRole('listitem')).toHaveLength(2);
 
@@ -186,5 +199,26 @@ describe('AccountsPage', () => {
     expect(every.querySelector('[data-chart="history"]')).not.toBeInTheDocument();
     expect(every.querySelectorAll('[data-chart="level"]')).toHaveLength(3);
     expect(container).toBeInTheDocument();
+  });
+
+  it('says when the forecast cannot be read, and shows none', async () => {
+    server.use(accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok);
+    renderPage(true, forecastsHandlers.down);
+
+    expect((await screen.findByText('Could not load the forecast')).closest('[role="alert"]')).toHaveTextContent(
+      'The lanes and totals show what is recorded only.'
+    );
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('verdict')).not.toBeInTheDocument();
+  });
+
+  it('shows no forecast, and no alarm, while it loads', async () => {
+    server.use(accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok);
+    renderPage(true, forecastsHandlers.pending);
+
+    await screen.findByRole('region', { name: 'Every account' });
+    expect(screen.queryByText('Could not load the forecast')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('verdict')).not.toBeInTheDocument();
   });
 });

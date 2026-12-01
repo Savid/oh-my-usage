@@ -19,7 +19,7 @@ const meta = {
   args: {
     account: seatFixture,
     trends: trendsFixture.trends,
-    start: NOW_MS - 7 * 24 * 3_600_000,
+    span: { start: NOW_MS - 7 * 24 * 3_600_000, end: NOW_MS + 3 * 24 * 3_600_000 },
     now: NOW_MS,
     controls: true,
   },
@@ -41,20 +41,6 @@ export const Default: Story = {
     // Taking work is the normal state and says nothing.
     await expect(canvas.queryByText('active')).not.toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-  },
-};
-
-export const Priority: Story = {
-  args: { priority: { standing: 'ranked', rank: 1, reason: 'reset lapses in 2d', position: 0 } },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('priority')).toHaveTextContent('1st · reset lapses in 2d');
-  },
-};
-
-export const HeldBack: Story = {
-  args: { priority: { standing: 'later', reason: '5h nearly full', position: 4 } },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('priority')).toHaveTextContent('later · 5h nearly full');
   },
 };
 
@@ -94,7 +80,8 @@ export const NoBrokerCredential: Story = {
 export const ResetLapsing: Story = {
   args: { account: lapsingSeatFixture },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('resets')).toHaveClass('text-warn');
+    // Drawn on the lane where its deadline falls, with how long is left.
+    await expect(canvas.getByTestId('lapsing')).toHaveTextContent('▲ spend 1 in 12h');
   },
 };
 
@@ -124,6 +111,7 @@ export const NothingRecorded: Story = {
   args: { trends: [] },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('article')).toHaveAttribute('data-chart', 'level');
+    await expect(canvas.getByTestId('lane')).toHaveTextContent('Nothing recorded yet');
   },
 };
 

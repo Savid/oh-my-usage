@@ -11,8 +11,10 @@ passing through. One static binary with the UI built in.
   <img src="docs/screenshots/accounts-light.png" alt="The accounts page: a line of figures for the fleet, a band with a total for each provider beside the gateway's live traffic, and a band for each account drawn over its last seven days, with its other windows drawn in its chart" width="800" />
 </picture>
 
-- **Accounts**: every account the gateway reports, with each usage window,
-  when it resets, and a week of history. Amber ▲ at 80% used, red ■ at 100%.
+- **Accounts**: every account the gateway reports on one shared timeline: a
+  week of history, now, and a forecast to each window's reset with its p10 to
+  p90 band; and for each provider whether its seats run dry before they reset
+  or how much capacity will reset unused. Amber ▲ at 80% used, red ■ at 100%.
 - **An account's page**: each window's pace and whether it runs out before it
   resets, its saved resets, and any blocks omp has put on it.
 - **Traffic** (needs the broker): requests, tokens and cost at API prices, by
@@ -125,6 +127,14 @@ startup.
   the live chart trails the gateway by up to fifteen. It is held in memory and
   fills again over ten minutes after a restart; until a minute is in, the
   accounts page shows the last hour by minute.
+- **Forecasts learn from four weeks.** Each window's forecast is an
+  hour-of-week profile of its use over up to four weeks of history (recent
+  weeks count most; one odd day barely moves it), scaled by how the last
+  twelve hours ran. Each hour is how often it is busy times what it burns when busy, so bursty use
+  is neither averaged away nor overstated. With under six hours of history, or
+  no use, there is none; with only hours of it, it says only that it may run
+  out. Pools of seats on different plans get no verdict.
+  `-retention` below four weeks shortens what it learns from.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
   saved Codex reset in omp also clears a pause.

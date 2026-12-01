@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type {
   AccountList,
+  ForecastList,
   Limit,
   Traffic,
   TrafficCounts,
@@ -10,6 +11,7 @@ import type {
   UsageTrendList,
 } from '@/api';
 import { configFixture } from './config';
+import { buildForecast } from './forecasts';
 
 // A gateway in full use, for looking at rather than testing against: two
 // Claude seats, a Codex seat, SuperGrok, OpenCode Go and an OpenRouter key,
@@ -494,10 +496,99 @@ const showcaseTraffic: Traffic = {
   ]),
 };
 
+/**
+ * Where each account is heading, as the server would forecast it: Ada's week
+ * climbing short of its limit, Grace paused and level, Codex running out
+ * before its week resets, SuperGrok and OpenCode Go barely touched. Hedy is
+ * idle, so has none. The pools: Claude wastes a little, Codex runs dry,
+ * SuperGrok leaves most of its month unused, OpenCode Go is on pace.
+ */
+const showcaseForecasts: ForecastList = {
+  forecasts: [
+    buildForecast(
+      {
+        accountId: '5e1ec7ed0000a001',
+        limitId: 'anthropic:7d',
+        used: 0.83,
+        perHour: 0.0015,
+        resetsIn: 4 * DAY + 2 * HOUR,
+      },
+      at
+    ),
+    buildForecast(
+      { accountId: '5e1ec7ed0000a002', limitId: 'anthropic:7d', used: 0.97, perHour: 0, resetsIn: 19 * HOUR },
+      at
+    ),
+    buildForecast(
+      {
+        accountId: '5e1ec7ed0000c001',
+        limitId: 'openai-codex:secondary',
+        used: 0.58,
+        perHour: 0.006,
+        resetsIn: 3 * DAY + 10 * HOUR,
+        weeks: 2.4,
+      },
+      at
+    ),
+    buildForecast(
+      {
+        accountId: '5e1ec7ed0000e001',
+        limitId: 'xai-oauth:included:1mo',
+        used: 0.22,
+        perHour: 0.0008,
+        resetsIn: 18 * DAY,
+        weeks: 0.6,
+      },
+      at
+    ),
+    buildForecast(
+      { accountId: '5e1ec7ed0000d001', limitId: 'monthly', used: 0.27, perHour: 0.0012, resetsIn: 12 * DAY },
+      at
+    ),
+  ],
+  pools: [
+    {
+      provider: 'anthropic',
+      limitId: 'anthropic:7d',
+      seats: 3,
+      horizonSeconds: 7 * 24 * 3600,
+      ahead: 0.66,
+      wasted: { p10: 0.09, p50: 0.16, p90: 0.24 },
+    },
+    {
+      provider: 'openai-codex',
+      limitId: 'openai-codex:secondary',
+      seats: 1,
+      horizonSeconds: 7 * 24 * 3600,
+      ahead: 1,
+      wasted: { p10: 0, p50: 0, p90: 0.03 },
+      runOutAt: at(70 * HOUR),
+    },
+    {
+      provider: 'xai-oauth',
+      limitId: 'xai-oauth:included:1mo',
+      seats: 1,
+      horizonSeconds: 30 * 24 * 3600,
+      ahead: 0.48,
+      wasted: { p10: 0.48, p50: 0.58, p90: 0.69 },
+    },
+    {
+      provider: 'opencode-go',
+      limitId: 'monthly',
+      seats: 1,
+      horizonSeconds: 30 * 24 * 3600,
+      ahead: 0.81,
+      wasted: { p10: 0, p50: 0.03, p90: 0.09 },
+    },
+  ],
+  skipped: [],
+};
+
 /** Everything the homepage asks for, answered with the showcase. */
 export const showcaseHandlers = [
   http.get('/api/v1/config', () => HttpResponse.json(configFixture)),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),
   http.get('/api/v1/traffic', () => HttpResponse.json(showcaseTraffic)),
+  http.get('/api/v1/forecasts', () => HttpResponse.json(showcaseForecasts)),
 ];

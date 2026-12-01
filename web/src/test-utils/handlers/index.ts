@@ -15,6 +15,7 @@ export {
   unreachableFixture,
 } from './accounts';
 export { configFixture, configHandlers } from './config';
+export { buildForecast, forecastsFixture, forecastsHandlers } from './forecasts';
 export { showcaseHandlers } from './showcase';
 export {
   quietTrafficFixture,

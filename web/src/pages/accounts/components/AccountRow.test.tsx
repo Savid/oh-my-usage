@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountList } from '@/api';
-import { listAccountsQueryKey } from '@/api/@tanstack/react-query.gen';
+import { listAccountsQueryKey, listForecastsQueryKey } from '@/api/@tanstack/react-query.gen';
 import { fireEvent, render, screen, server, waitFor, within } from '@/test-utils';
 import {
   accountsFixture,
+  buildForecast,
+  forecastsFixture,
   keyFixture,
   lapsingSeatFixture,
   pausedSeatFixture,
@@ -15,10 +17,12 @@ import {
 import { at, NOW_MS } from '@/test-utils/time';
 import { AccountRow } from './AccountRow';
 
-const base = { trends: trendsFixture.trends, start: NOW_MS - 7 * 24 * 3_600_000, now: NOW_MS, controls: true };
+const DAY = 24 * 3_600_000;
+const span = { start: NOW_MS - 7 * DAY, end: NOW_MS + 7 * DAY };
+const base = { trends: trendsFixture.trends, span, now: NOW_MS, controls: true };
 
 describe('AccountRow', () => {
-  it('leads with how much of the main window is used, over a chart of it', () => {
+  it('leads with how much of the main window is used, beside its lane', () => {
     render(<AccountRow {...base} account={seatFixture} />);
 
     const row = screen.getByRole('article', { name: 'one@example.com' });
@@ -34,57 +38,58 @@ describe('AccountRow', () => {
       'One Org · $200/mo · 2 saved resets, 1 usable now; the first lapses in 28d · +10.7%/day'
     );
     // Saved resets that are not about to lapse are not on the row.
-    expect(within(row).queryByTestId('resets')).not.toBeInTheDocument();
-    // Both weekly windows reset together; the first listed leads.
-    expect(row).toHaveTextContent('76%used');
-    expect(row).toHaveTextContent(/7 Day · resets in 21h.* · Fable ▲ 92%$/);
+    expect(within(row).queryByTestId('lapsing')).not.toBeInTheDocument();
+    // Both weekly windows reset together; the first listed leads. The figure stands alone; its
+    // window and reset are on the lane, drawn and heard.
+    expect(row).toHaveTextContent('76% used');
+    expect(within(row).getByText('7 Day: 76% used, resets in 21h.')).toBeInTheDocument();
+    expect(within(row).getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
     expect(row).toHaveAttribute('data-severity', 'normal');
     expect(row).toHaveAttribute('data-chart', 'history');
     // Taking work is the normal state and says nothing.
     expect(within(row).queryByText('active')).not.toBeInTheDocument();
   });
 
-  it('draws the main window alone, and names the others in words under the name, never over the chart', () => {
+  it('says nothing under the name that its lane draws', () => {
     render(<AccountRow {...base} account={seatFixture} />);
 
-    // Nothing but the main window's line and glow in the chart.
-    expect(screen.getByTestId('history').querySelector('[data-window]')).toBeNull();
-    expect(screen.getByTestId('history').querySelector('span')).toBeNull();
+    const heading = screen.getByRole('heading', { level: 3 });
+    const gutter = heading.closest('article')!.firstElementChild!;
+    expect(gutter).not.toHaveTextContent(/resets in|7 Day|Fable|left/);
+  });
 
+  it('draws the other windows as strips at the foot of its lane, and says every one', () => {
+    render(<AccountRow {...base} account={seatFixture} />);
+
+    // A window that reports no share gets no strip; it is still heard.
+    const lane = screen.getByTestId('lane');
+    expect([...lane.querySelectorAll('[data-strip]')].map(strip => strip.getAttribute('data-strip'))).toEqual([
+      'anthropic:7d:fable',
+    ]);
     const items = within(screen.getByRole('list', { name: 'Other windows' })).getAllByRole('listitem');
-    expect(items.map(item => item.querySelector('.sr-only')?.textContent)).toEqual([
+    expect(items.map(item => item.textContent)).toEqual([
       '5 Hour: not reported',
       '7 Day Fable: 92% used, near its limit, resets in 21h',
     ]);
-    // A window with nothing reported says nothing worth showing; it is still heard.
-    expect(items[0]).toHaveClass('sr-only');
-    // Fable: its share, marked, in the colour of its state; it resets with the main window, so not when.
-    expect(items[1]!.querySelector('.font-semibold')).toHaveTextContent('▲ 92%');
-    expect(items[1]!.querySelector('.font-semibold')).toHaveClass('text-warn');
-    expect(items[1]).toHaveTextContent(/ · Fable ▲ 92%$/);
+    // Its name and share are read where the pointer is.
+    expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
-  it('says when another window resets apart from the main one', () => {
+  it('reads the strips where the pointer is', () => {
+    render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+% · Fable \d+%$/);
+  });
+
+  it('hatches a spent window, and says when it resets', () => {
     render(<AccountRow {...base} account={pausedSeatFixture} />);
 
-    // Heard, and on the account's page; the row keeps to the share.
+    // Spent is a hatch as well as a colour.
+    const strip = screen.getByTestId('lane').querySelector('[data-strip="anthropic:5h"]')!;
+    expect(strip).toHaveAttribute('data-spent', 'true');
+    expect(strip.querySelector('rect[fill^="url(#"]')).not.toBeNull();
     const item = within(screen.getByRole('list', { name: 'Other windows' })).getAllByRole('listitem')[0]!;
-    expect(item.querySelector('.sr-only')).toHaveTextContent(/resets in 2h$/);
-    expect(item.querySelector('[aria-hidden]')).not.toHaveTextContent('in 2h');
-  });
-
-  it('keeps a window with nothing used out of sight', () => {
-    const idle = {
-      ...seatFixture,
-      limits: seatFixture.limits.map(limit =>
-        limit.id === 'anthropic:7d:fable' ? { ...limit, usedFraction: 0 } : limit
-      ),
-    };
-    render(<AccountRow {...base} account={idle} />);
-
-    for (const item of within(screen.getByRole('list', { name: 'Other windows' })).getAllByRole('listitem')) {
-      expect(item).toHaveClass('sr-only');
-    }
+    expect(item).toHaveTextContent(/resets in 2h$/);
   });
 
   it('lists the other windows when there is no chart', () => {
@@ -97,24 +102,33 @@ describe('AccountRow', () => {
     expect(screen.getByRole('list', { name: 'Other windows' })).toBeInTheDocument();
   });
 
-  it('gives the chart the rest of the row on a wide screen, clear of the words', () => {
-    render(<AccountRow {...base} account={seatFixture} />);
+  it('draws the record up to now, then the server forecast to its reset and the drop after it', () => {
+    render(<AccountRow {...base} account={seatFixture} forecast={forecastsFixture.forecasts[0]} />);
 
-    // It runs from where the name's column ends to the row's end: nothing written sits on it.
-    expect(screen.getByTestId('history')).toHaveClass('lg:left-134');
+    const lane = screen.getByTestId('lane');
+    // Now is the middle of a span a week either side; the forecast starts there.
+    expect(within(lane).getByTestId('forecast').getAttribute('d')).toMatch(/^M480\.0 /);
+    expect(within(lane).getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
+    expect(within(lane).queryByTestId('held')).not.toBeInTheDocument();
+    // Its band about the path, and the path dropping to nothing at the reset.
+    expect(within(lane).getByTestId('band')).toBeInTheDocument();
+    expect(within(lane).getByTestId('forecast').getAttribute('d')).toMatch(/ L540\.0 [\d.]+$/);
   });
 
-  it("draws the chart as a strip along a narrow row's foot, and from where the words end on a wide one", () => {
+  it('makes up no forecast when the server has none', () => {
     render(<AccountRow {...base} account={seatFixture} />);
 
-    expect(screen.getByTestId('history')).toHaveClass(
-      'inset-x-0',
-      'bottom-0',
-      'h-7',
-      'lg:top-0',
-      'lg:left-134',
-      'lg:right-3'
-    );
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('band')).not.toBeInTheDocument();
+    // The reset is still marked: it is the provider's word, not a forecast.
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
+  });
+
+  it('points at a reset beyond the span from its edge', () => {
+    const month = { id: 'codex:30d', label: '30 days', usedFraction: 0.2, resetsAt: at(18 * DAY) };
+    render(<AccountRow {...base} account={{ ...strayFixture, limits: [month] }} />);
+
+    expect(screen.getByTestId('reset')).toHaveTextContent('30d ↻ in 18d →');
   });
 
   it('leaves out the list when there are no other windows', () => {
@@ -132,7 +146,7 @@ describe('AccountRow', () => {
     );
 
     expect(screen.getByRole('article')).toHaveAttribute('data-severity', 'warn');
-    expect(screen.getByRole('article')).toHaveTextContent('▲90%used, near its limit');
+    expect(screen.getByRole('article')).toHaveTextContent('▲90% used, near its limit');
 
     rerender(
       <AccountRow
@@ -143,10 +157,10 @@ describe('AccountRow', () => {
 
     expect(screen.getByRole('article')).toHaveAttribute('data-severity', 'danger');
     // Overage shows as it is.
-    expect(screen.getByRole('article')).toHaveTextContent('■130%used, spent');
+    expect(screen.getByRole('article')).toHaveTextContent('■130% used, spent');
   });
 
-  it('starts its chart where its own history starts', () => {
+  it('draws its record on the span every row shares', () => {
     const { container } = render(
       <AccountRow
         {...base}
@@ -164,19 +178,17 @@ describe('AccountRow', () => {
       />
     );
 
-    // Two hours of history in a seven-day period: the line still runs edge to edge.
-    expect(container.querySelector('[data-testid="history"] path:nth-of-type(2)')).toHaveAttribute(
-      'd',
-      'M0.00 40.00 L50.00 30.25 L100.00 20.50'
-    );
+    // Two hours of history on a fortnight's span: it ends at now, in the middle, where every row's does.
+    const line = container.querySelector('[data-testid="lane"] path[fill="none"]');
+    expect(line).toHaveAttribute('d', 'M474.3 92.0 L477.1 73.0 L480.0 54.0');
   });
 
-  it('draws a level and no line when nothing is recorded', () => {
-    const { container } = render(<AccountRow {...base} trends={[]} account={seatFixture} />);
+  it('draws where it stands now and no record when nothing is recorded', () => {
+    render(<AccountRow {...base} trends={[]} account={seatFixture} />);
 
     expect(screen.getByRole('article')).toHaveAttribute('data-chart', 'level');
-    // The row's own chart, not the provider's mark: a glow and no line.
-    expect(container.querySelectorAll('[data-testid="history"] path')).toHaveLength(1);
+    expect(screen.getByTestId('lane')).toHaveTextContent('Nothing recorded yet');
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
   });
 
   it('marks a paused account and offers to resume it', () => {
@@ -191,12 +203,15 @@ describe('AccountRow', () => {
     expect(control).toHaveClass('text-warn');
     expect(control).not.toHaveClass('pointer-fine:opacity-0');
     expect(control).toHaveAttribute('title', 'Resume: let omp send it traffic');
+    // Its forecast holds level, hatched, while it is paused.
+    expect(screen.getByTestId('held')).toHaveTextContent('paused · holds');
   });
 
   it("names omp's own block when the account is not paused", () => {
     render(<AccountRow {...base} account={{ ...pausedSeatFixture, paused: false }} />);
 
     expect(screen.getByText('blocked 2h')).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByTestId('held')).toHaveTextContent('blocked 2h · holds');
   });
 
   it('offers no pause without a broker or without a credential', () => {
@@ -215,45 +230,23 @@ describe('AccountRow', () => {
     );
   });
 
-  it('leads with a saved reset that lapses before its window resets, marked', () => {
+  it('marks a saved reset that lapses before its window resets on its lane, with how long is left', () => {
     render(<AccountRow {...base} account={lapsingSeatFixture} />);
 
     const row = screen.getByRole('article', { name: 'one@example.com' });
-    const alarm = within(row).getByTestId('resets');
-    expect(alarm).toHaveClass('text-warn');
-    expect(alarm.querySelector('[aria-hidden]')).toHaveTextContent('▲ spend 1 in 12h');
-    expect(alarm).toHaveAttribute(
-      'title',
-      '2 saved resets, 1 usable now: spend one within 12h, before its window resets, or lose it'
-    );
+    expect(within(row).getByTestId('lapsing')).toHaveTextContent('▲ spend 1 in 12h');
+    expect(
+      within(row).getByText('Saved reset: spend one within 12h, before its window resets, or lose it.')
+    ).toBeInTheDocument();
     // The main window's own state is not changed by it.
     expect(row).toHaveAttribute('data-severity', 'normal');
   });
 
-  it('says where the gateway picks it and why, or only where when its state already says why', () => {
-    const { rerender } = render(
-      <AccountRow
-        {...base}
-        account={seatFixture}
-        priority={{ standing: 'ranked', rank: 1, reason: 'reset lapses in 2d', position: 0 }}
-      />
-    );
-    expect(screen.getByTestId('priority')).toHaveTextContent('Gateway pick: 1st · reset lapses in 2d');
-    // Information, in blue, for an account the gateway picks; grey for one it holds back.
-    expect(screen.getByTestId('priority')).toHaveClass('bg-info-subtle', 'text-info');
+  it('says nothing of where the gateway picks it: the list is in that order', () => {
+    render(<AccountRow {...base} account={seatFixture} />);
 
-    rerender(
-      <AccountRow
-        {...base}
-        account={pausedSeatFixture}
-        priority={{ standing: 'last', reason: 'paused', position: 3 }}
-      />
-    );
-    expect(screen.getByTestId('priority')).toHaveTextContent(/^Gateway pick: last$/);
-    expect(screen.getByTestId('priority')).toHaveClass('bg-raised', 'text-muted');
-
-    rerender(<AccountRow {...base} account={keyFixture} />);
     expect(screen.queryByTestId('priority')).not.toBeInTheDocument();
+    expect(screen.getByRole('article')).not.toHaveTextContent(/Gateway pick|1st/);
   });
 
   it('leaves out an organisation named after the account', () => {
@@ -271,7 +264,7 @@ describe('AccountRow', () => {
     render(<AccountRow {...base} account={{ ...seatFixture, resets: undefined, fetchedAt: at(-40 * 60_000) }} />);
 
     // Old usage says so on the row, at every width.
-    expect(screen.getByRole('article')).toHaveTextContent(/ · usage 40m old$/);
+    expect(screen.getByRole('article')).toHaveTextContent('usage 40m old');
   });
 
   it('says when an account reports no usage', () => {
@@ -280,6 +273,29 @@ describe('AccountRow', () => {
     const row = screen.getByRole('article', { name: 'OpenRouter API key' });
     expect(row).toHaveTextContent('no usage reported');
     expect(row).toHaveAttribute('data-chart', 'none');
+    expect(screen.getByTestId('lane')).toHaveTextContent('No usage window reported');
+  });
+
+  it("draws its provider's traffic in the lane when it reports no usage", () => {
+    const hours = {
+      start: at(-3 * 3_600_000),
+      stepSeconds: 3600,
+      steps: 3,
+      providers: [
+        {
+          provider: 'openrouter',
+          requests: [4, 0, 12],
+          inputTokens: [0, 0, 0],
+          outputTokens: [0, 0, 0],
+          cacheReadTokens: [0, 0, 0],
+          cacheWriteTokens: [0, 0, 0],
+          costUsd: [0, 0, 0],
+        },
+      ],
+    };
+    render(<AccountRow {...base} account={keyFixture} traffic={hours} />);
+
+    expect(screen.getByTestId('lane')).toHaveTextContent('Requests an hour · 16 in 24h');
   });
 
   it('pauses the account and writes the answer into the account list', async () => {
@@ -288,7 +304,7 @@ describe('AccountRow', () => {
     client.setQueryData(listAccountsQueryKey(), accountsFixture);
 
     const control = screen.getByRole('button', { name: 'Pause' });
-    // With a mouse it waits for the row to be pointed at, so the chart runs clear.
+    // With a mouse it waits for the row to be pointed at.
     expect(control).toHaveClass('pointer-fine:opacity-0', 'pointer-fine:group-hover:opacity-100');
     expect(control).toHaveAttribute('title', "Pause: move omp's traffic off it");
     fireEvent.click(control);
@@ -297,6 +313,16 @@ describe('AccountRow', () => {
       const list = client.getQueryData<AccountList>(listAccountsQueryKey());
       expect(list?.accounts.map(account => account.paused)).toEqual([true, true, false, false]);
     });
+  });
+
+  it('reads the forecasts again once a pause is through', async () => {
+    server.use(pauseHandlers.ok);
+    const { client } = render(<AccountRow {...base} account={seatFixture} />);
+    client.setQueryData(listForecastsQueryKey(), forecastsFixture);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+    await waitFor(() => expect(client.getQueryState(listForecastsQueryKey())?.isInvalidated).toBe(true));
   });
 
   it('disables the control while a change is on its way', async () => {
@@ -327,7 +353,7 @@ describe('AccountRow', () => {
 });
 
 describe('AccountRow, looking ahead', () => {
-  it('keeps the pace to the second look, and never shows a forecast', () => {
+  it('keeps the pace to the second look, and draws the forecast on the lane, not in words', () => {
     const week = {
       id: 'codex:7d',
       label: '7 days',
@@ -343,13 +369,26 @@ describe('AccountRow, looking ahead', () => {
         { at: at(-3_600_000), usedFraction: 0.48 },
       ],
     };
+    // The server's forecast: two points an hour with half left.
+    const ahead = buildForecast({
+      accountId: strayFixture.id,
+      limitId: 'codex:7d',
+      used: 0.5,
+      perHour: 0.02,
+      resetsIn: 50 * 3_600_000,
+    });
     const { rerender } = render(
-      <AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[climbing]} />
+      <AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[climbing]} forecast={ahead} />
     );
 
-    // Two points an hour with half left would run out a day before the reset: the row says neither.
-    expect(screen.getByRole('article')).toHaveTextContent(/7 days · resets in 2d 2h$/);
+    // It runs out a day before the reset: the gutter does not say so, the lane flags it, and a
+    // screen reader hears it, with what the forecast rests on.
+    expect(screen.getByRole('article')).toHaveTextContent('7 days: 50% used, resets in 2d 2h.');
     expect(screen.getByRole('article')).not.toHaveTextContent('▲');
+    expect(screen.getByTestId('runout')).toHaveTextContent('■ out 1d 1h');
+    expect(screen.getByRole('article')).toHaveTextContent(
+      '7 days: at this pace it runs out in 1d 1h, 1d 1h before it resets; based on 4 wk.'
+    );
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
       'pro · 1 saved reset; the first lapses in 30d · +2.0%/h'
@@ -357,6 +396,8 @@ describe('AccountRow, looking ahead', () => {
 
     const flat = { ...climbing, points: climbing.points.map(point => ({ ...point, usedFraction: 0.5 })) };
     rerender(<AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[flat]} />);
+    // Without a forecast, no run-out is made up.
+    expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
       'pro · 1 saved reset; the first lapses in 30d'

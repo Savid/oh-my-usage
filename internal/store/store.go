@@ -252,6 +252,62 @@ func (s *Store) History(ctx context.Context, accountID string, since time.Time) 
 	return samples, nil
 }
 
+// Reading is a limit's used share at a moment, with the reset reported then:
+// what a forecast reads, and nothing more.
+type Reading struct {
+	AccountID string
+	LimitID   string
+	At        time.Time
+	Used      float64
+	// ResetsAt is zero when the provider gave no reset time.
+	ResetsAt time.Time
+}
+
+// EachReading calls each with every limit's readings at or after since,
+// thinned to the last in each step of time, by account, limit and time. It
+// streams the rows rather than gathering them, and reads only the columns a
+// forecast needs.
+func (s *Store) EachReading(ctx context.Context, since time.Time, step time.Duration, each func(Reading)) error {
+	// SQLite takes the bare columns of a MAX() group from the row that holds
+	// the maximum: the last sample in each step.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT account_id, limit_id, MAX(recorded_at), used_fraction, resets_at
+		FROM usage_samples
+		WHERE recorded_at >= ?
+		GROUP BY account_id, limit_id, recorded_at / ?
+		ORDER BY account_id, limit_id, MAX(recorded_at)`, since.UnixMilli(), max(1, step.Milliseconds()))
+	if err != nil {
+		return fmt.Errorf("query readings: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var (
+			reading    Reading
+			recordedAt int64
+			resetsAt   sql.NullInt64
+		)
+
+		if err = rows.Scan(&reading.AccountID, &reading.LimitID, &recordedAt, &reading.Used, &resetsAt); err != nil {
+			return fmt.Errorf("scan reading: %w", err)
+		}
+
+		reading.At = time.UnixMilli(recordedAt).UTC()
+		if resetsAt.Valid {
+			reading.ResetsAt = time.UnixMilli(resetsAt.Int64).UTC()
+		}
+
+		each(reading)
+	}
+
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("read readings: %w", err)
+	}
+
+	return nil
+}
+
 // Trend is one limit of one account over time, oldest first.
 type Trend struct {
 	AccountID string

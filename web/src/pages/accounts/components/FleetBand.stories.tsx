@@ -60,6 +60,42 @@ export const Default: Story = {
   },
 };
 
+/** Whether each pool lasts: Claude wastes some, Codex runs out, OpenCode Go has no forecast. */
+export const WithForecasts: Story = {
+  args: {
+    forecasts: new Map([
+      [
+        'anthropic',
+        {
+          provider: 'anthropic',
+          limitId: 'anthropic:7d',
+          seats: 8,
+          horizonSeconds: 7 * 24 * 3600,
+          ahead: 0.49,
+          wasted: { p10: 0.15, p50: 0.22, p90: 0.3 },
+        },
+      ],
+      [
+        'openai-codex',
+        {
+          provider: 'openai-codex',
+          limitId: 'codex:7d',
+          seats: 1,
+          horizonSeconds: 7 * 24 * 3600,
+          ahead: 1,
+          wasted: { p10: 0, p50: 0, p90: 0 },
+          runOutAt: at(30 * HOUR),
+        },
+      ],
+    ]),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('listitem', { name: /^Anthropic 7 Day/ })).toHaveTextContent('~22% wasted');
+    await expect(canvas.getByRole('listitem', { name: /^OpenAI Codex 7 days/ })).toHaveTextContent('▲ out in 1d 6h');
+    await expect(canvas.getByRole('listitem', { name: /^OpenCode Go Monthly/ })).not.toHaveTextContent('wasted');
+  },
+};
+
 /** No broker: the totals have the band to themselves, and nothing is said about traffic. */
 export const WithoutBroker: Story = {
   args: { traffic: { ...trafficFixture, available: false } },

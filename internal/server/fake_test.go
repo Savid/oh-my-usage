@@ -114,9 +114,12 @@ type fakeHistory struct {
 	samples []store.Sample
 	trends  []store.Trend
 	err     error
-	// since and until are the bounds of the last read; steps its thinning.
+	// since and until are the bounds of the last read; steps its thinning,
+	// step the readings' and reads how many there were.
 	since, until time.Time
 	steps        int
+	step         time.Duration
+	reads        int
 }
 
 func (h *fakeHistory) Trends(_ context.Context, since, until time.Time, steps int) ([]store.Trend, error) {
@@ -147,6 +150,31 @@ func (h *fakeHistory) History(_ context.Context, accountID string, since time.Ti
 	}
 
 	return h.samples, nil
+}
+
+func (h *fakeHistory) EachReading(
+	ctx context.Context, since time.Time, step time.Duration, each func(store.Reading),
+) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.since, h.step = since, step
+	h.reads++
+
+	if h.err != nil {
+		return h.err
+	}
+
+	// A request that has gone away must not fail the computation it started.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	for _, s := range h.samples {
+		each(store.Reading{AccountID: s.AccountID, LimitID: s.LimitID, At: s.At, Used: s.UsedFraction, ResetsAt: s.ResetsAt})
+	}
+
+	return nil
 }
 
 var errBoom = errors.New("boom")

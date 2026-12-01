@@ -138,6 +138,36 @@ paths:
                 $ref: '#/components/schemas/UsageTrendList'
         default:
           $ref: '#/components/responses/Problem'
+  /api/v1/forecasts:
+    get:
+      operationId: listForecasts
+      tags: [accounts]
+      summary: Read where every limit and every pool of seats is heading
+      description: >-
+        For each limit with a usage share, the projected share from now to
+        its reset with a p10 to p90 band, learnt from up to four weeks of its
+        recorded usage: an hour-of-week profile, weighted to recent weeks,
+        robust to an unusual day, pooled towards the hour of day where
+        history is thin, and scaled by how the last hours ran. A paused
+        account projects no burn. A limit with too little history, no use,
+        or old usage has no forecast and is left out. For each provider's
+        window across its accounts, a simulation of the pool to one window
+        ahead, the gateway moving demand to the seat that resets soonest:
+        how much capacity resets unused, and when, if ever, no seat has any
+        left, a held seat's demand moving to the others. A pool is left out,
+        and listed with the reason, when a seat that is not idle has no
+        forecast or old usage, or when its seats are on different plans.
+        Forecasts are computed at most once a minute, and again when an
+        account is paused, resumed or blocked.
+      responses:
+        '200':
+          description: The forecasts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastList'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/v1/traffic:
     get:
       operationId: getTraffic
@@ -456,6 +486,152 @@ components:
           type: string
           format: date-time
         usedFraction:
+          type: number
+          minimum: 0
+    ForecastList:
+      type: object
+      required: [forecasts, pools, skipped]
+      properties:
+        forecasts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LimitForecast'
+        pools:
+          type: array
+          items:
+            $ref: '#/components/schemas/PoolForecast'
+        skipped:
+          type: array
+          description: The pools with no forecast, and why.
+          items:
+            $ref: '#/components/schemas/SkippedPool'
+    SkippedPool:
+      type: object
+      description: A pool left unsimulated.
+      required: [provider, limitId, reason]
+      properties:
+        provider:
+          type: string
+        limitId:
+          type: string
+        reason:
+          type: string
+          enum: [mixed-plans, insufficient-history, stale-usage]
+          description: >-
+            `mixed-plans`: its seats are on different plans, whose capacities
+            are not known to compare; `insufficient-history`: a seat that is
+            not idle has too little history; `stale-usage`: a seat's usage is
+            old.
+    LimitForecast:
+      type: object
+      description: Where one limit of one account is heading.
+      required: [accountId, limitId, basis, points]
+      properties:
+        accountId:
+          type: string
+        limitId:
+          type: string
+        basis:
+          $ref: '#/components/schemas/ForecastBasis'
+        points:
+          type: array
+          description: >-
+            From now, hourly, to the reset (or a week ahead without one),
+            ending early at the moment the p50 reaches 100%. Shares stop at 1.
+          items:
+            $ref: '#/components/schemas/ForecastPoint'
+        runOutAt:
+          type: string
+          format: date-time
+          description: When the p50 reaches 100% before the reset. Absent when it does not.
+        mayRunOutAt:
+          type: string
+          format: date-time
+          description: >-
+            When the p90 reaches 100% before the reset, if the p50 does not or
+            does later. Absent otherwise.
+    ForecastBasis:
+      type: object
+      description: What a forecast rests on.
+      required: [kind, weeks, hours]
+      properties:
+        kind:
+          type: string
+          enum: [weekly, daily, recent]
+          description: >-
+            `weekly`: a week or more of history, an hour-of-week profile;
+            `daily`: a day or more, mostly the hour of day; `recent`: less.
+        weeks:
+          type: number
+          minimum: 0
+          description: How far back the history reaches, in weeks.
+        hours:
+          type: number
+          minimum: 0
+          description: How many hours of it were observed.
+    ForecastPoint:
+      type: object
+      required: [at, p10, p50, p90]
+      properties:
+        at:
+          type: string
+          format: date-time
+        p10:
+          type: number
+          minimum: 0
+        p50:
+          type: number
+          minimum: 0
+        p90:
+          type: number
+          minimum: 0
+    PoolForecast:
+      type: object
+      description: >-
+        One provider's window across its accounts, simulated hour by hour to
+        one window ahead.
+      required: [provider, limitId, seats, horizonSeconds, ahead, wasted]
+      properties:
+        provider:
+          type: string
+        limitId:
+          type: string
+        seats:
+          type: integer
+          minimum: 1
+        horizonSeconds:
+          type: integer
+          minimum: 1
+          description: How far ahead it was run.
+        ahead:
+          type: number
+          minimum: 0
+          description: The pool's used share, at p50, just before capacity first comes back.
+        wasted:
+          $ref: '#/components/schemas/WasteRange'
+        runOutAt:
+          type: string
+          format: date-time
+          description: When, at p50, no seat has capacity left. Absent when never.
+        mayRunOutAt:
+          type: string
+          format: date-time
+          description: When, at p90 demand, no seat has capacity left, if the p50 never runs out. Absent otherwise.
+    WasteRange:
+      type: object
+      description: >-
+        Capacity that resets unused within the horizon, as a share of one
+        window's capacity of the whole pool. `p10` is the least waste (busy
+        demand), `p90` the most (quiet demand).
+      required: [p10, p50, p90]
+      properties:
+        p10:
+          type: number
+          minimum: 0
+        p50:
+          type: number
+          minimum: 0
+        p90:
           type: number
           minimum: 0
     Traffic:
