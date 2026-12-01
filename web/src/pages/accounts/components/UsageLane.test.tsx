@@ -24,13 +24,18 @@ const codexForecast = (perHour: number): ReturnType<typeof buildForecast> =>
   buildForecast({ accountId: strayFixture.id, limitId: 'codex:7d', used: 0.5, perHour, resetsIn: 50 * HOUR });
 
 describe('UsageLane', () => {
-  it('reads the record under the pointer, and the forecast beyond now with its band and basis', () => {
+  it('reads the record under the pointer, and the forecast beyond now with its band and basis once pinned', () => {
     const { rerender } = render(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} />);
 
-    // Six hours ago the seat's week stood at 74%. One readout: the main window first, then the others.
+    // Six hours ago the seat's week stood at 74%: pointing, the figure alone.
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^74%$/);
+    // Pinned, the main window first, then the others.
+    rerender(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} pinned />);
     expect(screen.getByTestId('readout')).toHaveTextContent(/^74% · Fable \d+%$/);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} />);
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast$/);
+    rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} pinned />);
     expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast · \d+%–\d+% · Fable 92% · based on 4 wk$/);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={span.end + HOUR} />);

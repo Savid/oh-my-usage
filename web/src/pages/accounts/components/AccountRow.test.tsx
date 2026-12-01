@@ -75,9 +75,11 @@ describe('AccountRow', () => {
     expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
-  it('reads the strips where the pointer is', () => {
-    render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+  it('reads the figure where the pointer is, and the strips too once pinned', () => {
+    const { rerender } = render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+%$/);
 
+    rerender(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} pinned />);
     expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+% · Fable \d+%$/);
   });
 

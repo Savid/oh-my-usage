@@ -446,13 +446,12 @@ export function UsageLane({
       ? `${formatPercent(low)}–${formatPercent(high)}`
       : undefined;
   const basisNote = cursorIn !== undefined && cursorIn > now && path && reading !== undefined ? path.basis : undefined;
-  // On a narrow lane the readout sheds what matters least first (the basis, then the other
-  // windows, then the band) until it fits; the figure always stays, and all of it is heard.
-  const extras = fitting(
-    main,
-    [range, ...strips, basisNote].filter((part): part is string => part !== undefined),
-    width - 2 * READOUT_PAD
-  );
+  // Pointing, the readout is the figure alone (or, with none, the first other window), so the lanes
+  // stay quiet; pinned, it is all of it. On a narrow lane it sheds what matters least first (the
+  // basis, then the other windows, then the band) until it fits; the figure always stays, and all
+  // of it is heard.
+  const parts = [range, ...strips, basisNote].filter((part): part is string => part !== undefined);
+  const extras = fitting(main, pinned ? parts : main === undefined ? strips.slice(0, 1) : [], width - 2 * READOUT_PAD);
   const readoutText = [main, ...extras].filter(Boolean).join(' · ');
   const readout =
     cursorIn === undefined || readoutText === ''
