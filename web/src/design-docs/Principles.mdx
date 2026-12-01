@@ -31,10 +31,12 @@ words for a screen reader, never repeated beside the name. The gutter is narrow 
 **The row is a lane on one timeline.** Every row draws its main window on the same time axis, named once over the
 lanes: from the start of the history, through a bold line at now, to just past the furthest reset (a day to a week
 ahead). Left of now is what was recorded, a line over a glow in the provider's colour on a scale of nothing to all of
-the window, so a climb looks like a climb. Right of now, on a ground a step up, is the forecast: dashed at the pace it
-has been filling, level while it is paused or blocked (hatched, with the word), up to 100% where it would run out, and
-down to nothing at its reset, a line named with its window and countdown (`7d ↻ 21h`). A reset beyond the edge is pointed at from it
-(`30d ↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, in one readout per lane on a pill of the surface (`12% · 5h 0% · Fable 9%`): beside the crosshair, flipped left near the end, above or below the point it reads, whichever has room, never past the lane's edge; the lane's own words step aside where it lands, and the axis names the moment. Nothing on the axis is cut: a word with no room is left off.
+the window, so a climb looks like a climb. Right of now, on a ground a step up, is the server's forecast: its p50 dashed,
+its p10 to p90 band faint about it, learnt from up to four weeks of the window's use (each hour of the week, recent
+weeks counting most, one odd day not dragging it, scaled by how the last hours ran); level while it is paused or blocked
+(hatched, with the word), up to 100% where it would run out, and down to nothing at its reset, a line named with its window and countdown (`7d ↻ 21h`). A reset beyond the edge is pointed at from it
+(`30d ↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, in one readout per lane on a pill of the surface (`12% · 5h 0% · Fable 9%`; ahead of now, the band and what it rests on, `80% forecast · 76%–84% · based on 3 wk`): beside the crosshair, flipped left near the end, above or below the point it reads, whichever has room, never past the lane's edge; the lane's own words step aside where it lands, and the axis names the moment. Nothing on the axis is cut: a word with no room is left off.
+With too little history, no use, or old usage the server makes no forecast, and none is drawn.
 An account with no usage window draws its provider's requests an hour through the gateway instead of an empty row.
 On a narrow screen the lane runs under the gutter, the whole row wide, on the same axis.
 
@@ -65,7 +67,8 @@ the broker refuses. Taking work is the normal state and says nothing; paused or 
 
 **Alarm only on trouble.** Colour and marks (`▲` near the limit, `■` spent) appear only when something needs a person.
 The forecast is drawn, not shouted: a quiet dashed line in the provider's colour. Only a run-out before the reset turns
-red: flagged where it happens (`■ out 13h`) and the dead time after it, until the reset, hatched. A saved reset about
+red: flagged where it happens (`■ out 13h`) and the dead time after it, until the reset, hatched. When only the band's
+busy edge would run it out, it is a dotted amber line, `▲ may run out 2d`. A saved reset about
 to lapse is a dotted amber line at its deadline. A calm fleet looks calm.
 
 **A saved reset is spent or lost.** One that expires before the window it clears resets on its own has no later window
@@ -83,12 +86,16 @@ the window has used.
 
 The page opens on one band, headed by the product's mark, which leads home, with a hairline in the mark's gradient
 along its top. Under the mark it answers the first question for every provider at once: the share of its main
-window used across all its accounts, as a figure and a meter in its colour, and when the next account resets. One line
-each, so the figures fall in columns. The meter runs on, faint, to where the pool will stand when capacity first comes
-back, each seat projected as its lane draws it (at its own pace, a paused one level), with the figure in a word under the
-meter's end, `→ 81%`. When every seat would be spent before then, the meter runs on to its end in the warning colour and
-the word says when, `▲ dry in 2d`. A pool with nothing used lately, with a seat too newly recorded to read a pace from,
-or with old usage, shows no forecast rather than a made-up one.
+window used across all its accounts, as a figure and a meter in its colour, and one short verdict on whether it
+lasts. One line each, three things, so the figures fall in columns and it fits a phone; the window, the seats and the
+next reset are in the line's name and on hover. The verdict comes from the server simulating the pool hour by hour to one
+window ahead: the seats' forecast demand drawn from the seat that resets soonest, as the gateway moves traffic off a
+spent seat, and whatever a seat has left at its reset counted as wasted. A pool that runs dry says when, `▲ out in 2d
+8h`, in the warning colour, its meter run on to the end; one only busy demand would run dry, `▲ may run out`. Otherwise
+it says how much capacity resets unused: quietly `on pace` when next to none, `~30% wasted`, and `▼ ~60% wasted` with a
+mark and the warning colour when much is paid for and idle; the likely range is heard and on hover (`20%–35% likely to go
+unused before resets`). The meter runs on, faint, to where the pool will stand when capacity first comes back. A pool
+with a seat that has too little history or old usage shows no verdict rather than a made-up one.
 
 Beside it, with a broker, the gateway's traffic as it happens, drawn edge to edge over the last ten minutes with each
 provider stacked in its colour, and what the hour, day and week came to at API prices on a single chip. It opens on

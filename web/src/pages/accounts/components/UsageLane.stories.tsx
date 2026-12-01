@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { Account, UsageTrend } from '@/api';
 import {
+  buildForecast,
+  forecastsFixture,
   keyFixture,
   pausedSeatFixture,
   seatFixture,
@@ -50,6 +52,24 @@ const climbingTrends: UsageTrend[] = [
   },
 ];
 
+/** The server's forecast for the Codex week: two points an hour, out in a day and an hour. */
+const climbingForecast = buildForecast({
+  accountId: strayFixture.id,
+  limitId: 'codex:7d',
+  used: 0.5,
+  perHour: 0.02,
+  resetsIn: 50 * HOUR,
+});
+
+/** The paused seat's week, held level. */
+const pausedForecast = buildForecast({
+  accountId: pausedSeatFixture.id,
+  limitId: 'anthropic:7d',
+  used: 0.19,
+  perHour: 0,
+  resetsIn: 33 * HOUR,
+});
+
 const meta = {
   title: 'Pages/Accounts/Components/UsageLane',
   component: UsageLane,
@@ -60,6 +80,7 @@ const meta = {
     span: { start: NOW_MS - 7 * DAY, end: NOW_MS + 4 * DAY },
     now: NOW_MS,
     paused: false,
+    forecast: forecastsFixture.forecasts[0],
     onCursor: fn(),
   },
   decorators: [
@@ -74,30 +95,61 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** The server's forecast after now: its p50 dashed, its p10 to p90 band faint about it. */
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('reset')).toHaveTextContent('↻ 21h');
     await expect(canvas.getByTestId('forecast')).toBeInTheDocument();
+    await expect(canvas.getByTestId('band')).toBeInTheDocument();
+  },
+};
+
+/** No forecast from the server: none is drawn, and none is made up. */
+export const NoForecast: Story = {
+  args: { forecast: undefined },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByTestId('forecast')).not.toBeInTheDocument();
   },
 };
 
 export const RunsOut: Story = {
-  args: { account: climbing, trends: climbingTrends },
+  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('runout')).toHaveTextContent('■ out 1d 1h');
     await expect(canvas.getByTestId('dead')).toBeInTheDocument();
   },
 };
 
+/** Only a busy p90 would run it dry: an amber dotted line, said in words. */
+export const MayRunOut: Story = {
+  args: {
+    account: climbing,
+    trends: climbingTrends,
+    forecast: {
+      ...buildForecast({
+        accountId: strayFixture.id,
+        limitId: 'codex:7d',
+        used: 0.5,
+        perHour: 0.008,
+        resetsIn: 50 * HOUR,
+      }),
+      mayRunOutAt: at(40 * HOUR),
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('runout')).toHaveTextContent('▲ may run out 1d 16h');
+  },
+};
+
 export const Paused: Story = {
-  args: { account: pausedSeatFixture, paused: true },
+  args: { account: pausedSeatFixture, paused: true, forecast: pausedForecast },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('held')).toHaveTextContent('paused · holds');
   },
 };
 
 export const Blocked: Story = {
-  args: { account: { ...pausedSeatFixture, paused: false } },
+  args: { account: { ...pausedSeatFixture, paused: false }, forecast: pausedForecast },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('held')).toHaveTextContent('blocked 2h · holds');
   },
@@ -110,6 +162,7 @@ export const ResetBeyond: Story = {
       limits: [{ id: 'codex:30d', label: '30 days', usedFraction: 0.3, resetsAt: at(18 * DAY) }],
     },
     trends: [],
+    forecast: undefined,
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('reset')).toHaveTextContent('↻ in 18d →');
@@ -145,7 +198,7 @@ export const Cursor: Story = {
 };
 
 export const CursorOnForecast: Story = {
-  args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 12 * HOUR },
+  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 12 * HOUR },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByTestId('readout')).toHaveTextContent(/^74% forecast/);
     await expectClearReadout(canvasElement);
@@ -181,7 +234,7 @@ async function expectClearReadout(canvasElement: HTMLElement): Promise<void> {
 
 /** Over a run-out and its reset: the readout keeps clear of both markers' words. */
 export const CursorOnRunOut: Story = {
-  args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 25 * HOUR },
+  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 25 * HOUR },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByTestId('readout')).toHaveTextContent(/^100% forecast/);
     await expectClearReadout(canvasElement);
@@ -190,7 +243,7 @@ export const CursorOnRunOut: Story = {
 
 /** Just past now on a paused seat: the readout and the held words do not pile up. */
 export const CursorOnPaused: Story = {
-  args: { account: pausedSeatFixture, paused: true, cursor: NOW_MS + HOUR },
+  args: { account: pausedSeatFixture, paused: true, forecast: pausedForecast, cursor: NOW_MS + HOUR },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByTestId('readout')).toHaveTextContent(/forecast/);
     await expectClearReadout(canvasElement);
@@ -199,7 +252,7 @@ export const CursorOnPaused: Story = {
 
 /** At the lane's end, on a narrow lane: the readout flips left and stays inside. */
 export const CursorAtTheEnd: Story = {
-  args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 4 * DAY - HOUR },
+  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 4 * DAY - HOUR },
   decorators: [
     Story => (
       <div className="w-80">

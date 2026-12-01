@@ -60,18 +60,39 @@ export const Default: Story = {
   },
 };
 
-/** Where each pool is heading: Claude rising, Codex running dry, OpenCode Go idle and so without a forecast. */
+/** Whether each pool lasts: Claude wastes some, Codex runs out, OpenCode Go has no forecast. */
 export const WithForecasts: Story = {
   args: {
     forecasts: new Map([
-      ['anthropic', { nextReset: NOW_MS + 2 * HOUR, atReset: 0.49 }],
-      ['openai-codex', { nextReset: NOW_MS + 45 * HOUR, atReset: 1, dryAt: NOW_MS + 30 * HOUR }],
+      [
+        'anthropic',
+        {
+          provider: 'anthropic',
+          limitId: 'anthropic:7d',
+          seats: 8,
+          horizonSeconds: 7 * 24 * 3600,
+          ahead: 0.49,
+          wasted: { p10: 0.15, p50: 0.22, p90: 0.3 },
+        },
+      ],
+      [
+        'openai-codex',
+        {
+          provider: 'openai-codex',
+          limitId: 'codex:7d',
+          seats: 1,
+          horizonSeconds: 7 * 24 * 3600,
+          ahead: 1,
+          wasted: { p10: 0, p50: 0, p90: 0 },
+          runOutAt: at(30 * HOUR),
+        },
+      ],
     ]),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('listitem', { name: 'Anthropic 7 Day' })).toHaveTextContent('→ 49%');
-    await expect(canvas.getByRole('listitem', { name: 'OpenAI Codex 7 days' })).toHaveTextContent('▲ dry in 1d 6h');
-    await expect(canvas.getByRole('listitem', { name: 'OpenCode Go Monthly' })).not.toHaveTextContent('→');
+    await expect(canvas.getByRole('listitem', { name: /^Anthropic 7 Day/ })).toHaveTextContent('~22% wasted');
+    await expect(canvas.getByRole('listitem', { name: /^OpenAI Codex 7 days/ })).toHaveTextContent('▲ out in 1d 6h');
+    await expect(canvas.getByRole('listitem', { name: /^OpenCode Go Monthly/ })).not.toHaveTextContent('wasted');
   },
 };
 

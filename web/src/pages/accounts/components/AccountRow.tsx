@@ -131,6 +131,7 @@ export function AccountRow({
   span,
   now,
   controls,
+  forecast,
   cursor,
   onCursor,
   traffic,
@@ -243,6 +244,7 @@ export function AccountRow({
           span={span}
           now={now}
           paused={paused}
+          forecast={forecast}
           cursor={cursor}
           onCursor={onCursor}
           traffic={traffic}

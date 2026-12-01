@@ -7,8 +7,9 @@ import { useTraffic } from '@/hooks/useTraffic';
 import { monthlyCost, orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
 import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
-import { forecastPool, headlinePools, poolLimits } from '@/lib/pools';
-import { timelineSpan, type PoolProjection } from '@/lib/timeline';
+import type { PoolForecast } from '@/api';
+import { headlinePools, poolLimits } from '@/lib/pools';
+import { timelineSpan } from '@/lib/timeline';
 import { AccountRow } from './components/AccountRow';
 import { FleetBand } from './components/FleetBand';
 import { OrderSwitch } from './components/OrderSwitch';
@@ -16,14 +17,15 @@ import { SourceAlerts } from './components/SourceAlerts';
 import { TimelineAxis } from './components/TimelineAxis';
 import { useAccounts } from './hooks/useAccounts';
 import { useCharts } from './hooks/useCharts';
+import { limitKey, poolKey, useForecasts } from './hooks/useForecasts';
 
 /**
  * The whole fleet on one screen. A band under the product's mark with, for
- * each provider, how much of its main usage window is used in total and when
- * it resets, and with a broker the traffic through the gateway as it happens;
- * then every account on a row of its own, its windows
- * read against their clocks as meters and a runway, in the order the gateway
- * picks them unless another order is picked.
+ * each provider, how much of its main usage window is used in total and
+ * whether it lasts, and with a broker the traffic through the gateway as it
+ * happens; then every account on a lane of one shared timeline, its record
+ * to now and the server's forecast after, in the order the gateway picks
+ * them unless another order is picked.
  */
 export function AccountsPage(): JSX.Element {
   const now = useNow();
@@ -35,13 +37,13 @@ export function AccountsPage(): JSX.Element {
   const list = accounts.data;
   const [order, setOrder] = useState<AccountOrder>('priority');
   const pools = list ? headlinePools(poolLimits(list.accounts, now)) : [];
-  // Where each pool is heading, as its seats' lanes draw them; none from stale accounts or without a record.
-  const forecasts = new Map<string, PoolProjection>();
-  if (list && !accounts.isError && !charts.failed) {
-    for (const pool of pools) {
-      const projection = forecastPool(pool, list.accounts, charts.trends, now);
-      if (projection) forecasts.set(pool.provider, projection);
-    }
+  // The server's forecasts; none over accounts that are stale, since they would be presented as current.
+  const forecasts = useForecasts();
+  const fresh = !accounts.isError;
+  const poolForecasts = new Map<string, PoolForecast>();
+  for (const pool of fresh ? pools : []) {
+    const forecast = forecasts.pools.get(poolKey(pool.provider, pool.limitId));
+    if (forecast) poolForecasts.set(pool.provider, forecast);
   }
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
   const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
@@ -61,7 +63,7 @@ export function AccountsPage(): JSX.Element {
       <h1 className="sr-only">Accounts</h1>
       <FleetBand
         pools={pools}
-        forecasts={forecasts}
+        forecasts={poolForecasts}
         traffic={traffic.data}
         trafficStatus={traffic.isPending ? 'pending' : traffic.data ? 'success' : 'error'}
         monthlyUsd={list ? monthlyCost(list.accounts) : undefined}
@@ -138,6 +140,11 @@ export function AccountsPage(): JSX.Element {
                     span={span}
                     now={now}
                     controls={controls}
+                    forecast={
+                      fresh
+                        ? forecasts.limits.get(limitKey(view.account.id, primaryLimit(view.account.limits)?.id ?? ''))
+                        : undefined
+                    }
                     cursor={cursor}
                     onCursor={setCursor}
                     traffic={traffic.data?.hours}

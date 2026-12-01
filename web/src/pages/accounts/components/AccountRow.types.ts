@@ -1,4 +1,4 @@
-import type { Account, TrafficSeries, UsageTrend } from '@/api';
+import type { Account, LimitForecast, TrafficSeries, UsageTrend } from '@/api';
 import type { Span } from '@/lib/timeline';
 
 export interface AccountRowProps {
@@ -16,6 +16,9 @@ export interface AccountRowProps {
 
   /** Whether a broker is configured, so the account can be paused. */
   controls: boolean;
+
+  /** Where its main window is heading, as the server forecasts it; none draws no forecast. */
+  forecast?: LimitForecast;
 
   /** The moment under the pointer on any row's lane, read on this one too. */
   cursor?: number;

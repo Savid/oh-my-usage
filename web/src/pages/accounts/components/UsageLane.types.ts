@@ -1,4 +1,4 @@
-import type { Account, TrafficSeries, UsageTrend } from '@/api';
+import type { Account, LimitForecast, TrafficSeries, UsageTrend } from '@/api';
 import type { Span } from '@/lib/timeline';
 
 export interface UsageLaneProps {
@@ -14,8 +14,11 @@ export interface UsageLaneProps {
   /** The current time in milliseconds: where the record ends and the forecast begins. */
   now: number;
 
-  /** Whether the account is paused, as the row last heard: a pause turns the forecast level at once. */
+  /** Whether the account is paused, as the row last heard: a pause hatches the lane at once. */
   paused: boolean;
+
+  /** Where its main window is heading, as the server forecasts it; none draws no forecast. */
+  forecast?: LimitForecast;
 
   /** The moment under the pointer on any lane, read on every lane; undefined when none is pointed at. */
   cursor?: number;

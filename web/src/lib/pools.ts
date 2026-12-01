@@ -1,54 +1,5 @@
-import type { Account, UsageTrend } from '@/api';
+import type { Account } from '@/api';
 import { budgetWindow, severityOf, shortLimitLabel, type LimitSeverity } from './accounts';
-import { trendSamples } from './fleet';
-import { forecast } from './forecast';
-import { projectPool, type PoolProjection, type PoolSeat } from './timeline';
-
-/** Usage older than this is too old to project from. */
-const STALE_MS = 15 * 60_000;
-
-/**
- * Where a pool is heading, as its seats' lanes draw them (`projectPool`):
- * each seat at the pace recorded lately, a paused seat level, a blocked one
- * level until its block lifts. Undefined, rather than a guess, when any seat
- * that takes work has no recent record to read a pace from, when nothing is
- * being used, when a seat's usage is old, or when no reset is to come.
- */
-export function forecastPool(
-  pool: Pool,
-  accounts: readonly Account[],
-  trends: readonly UsageTrend[],
-  now: number
-): PoolProjection | undefined {
-  const seats: PoolSeat[] = [];
-  for (const account of accounts) {
-    if (account.provider !== pool.provider) continue;
-    const limit = account.limits.find(candidate => candidate.id === pool.limitId);
-    if (limit?.usedFraction === undefined) continue;
-    if (account.fetchedAt === undefined || now - Date.parse(account.fetchedAt) > STALE_MS) return undefined;
-
-    const blockedUntil = account.blockedUntil === undefined ? undefined : Date.parse(account.blockedUntil);
-    const heldUntil = account.paused
-      ? Infinity
-      : blockedUntil !== undefined && blockedUntil > now
-        ? blockedUntil
-        : undefined;
-    const used = Math.min(1, Math.max(0, limit.usedFraction));
-    const pace = forecast(limit, trendSamples(trends, account.id), now).pace;
-    // A paused or spent seat needs no pace; any other needs one read from its record.
-    if (heldUntil !== Infinity && used < 1 && pace?.basis !== 'recent') return undefined;
-
-    seats.push({
-      used,
-      perHour: pace?.basis === 'recent' ? pace.perHour : 0,
-      resetsAt: limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt),
-      heldUntil,
-    });
-  }
-
-  const burning = seats.some(seat => seat.heldUntil !== Infinity && seat.used < 1 && (seat.perHour ?? 0) > 0);
-  return burning ? projectPool(seats, now) : undefined;
-}
 
 /** One usage window added up over every account of a provider that reports it. */
 export interface Pool {

@@ -1,13 +1,12 @@
-import type { Traffic } from '@/api';
+import type { PoolForecast, Traffic } from '@/api';
 import type { Pool } from '@/lib/pools';
-import type { PoolProjection } from '@/lib/timeline';
 
 export interface FleetBandProps {
   /** One pool per provider: the window its accounts live on (`headlinePools`). */
   pools: readonly Pool[];
 
-  /** Where each provider's pool is heading, by provider (`forecastPool`); a pool without one shows none. */
-  forecasts?: ReadonlyMap<string, PoolProjection>;
+  /** Each provider's pool as the server simulates it, by provider; a pool without one shows no verdict. */
+  forecasts?: ReadonlyMap<string, PoolForecast>;
 
   /** The traffic, once read; with no broker, `available` is false and no traffic is shown. */
   traffic?: Traffic;

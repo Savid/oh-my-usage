@@ -1,12 +1,12 @@
 import { useId, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
-import type { Limit, TrafficSeries, UsageTrend } from '@/api';
+import type { Limit, LimitForecast, TrafficSeries, UsageTrend } from '@/api';
 import { limitSeverity, limitTag, primaryLimit, providerName, resetOutlook, shortLimitLabel } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatCount, formatPercent, formatShort } from '@/lib/format';
 import { providerTone, type ProviderTone } from '@/lib/providerTones';
 import type { SparkPoint } from '@/lib/sparkline';
-import { midnights, projectWindow, valueAlong, type Projection, type Span } from '@/lib/timeline';
+import { midnights, valueAlong, type Span } from '@/lib/timeline';
 import { useElementSize } from '@/pages/accounts/hooks/useElementSize';
 import type { UsageLaneProps } from './UsageLane.types';
 
@@ -142,24 +142,69 @@ function shortTag(limit: Limit, primary: Limit | undefined): string {
 /** Text with a halo of the lane's ground, so a line passing behind it never strikes it through. */
 const haloProps = { strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' } as const;
 
+/** The server's forecast as the lane draws it. */
+interface Ahead {
+  /** The p50 from now, dropping to nothing at the reset when the path ends there. */
+  points: SparkPoint[];
+  /** The band's edges, at the same moments as the path before any drop. */
+  p90: SparkPoint[];
+  p10: SparkPoint[];
+  /** When the p50 runs out before the reset. */
+  spentAt?: number;
+  /** When the p90 runs out, if the p50 does not or does later. */
+  mayRunOutAt?: number;
+  /** The reset the path ends at, when it does. */
+  resetAt?: number;
+  /** What the forecast rests on, in a few words: `based on 3 wk`. */
+  basis: string;
+}
+
+/** A forecast's path reaches the reset when it ends within a minute of it. */
+const AT_RESET_MS = 60_000;
+
+function basisWords(forecast: LimitForecast): string {
+  const { kind, weeks, hours } = forecast.basis;
+  if (kind === 'weekly') return `based on ${Math.round(weeks)} wk`;
+  if (kind === 'daily') return `based on ${Math.round(hours / 24)} d`;
+  return `based on ${Math.round(hours)} h`;
+}
+
+function ahead(forecast: LimitForecast, resetsAt: number | undefined): Ahead {
+  const at = (point: LimitForecast['points'][number]): number => Date.parse(point.at);
+  const points = forecast.points.map(point => ({ time: at(point), value: point.p50 }));
+  const last = points.at(-1);
+  const spentAt = forecast.runOutAt === undefined ? undefined : Date.parse(forecast.runOutAt);
+  const resetAt =
+    resetsAt !== undefined && last && spentAt === undefined && Math.abs(last.time - resetsAt) <= AT_RESET_MS
+      ? resetsAt
+      : undefined;
+  return {
+    points: resetAt === undefined ? points : [...points, { time: resetAt, value: 0 }],
+    p90: forecast.points.map(point => ({ time: at(point), value: point.p90 })),
+    p10: forecast.points.map(point => ({ time: at(point), value: point.p10 })),
+    spentAt,
+    mayRunOutAt: forecast.mayRunOutAt === undefined ? undefined : Date.parse(forecast.mayRunOutAt),
+    resetAt,
+    basis: basisWords(forecast),
+  };
+}
+
 /** What a window is heading for, in a sentence for a screen reader. */
-function said(limit: Limit, projection: Projection, paused: boolean, now: number): string {
+function said(limit: Limit, path: Ahead, paused: boolean, now: number): string {
   const name = shortLimitLabel(limit);
   if ((limit.usedFraction ?? 0) >= 1) return `${name} is spent until it resets.`;
   if (paused) return `${name}: paused, so it holds at ${formatPercent(limit.usedFraction ?? 0)}.`;
-  if (projection.spentAt !== undefined) {
-    const reset =
-      projection.resetAt === undefined
-        ? ''
-        : `, ${formatShort(projection.resetAt - projection.spentAt)} before it resets`;
-    return `${name}: at this pace it runs out in ${formatShort(projection.spentAt - now)}${reset}.`;
+  const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+  if (path.spentAt !== undefined) {
+    const reset = resetsAt === undefined ? '' : `, ${formatShort(resetsAt - path.spentAt)} before it resets`;
+    return `${name}: at this pace it runs out in ${formatShort(path.spentAt - now)}${reset}; ${path.basis}.`;
   }
-  const reset = projection.points.findIndex(point => point.time === projection.resetAt && point.value === 0);
-  const before = reset > 0 ? projection.points[reset - 1]?.value : undefined;
-  if (projection.resetAt !== undefined && before !== undefined) {
-    return `${name}: at this pace it reaches ${formatPercent(before)} by its reset in ${formatShort(projection.resetAt - now)}.`;
+  const may = path.mayRunOutAt === undefined ? '' : `, and may run out in ${formatShort(path.mayRunOutAt - now)}`;
+  const end = path.p10.length > 0 ? path.points[path.p10.length - 1]?.value : undefined;
+  if (path.resetAt !== undefined && end !== undefined) {
+    return `${name}: at this pace it reaches ${formatPercent(end)} by its reset in ${formatShort(path.resetAt - now)}${may}; ${path.basis}.`;
   }
-  return `${name}: at this pace it stays clear of its limit.`;
+  return `${name}: at this pace it stays clear of its limit for now${may}; ${path.basis}.`;
 }
 
 const severityWords: Record<ReturnType<typeof limitSeverity>, string> = {
@@ -296,6 +341,7 @@ export function UsageLane({
   span,
   now,
   paused,
+  forecast,
   cursor,
   onCursor,
   traffic,
@@ -317,23 +363,13 @@ export function UsageLane({
 
   const past = primary ? recorded(trends, account.id, primary, span, now) : [];
   const blockedUntil = account.blockedUntil === undefined ? undefined : Date.parse(account.blockedUntil);
-  const heldUntil = paused ? Infinity : blockedUntil !== undefined && blockedUntil > now ? blockedUntil : undefined;
   const resetsAt = primary?.resetsAt === undefined ? undefined : Date.parse(primary.resetsAt);
-  const projection =
-    primary && used !== undefined
-      ? projectWindow({
-          used,
-          now,
-          end: span.end,
-          perHour: view.limits[0]?.forecast.pace?.perHour,
-          resetsAt,
-          heldUntil,
-        })
-      : undefined;
+  const path = primary && used !== undefined && forecast ? ahead(forecast, resetsAt) : undefined;
   const spent = used !== undefined && used >= 1;
-  const deadFrom = spent ? now : projection?.spentAt;
+  const deadFrom = spent ? now : path?.spentAt;
   const deadTo = Math.min(resetsAt ?? span.end, span.end);
-  const heldTo = paused ? span.end : projection?.heldUntil;
+  // Held: paused to the lane's end, or blocked until omp lifts it; nothing is used meanwhile.
+  const heldTo = paused ? span.end : blockedUntil !== undefined && blockedUntil > now ? blockedUntil : undefined;
   const outlook = resetOutlook(account, now);
   const lapsingAt = outlook.lapsingAt;
   const mainTag = primary ? limitTag(primary) : '';
@@ -347,9 +383,13 @@ export function UsageLane({
       ? undefined
       : cursorIn <= now
         ? valueAlong(past, cursorIn)
-        : projection
-          ? valueAlong(projection.points, cursorIn)
+        : path
+          ? valueAlong(path.points, cursorIn)
           : undefined;
+  const band =
+    cursorIn !== undefined && cursorIn > now && path
+      ? [valueAlong(path.p10, cursorIn), valueAlong(path.p90, cursorIn)]
+      : [];
 
   // Where the pointer is, one readout: the main window's share, then each strip's, on one line.
   const main =
@@ -363,7 +403,15 @@ export function UsageLane({
           const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
           return value === undefined ? [] : [`${shortTag(limit, primary)} ${formatPercent(value)}`];
         });
-  const readoutText = [main, ...strips].filter(Boolean).join(' · ');
+  // Ahead of now: the band and what it rests on, after the figure.
+  const [low, high] = band;
+  const range =
+    low !== undefined && high !== undefined && high - low >= 0.01
+      ? `${formatPercent(low)}–${formatPercent(high)}`
+      : undefined;
+  const basisNote = cursorIn !== undefined && cursorIn > now && path && reading !== undefined ? path.basis : undefined;
+  const extras = [range, ...strips, basisNote].filter((part): part is string => part !== undefined);
+  const readoutText = [main, ...extras].filter(Boolean).join(' · ');
   const readout =
     cursorIn === undefined || readoutText === ''
       ? undefined
@@ -379,9 +427,11 @@ export function UsageLane({
 
   // The lane's own words, placed so they keep inside it and off each other.
   const runOutLabel =
-    projection?.spentAt === undefined
-      ? undefined
-      : { text: `■ out ${formatShort(projection.spentAt - now)}`, at: projection.spentAt };
+    path?.spentAt !== undefined
+      ? { text: `■ out ${formatShort(path.spentAt - now)}`, at: path.spentAt, may: false }
+      : path?.mayRunOutAt !== undefined
+        ? { text: `▲ may run out ${formatShort(path.mayRunOutAt - now)}`, at: path.mayRunOutAt, may: true }
+        : undefined;
   const runOutPlaced = runOutLabel && before(scale.x(runOutLabel.at), TOP - 5, runOutLabel.text);
   const resetText =
     resetsAt === undefined || resetsAt <= now
@@ -436,7 +486,7 @@ export function UsageLane({
             {resetsAt !== undefined && resetsAt > now ? `, resets in ${formatShort(resetsAt - now)}` : ''}.
           </p>
         )}
-        {primary && projection && <p>{said(primary, projection, paused, now)}</p>}
+        {primary && path && <p>{said(primary, path, paused, now)}</p>}
         {windows.length > 0 && (
           <ul aria-label="Other windows">
             {windows.map(limit => (
@@ -541,10 +591,18 @@ export function UsageLane({
           </>
         )}
 
-        {projection && projection.points.length > 1 && (
+        {path && path.p90.length > 1 && (
+          <path
+            data-testid="band"
+            d={`${linePath(path.p90, scale)} ${linePath([...path.p10].reverse(), scale).replace(/^M/, 'L')} Z`}
+            fillOpacity="0.18"
+            className={tone.fill}
+          />
+        )}
+        {path && path.points.length > 1 && (
           <path
             data-testid="forecast"
-            d={linePath(projection.points, scale)}
+            d={linePath(path.points, scale)}
             fill="none"
             strokeWidth="1.75"
             strokeDasharray="5 4"
@@ -570,15 +628,16 @@ export function UsageLane({
         })}
 
         {/* The run-out, flagged in words to its left; the reset, a line with its countdown to its right. */}
-        {projection?.spentAt !== undefined && (
+        {runOutLabel && (
           <g data-testid="runout">
             <line
-              x1={scale.x(projection.spentAt)}
-              x2={scale.x(projection.spentAt)}
+              x1={scale.x(runOutLabel.at)}
+              x2={scale.x(runOutLabel.at)}
               y1={TOP - 4}
               y2={bottom}
               strokeWidth="1.5"
-              className="stroke-danger"
+              strokeDasharray={runOutLabel.may ? '2 2' : undefined}
+              className={runOutLabel.may ? 'stroke-warn' : 'stroke-danger'}
             />
             {runOutPlaced && (
               <text
@@ -587,9 +646,12 @@ export function UsageLane({
                 textAnchor={runOutPlaced.textAnchor}
                 opacity={shown(runOutPlaced)}
                 {...haloProps}
-                className="fill-danger stroke-raised text-micro font-semibold"
+                className={clsx(
+                  'stroke-raised text-micro font-semibold',
+                  runOutLabel.may ? 'fill-warn' : 'fill-danger'
+                )}
               >
-                {runOutLabel?.text}
+                {runOutLabel.text}
               </text>
             )}
           </g>
@@ -736,7 +798,7 @@ export function UsageLane({
                   className="fill-muted text-micro tabular-nums"
                 >
                   {main && <tspan className="fill-foreground font-semibold">{main}</tspan>}
-                  {strips.length > 0 && `${main ? ' · ' : ''}${strips.join(' · ')}`}
+                  {extras.length > 0 && `${main ? ' · ' : ''}${extras.join(' · ')}`}
                 </text>
               </g>
             )}

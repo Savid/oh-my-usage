@@ -22,7 +22,7 @@ describe('FleetBand', () => {
     render(<FleetBand pools={[pool]} traffic={trafficFixture} trafficStatus="success" now={NOW_MS} />);
 
     expect(screen.getByRole('list', { name: 'Totals' })).toBeInTheDocument();
-    expect(screen.getByRole('listitem', { name: 'Anthropic 7 Day' })).toHaveTextContent('48%');
+    expect(screen.getByRole('listitem', { name: /^Anthropic 7 Day/ })).toHaveTextContent('48%');
     expect(screen.getByRole('region', { name: 'Traffic' })).toBeInTheDocument();
   });
 

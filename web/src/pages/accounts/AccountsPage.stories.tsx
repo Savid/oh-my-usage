@@ -4,6 +4,7 @@ import { AppShell } from '@/components/Layout/AppShell';
 import {
   accountsHandlers,
   configHandlers,
+  forecastsHandlers,
   showcaseHandlers,
   trafficHandlers,
   trendsHandlers,
@@ -17,7 +18,9 @@ const meta = {
   tags: ['!autodocs'],
   parameters: {
     layout: 'fullscreen',
-    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok] },
+    msw: {
+      handlers: [forecastsHandlers.ok, configHandlers.ok, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok],
+    },
   },
   decorators: [
     // The page as the app frames it; a story that draws the frame brings its own.
@@ -41,7 +44,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvas }) => {
     const totals = await canvas.findByRole('list', { name: 'Totals' });
-    await expect(within(totals).getByRole('listitem', { name: 'Anthropic 7 Day' })).toBeInTheDocument();
+    await expect(within(totals).getByRole('listitem', { name: /^Anthropic 7 Day/ })).toBeInTheDocument();
     await expect(await canvas.findByRole('region', { name: 'Traffic' })).toBeInTheDocument();
     await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
   },
@@ -75,7 +78,15 @@ export const Showcase: Story = {
 
 export const WithoutControls: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.readOnly, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.unavailable] },
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.readOnly,
+        accountsHandlers.ok,
+        trendsHandlers.ok,
+        trafficHandlers.unavailable,
+      ],
+    },
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('region', { name: 'Every account' })).toBeInTheDocument();
@@ -86,7 +97,15 @@ export const WithoutControls: Story = {
 
 export const Loading: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.pending, trendsHandlers.ok, trafficHandlers.ok] },
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.pending,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+      ],
+    },
   },
   play: async ({ canvas }) => {
     // The band is up from the start; only the accounts wait.
@@ -97,14 +116,28 @@ export const Loading: Story = {
 };
 
 export const Empty: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, accountsHandlers.empty, trendsHandlers.ok, trafficHandlers.ok] } },
+  parameters: {
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.empty,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+      ],
+    },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('The gateway reports no accounts.')).toBeInTheDocument();
   },
 };
 
 export const Unreachable: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, accountsHandlers.down, trendsHandlers.ok, trafficHandlers.ok] } },
+  parameters: {
+    msw: {
+      handlers: [forecastsHandlers.ok, configHandlers.ok, accountsHandlers.down, trendsHandlers.ok, trafficHandlers.ok],
+    },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Could not reach oh-my-usage')).toBeInTheDocument();
   },
@@ -112,7 +145,15 @@ export const Unreachable: Story = {
 
 export const GatewayUnreachable: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.unreachable, trendsHandlers.ok, trafficHandlers.ok] },
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.unreachable,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+      ],
+    },
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('The gateway cannot be reached')).toBeInTheDocument();
@@ -121,7 +162,17 @@ export const GatewayUnreachable: Story = {
 };
 
 export const NoHistory: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, accountsHandlers.ok, trendsHandlers.empty, trafficHandlers.ok] } },
+  parameters: {
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.ok,
+        trendsHandlers.empty,
+        trafficHandlers.ok,
+      ],
+    },
+  },
   play: async ({ canvas }) => {
     const every = await canvas.findByRole('region', { name: 'Every account' });
     // The rows fall back to levels; the traffic's own charts are unaffected.

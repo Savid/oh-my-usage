@@ -4,6 +4,8 @@ import { listAccountsQueryKey } from '@/api/@tanstack/react-query.gen';
 import { fireEvent, render, screen, server, waitFor, within } from '@/test-utils';
 import {
   accountsFixture,
+  buildForecast,
+  forecastsFixture,
   keyFixture,
   lapsingSeatFixture,
   pausedSeatFixture,
@@ -100,14 +102,26 @@ describe('AccountRow', () => {
     expect(screen.getByRole('list', { name: 'Other windows' })).toBeInTheDocument();
   });
 
-  it('draws the record up to now, then the forecast to its reset and the drop after it', () => {
-    render(<AccountRow {...base} account={seatFixture} />);
+  it('draws the record up to now, then the server forecast to its reset and the drop after it', () => {
+    render(<AccountRow {...base} account={seatFixture} forecast={forecastsFixture.forecasts[0]} />);
 
     const lane = screen.getByTestId('lane');
     // Now is the middle of a span a week either side; the forecast starts there.
     expect(within(lane).getByTestId('forecast').getAttribute('d')).toMatch(/^M480\.0 /);
     expect(within(lane).getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
     expect(within(lane).queryByTestId('held')).not.toBeInTheDocument();
+    // Its band about the path, and the path dropping to nothing at the reset.
+    expect(within(lane).getByTestId('band')).toBeInTheDocument();
+    expect(within(lane).getByTestId('forecast').getAttribute('d')).toMatch(/ L540\.0 [\d.]+$/);
+  });
+
+  it('makes up no forecast when the server has none', () => {
+    render(<AccountRow {...base} account={seatFixture} />);
+
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('band')).not.toBeInTheDocument();
+    // The reset is still marked: it is the provider's word, not a forecast.
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
   });
 
   it('points at a reset beyond the span from its edge', () => {
@@ -174,7 +188,7 @@ describe('AccountRow', () => {
 
     expect(screen.getByRole('article')).toHaveAttribute('data-chart', 'level');
     expect(screen.getByTestId('lane')).toHaveTextContent('Nothing recorded yet');
-    expect(screen.getByTestId('forecast')).toBeInTheDocument();
+    expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
   });
 
   it('marks a paused account and offers to resume it', () => {
@@ -345,17 +359,25 @@ describe('AccountRow, looking ahead', () => {
         { at: at(-3_600_000), usedFraction: 0.48 },
       ],
     };
+    // The server's forecast: two points an hour with half left.
+    const ahead = buildForecast({
+      accountId: strayFixture.id,
+      limitId: 'codex:7d',
+      used: 0.5,
+      perHour: 0.02,
+      resetsIn: 50 * 3_600_000,
+    });
     const { rerender } = render(
-      <AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[climbing]} />
+      <AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[climbing]} forecast={ahead} />
     );
 
-    // Two points an hour with half left runs out a day before the reset: the gutter does not
-    // say so, the lane flags it, and a screen reader hears it.
+    // It runs out a day before the reset: the gutter does not say so, the lane flags it, and a
+    // screen reader hears it, with what the forecast rests on.
     expect(screen.getByRole('article')).toHaveTextContent('7 days: 50% used, resets in 2d 2h.');
     expect(screen.getByRole('article')).not.toHaveTextContent('▲');
     expect(screen.getByTestId('runout')).toHaveTextContent('■ out 1d 1h');
     expect(screen.getByRole('article')).toHaveTextContent(
-      '7 days: at this pace it runs out in 1d 1h, 1d 1h before it resets.'
+      '7 days: at this pace it runs out in 1d 1h, 1d 1h before it resets; based on 4 wk.'
     );
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
@@ -364,6 +386,7 @@ describe('AccountRow, looking ahead', () => {
 
     const flat = { ...climbing, points: climbing.points.map(point => ({ ...point, usedFraction: 0.5 })) };
     rerender(<AccountRow {...base} account={{ ...strayFixture, limits: [week] }} trends={[flat]} />);
+    // Without a forecast, no run-out is made up.
     expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
