@@ -15,6 +15,17 @@ type Handler interface {
 	//
 	// GET /api/v1/accounts/{accountId}/history
 	GetAccountHistory(ctx context.Context, params GetAccountHistoryParams) (*UsageHistory, error)
+	// GetBreakdown implements getBreakdown operation.
+	//
+	// The requests in the gateway's request log over a stretch of time, in steps, grouped by the session a
+	// client named or by the client that sent them: the four costliest groups each with their own series,
+	// the rest added up as one, and the 25 costliest listed with their totals. `live` is the last ten
+	// minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter hour, `week`
+	// the last week by hour; the last step is the one still filling. A request counts in the step it ended
+	// in. Without the log `available` is false and the rest is empty.
+	//
+	// GET /api/v1/breakdown
+	GetBreakdown(ctx context.Context, params GetBreakdownParams) (*Breakdown, error)
 	// GetConfig implements getConfig operation.
 	//
 	// What the UI needs before it can render: the daemon's name and build, and whether accounts can be

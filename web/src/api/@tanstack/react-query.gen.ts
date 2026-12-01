@@ -5,6 +5,7 @@ import { queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 import { client } from '../client.gen';
 import {
   getAccountHistory,
+  getBreakdown,
   getConfig,
   getSession,
   getTraffic,
@@ -19,6 +20,9 @@ import type {
   GetAccountHistoryData,
   GetAccountHistoryError,
   GetAccountHistoryResponse,
+  GetBreakdownData,
+  GetBreakdownError,
+  GetBreakdownResponse,
   GetConfigData,
   GetConfigError,
   GetConfigResponse,
@@ -292,4 +296,25 @@ export const getSessionOptions = (options: Options<GetSessionData>) =>
       return data;
     },
     queryKey: getSessionQueryKey(options),
+  });
+
+export const getBreakdownQueryKey = (options: Options<GetBreakdownData>) => createQueryKey('getBreakdown', options);
+
+/**
+ * Read the traffic by session or by client, over time
+ *
+ * The requests in the gateway's request log over a stretch of time, in steps, grouped by the session a client named or by the client that sent them: the four costliest groups each with their own series, the rest added up as one, and the 25 costliest listed with their totals. `live` is the last ten minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter hour, `week` the last week by hour; the last step is the one still filling. A request counts in the step it ended in. Without the log `available` is false and the rest is empty.
+ */
+export const getBreakdownOptions = (options: Options<GetBreakdownData>) =>
+  queryOptions<GetBreakdownResponse, GetBreakdownError, GetBreakdownResponse, ReturnType<typeof getBreakdownQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getBreakdown({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getBreakdownQueryKey(options),
   });

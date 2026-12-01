@@ -1,0 +1,126 @@
+package server
+
+import (
+	"context"
+	"time"
+
+	"github.com/savid/oh-my-usage/api/rest"
+	"github.com/savid/oh-my-usage/internal/store"
+	"github.com/savid/oh-my-usage/pkg/requests"
+	"github.com/savid/oh-my-usage/pkg/traffic"
+)
+
+const (
+	// breakdownTop is how many groups a breakdown draws on their own.
+	breakdownTop = 4
+	// breakdownRows is how many groups a breakdown lists.
+	breakdownRows = 25
+)
+
+// breakdownRanges are the stretches of time a breakdown covers: how long a
+// step is and how many there are, the last one still filling.
+var breakdownRanges = map[rest.GetBreakdownRange]struct {
+	step  time.Duration
+	steps int
+}{
+	rest.GetBreakdownRangeLive: {traffic.LiveStep, 120},
+	rest.GetBreakdownRangeHour: {time.Minute, 60},
+	rest.GetBreakdownRangeDay:  {15 * time.Minute, 96},
+	rest.GetBreakdownRangeWeek: {time.Hour, 168},
+}
+
+// BreakdownRecord adds up stored requests by group and step.
+type BreakdownRecord interface {
+	RequestCells(
+		ctx context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int,
+	) ([]requests.Cell, error)
+}
+
+func (a *operations) GetBreakdown(ctx context.Context, params rest.GetBreakdownParams) (*rest.Breakdown, error) {
+	window := breakdownRanges[params.Range]
+	start := a.now().UTC().Truncate(window.step).Add(-time.Duration(window.steps-1) * window.step)
+
+	out := &rest.Breakdown{
+		Start:       start,
+		StepSeconds: max(1, int(window.step/time.Second)),
+		Steps:       window.steps,
+		Groups:      []rest.BreakdownGroup{},
+		Rows:        []rest.BreakdownRow{},
+	}
+
+	status := a.requestLog.Status()
+	if status.Checked && !status.Supported {
+		return out, nil
+	}
+
+	out.Available = true
+
+	by := store.BySession
+	if params.By == rest.GetBreakdownByClient {
+		by = store.ByClient
+	}
+
+	cells, err := a.breakdownRecord.RequestCells(ctx, by, start, window.step, window.steps)
+	if err != nil {
+		return nil, err
+	}
+
+	ranked := requests.Rank(cells, window.steps, breakdownTop, breakdownRows)
+
+	for _, g := range ranked.Groups {
+		group := rest.BreakdownGroup{Other: g.Other, Counts: counts(g.Total), Series: breakdownSeries(g.Series)}
+		if !g.Other {
+			group.Key = breakdownKey(by, g.Key, g.Hostname)
+		}
+
+		out.Groups = append(out.Groups, group)
+	}
+
+	for _, r := range ranked.Rows {
+		out.Rows = append(out.Rows, rest.BreakdownRow{Key: breakdownKey(by, r.Key, r.Hostname), Counts: counts(r.Total)})
+	}
+
+	return out, nil
+}
+
+// breakdownKey names a group as the API does: a session by its source and
+// id, a client by its installation, application and host.
+func breakdownKey(by store.BreakdownBy, key requests.GroupKey, hostname string) rest.BreakdownKey {
+	if by == store.ByClient {
+		return rest.BreakdownKey{
+			InstallId: rest.NewOptString(key.Source),
+			App:       rest.NewOptString(key.ID),
+			Hostname:  rest.NewOptString(hostname),
+		}
+	}
+
+	out := rest.BreakdownKey{}
+	if key.ID != "" {
+		out.Source = rest.NewOptString(key.Source)
+		out.SessionId = rest.NewOptString(key.ID)
+	}
+
+	return out
+}
+
+func breakdownSeries(steps []traffic.Counts) rest.BreakdownSeries {
+	out := rest.BreakdownSeries{
+		Requests:         make([]int, len(steps)),
+		InputTokens:      make([]int, len(steps)),
+		OutputTokens:     make([]int, len(steps)),
+		CacheReadTokens:  make([]int, len(steps)),
+		CacheWriteTokens: make([]int, len(steps)),
+		CostUsd:          make([]float64, len(steps)),
+	}
+
+	for i, c := range steps {
+		out.Requests[i] = int(c.Requests)
+		out.InputTokens[i] = int(c.InputTokens)
+		out.OutputTokens[i] = int(c.OutputTokens)
+		out.CacheReadTokens[i] = int(c.CacheReadTokens)
+		out.CacheWriteTokens[i] = int(c.CacheWriteTokens)
+		out.CostUsd[i] = c.CostUSD
+	}
+
+	return out
+}

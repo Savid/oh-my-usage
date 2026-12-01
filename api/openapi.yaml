@@ -245,6 +245,45 @@ paths:
                 $ref: '#/components/schemas/Session'
         default:
           $ref: '#/components/responses/Problem'
+  /api/v1/breakdown:
+    get:
+      operationId: getBreakdown
+      tags: [sessions]
+      summary: Read the traffic by session or by client, over time
+      description: >-
+        The requests in the gateway's request log over a stretch of time, in
+        steps, grouped by the session a client named or by the client that
+        sent them: the four costliest groups each with their own series, the
+        rest added up as one, and the 25 costliest listed with their totals.
+        `live` is the last ten minutes by five seconds, `hour` the last hour
+        by minute, `day` the last day by quarter hour, `week` the last week
+        by hour; the last step is the one still filling. A request counts in
+        the step it ended in. Without the log `available` is false and the
+        rest is empty.
+      parameters:
+        - name: by
+          in: query
+          required: true
+          description: What to group by.
+          schema:
+            type: string
+            enum: [session, client]
+        - name: range
+          in: query
+          required: true
+          description: How much time, and in what steps.
+          schema:
+            type: string
+            enum: [live, hour, day, week]
+      responses:
+        '200':
+          description: The breakdown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Breakdown'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/v1/stream:
     get:
       operationId: streamEvents
@@ -1049,6 +1088,112 @@ components:
           type: integer
           minimum: 0
           description: For `history`, how many messages it carried past the state held.
+    Breakdown:
+      type: object
+      description: Requests over time, by session or by client.
+      required: [available, start, stepSeconds, steps, groups, rows]
+      properties:
+        available:
+          type: boolean
+          description: Whether the gateway serves its request log. Without it the rest is empty.
+        start:
+          type: string
+          format: date-time
+          description: When the first step begins.
+        stepSeconds:
+          type: integer
+          minimum: 1
+        steps:
+          type: integer
+          minimum: 1
+        groups:
+          type: array
+          description: >-
+            The four costliest groups, costliest first, each with its series;
+            then, when there are more, the rest added up as one (`other`).
+          items:
+            $ref: '#/components/schemas/BreakdownGroup'
+        rows:
+          type: array
+          description: The 25 costliest groups over the whole stretch, costliest first.
+          items:
+            $ref: '#/components/schemas/BreakdownRow'
+    BreakdownKey:
+      type: object
+      description: >-
+        Which group: a session by `source` and `sessionId` (no `sessionId`:
+        requests that named none), or a client by `installId`, `app` and
+        `hostname`. Absent for the rest added up.
+      properties:
+        source:
+          type: string
+        sessionId:
+          type: string
+        installId:
+          type: string
+        app:
+          type: string
+        hostname:
+          type: string
+    BreakdownGroup:
+      type: object
+      description: One group, or the rest added up, step by step and in total.
+      required: [other, key, counts, series]
+      properties:
+        other:
+          type: boolean
+          description: Whether this is the groups past the top four added up.
+        key:
+          $ref: '#/components/schemas/BreakdownKey'
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
+        series:
+          $ref: '#/components/schemas/BreakdownSeries'
+    BreakdownSeries:
+      type: object
+      description: A group's counts in each step, one entry a step.
+      required: [requests, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd]
+      properties:
+        requests:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        inputTokens:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        outputTokens:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        cacheReadTokens:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        cacheWriteTokens:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        costUsd:
+          type: array
+          items:
+            type: number
+            format: double
+            minimum: 0
+    BreakdownRow:
+      type: object
+      description: One group's totals over the whole stretch.
+      required: [key, counts]
+      properties:
+        key:
+          $ref: '#/components/schemas/BreakdownKey'
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
     RequestUsage:
       type: object
       description: What one request used.

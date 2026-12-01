@@ -90,6 +90,8 @@ type Deps struct {
 	// it stored. A gateway without the log leaves them empty.
 	RequestLog RequestLog
 	Sessions   SessionRecord
+	// Breakdown adds the stored requests up by session or client over time.
+	Breakdown BreakdownRecord
 }
 
 // Server serves /api/v1, the OpenAPI spec and the web UI on one listener.
@@ -112,7 +114,7 @@ func New(log *slog.Logger, cfg Config, assets fs.FS, deps Deps) (*Server, error)
 	s.ops = &operations{
 		log: log, name: cfg.Name, version: cfg.Version, pollInterval: cfg.PollInterval, now: cfg.Now, prices: cfg.Prices,
 		monitor: deps.Monitor, history: deps.History, collector: deps.Collector, trafficRecord: deps.Traffic,
-		requestLog: deps.RequestLog, sessionRecord: deps.Sessions,
+		requestLog: deps.RequestLog, sessionRecord: deps.Sessions, breakdownRecord: deps.Breakdown,
 	}
 
 	generated, err := rest.NewServer(

@@ -280,6 +280,11 @@ type fakeThreads struct {
 	// since is what Threads was last asked for.
 	since time.Time
 	err   error
+	// What RequestCells was last asked for.
+	cellsBy    store.BreakdownBy
+	cellsStart time.Time
+	cellsStep  time.Duration
+	cellsSteps int
 }
 
 func newFakeThreads() *fakeThreads {
@@ -332,4 +337,35 @@ func (f *fakeThreads) Thread(
 	}
 
 	return f.summary, f.list, true, nil
+}
+
+// RequestCells answers as the store would for the breakdown asked last: the
+// thread, a second session, a request without one, all in the newest step.
+func (f *fakeThreads) RequestCells(
+	_ context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int,
+) ([]requests.Cell, error) {
+	f.cellsBy, f.cellsStart, f.cellsStep, f.cellsSteps = by, start, step, steps
+
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	last := steps - 1
+	if by == store.ByClient {
+		return []requests.Cell{
+			{
+				Index: last, Key: requests.GroupKey{Source: "key:amp", ID: "amp"}, Hostname: "omp-key-proxy",
+				Requests: 3, OutputTokens: 900, CostUSD: 2,
+			},
+		}, nil
+	}
+
+	return []requests.Cell{
+		{
+			Index: last, Key: requests.GroupKey(ampThread),
+			Requests: 2, OutputTokens: 600, CostUSD: 1.5,
+		},
+		{Index: last - 1, Key: requests.GroupKey{Source: "codex", ID: "c-1"}, Requests: 1, CostUSD: 0.25},
+		{Index: last, Key: requests.GroupKey{}, Requests: 1, CostUSD: 0.1},
+	}, nil
 }

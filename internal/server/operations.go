@@ -32,11 +32,12 @@ type operations struct {
 	monitor      Monitor
 	history      History
 	// collector is nil when no broker is configured.
-	collector     Collector
-	trafficRecord TrafficRecord
-	forecasts     forecasts
-	requestLog    RequestLog
-	sessionRecord SessionRecord
+	collector       Collector
+	trafficRecord   TrafficRecord
+	forecasts       forecasts
+	requestLog      RequestLog
+	sessionRecord   SessionRecord
+	breakdownRecord BreakdownRecord
 }
 
 var _ rest.Handler = (*operations)(nil)

@@ -303,6 +303,291 @@ func (s *Block) SetUntil(val time.Time) {
 	s.Until = val
 }
 
+// Requests over time, by session or by client.
+// Ref: #/components/schemas/Breakdown
+type Breakdown struct {
+	// Whether the gateway serves its request log. Without it the rest is empty.
+	Available bool `json:"available"`
+	// When the first step begins.
+	Start       time.Time `json:"start"`
+	StepSeconds int       `json:"stepSeconds"`
+	Steps       int       `json:"steps"`
+	// The four costliest groups, costliest first, each with its series; then, when there are more, the
+	// rest added up as one (`other`).
+	Groups []BreakdownGroup `json:"groups"`
+	// The 25 costliest groups over the whole stretch, costliest first.
+	Rows []BreakdownRow `json:"rows"`
+}
+
+// GetAvailable returns the value of Available.
+func (s *Breakdown) GetAvailable() bool {
+	return s.Available
+}
+
+// GetStart returns the value of Start.
+func (s *Breakdown) GetStart() time.Time {
+	return s.Start
+}
+
+// GetStepSeconds returns the value of StepSeconds.
+func (s *Breakdown) GetStepSeconds() int {
+	return s.StepSeconds
+}
+
+// GetSteps returns the value of Steps.
+func (s *Breakdown) GetSteps() int {
+	return s.Steps
+}
+
+// GetGroups returns the value of Groups.
+func (s *Breakdown) GetGroups() []BreakdownGroup {
+	return s.Groups
+}
+
+// GetRows returns the value of Rows.
+func (s *Breakdown) GetRows() []BreakdownRow {
+	return s.Rows
+}
+
+// SetAvailable sets the value of Available.
+func (s *Breakdown) SetAvailable(val bool) {
+	s.Available = val
+}
+
+// SetStart sets the value of Start.
+func (s *Breakdown) SetStart(val time.Time) {
+	s.Start = val
+}
+
+// SetStepSeconds sets the value of StepSeconds.
+func (s *Breakdown) SetStepSeconds(val int) {
+	s.StepSeconds = val
+}
+
+// SetSteps sets the value of Steps.
+func (s *Breakdown) SetSteps(val int) {
+	s.Steps = val
+}
+
+// SetGroups sets the value of Groups.
+func (s *Breakdown) SetGroups(val []BreakdownGroup) {
+	s.Groups = val
+}
+
+// SetRows sets the value of Rows.
+func (s *Breakdown) SetRows(val []BreakdownRow) {
+	s.Rows = val
+}
+
+// One group, or the rest added up, step by step and in total.
+// Ref: #/components/schemas/BreakdownGroup
+type BreakdownGroup struct {
+	// Whether this is the groups past the top four added up.
+	Other  bool            `json:"other"`
+	Key    BreakdownKey    `json:"key"`
+	Counts TrafficCounts   `json:"counts"`
+	Series BreakdownSeries `json:"series"`
+}
+
+// GetOther returns the value of Other.
+func (s *BreakdownGroup) GetOther() bool {
+	return s.Other
+}
+
+// GetKey returns the value of Key.
+func (s *BreakdownGroup) GetKey() BreakdownKey {
+	return s.Key
+}
+
+// GetCounts returns the value of Counts.
+func (s *BreakdownGroup) GetCounts() TrafficCounts {
+	return s.Counts
+}
+
+// GetSeries returns the value of Series.
+func (s *BreakdownGroup) GetSeries() BreakdownSeries {
+	return s.Series
+}
+
+// SetOther sets the value of Other.
+func (s *BreakdownGroup) SetOther(val bool) {
+	s.Other = val
+}
+
+// SetKey sets the value of Key.
+func (s *BreakdownGroup) SetKey(val BreakdownKey) {
+	s.Key = val
+}
+
+// SetCounts sets the value of Counts.
+func (s *BreakdownGroup) SetCounts(val TrafficCounts) {
+	s.Counts = val
+}
+
+// SetSeries sets the value of Series.
+func (s *BreakdownGroup) SetSeries(val BreakdownSeries) {
+	s.Series = val
+}
+
+// Which group: a session by `source` and `sessionId` (no `sessionId`: requests that named none), or a
+// client by `installId`, `app` and `hostname`. Absent for the rest added up.
+// Ref: #/components/schemas/BreakdownKey
+type BreakdownKey struct {
+	Source    OptString `json:"source"`
+	SessionId OptString `json:"sessionId"`
+	InstallId OptString `json:"installId"`
+	App       OptString `json:"app"`
+	Hostname  OptString `json:"hostname"`
+}
+
+// GetSource returns the value of Source.
+func (s *BreakdownKey) GetSource() OptString {
+	return s.Source
+}
+
+// GetSessionId returns the value of SessionId.
+func (s *BreakdownKey) GetSessionId() OptString {
+	return s.SessionId
+}
+
+// GetInstallId returns the value of InstallId.
+func (s *BreakdownKey) GetInstallId() OptString {
+	return s.InstallId
+}
+
+// GetApp returns the value of App.
+func (s *BreakdownKey) GetApp() OptString {
+	return s.App
+}
+
+// GetHostname returns the value of Hostname.
+func (s *BreakdownKey) GetHostname() OptString {
+	return s.Hostname
+}
+
+// SetSource sets the value of Source.
+func (s *BreakdownKey) SetSource(val OptString) {
+	s.Source = val
+}
+
+// SetSessionId sets the value of SessionId.
+func (s *BreakdownKey) SetSessionId(val OptString) {
+	s.SessionId = val
+}
+
+// SetInstallId sets the value of InstallId.
+func (s *BreakdownKey) SetInstallId(val OptString) {
+	s.InstallId = val
+}
+
+// SetApp sets the value of App.
+func (s *BreakdownKey) SetApp(val OptString) {
+	s.App = val
+}
+
+// SetHostname sets the value of Hostname.
+func (s *BreakdownKey) SetHostname(val OptString) {
+	s.Hostname = val
+}
+
+// One group's totals over the whole stretch.
+// Ref: #/components/schemas/BreakdownRow
+type BreakdownRow struct {
+	Key    BreakdownKey  `json:"key"`
+	Counts TrafficCounts `json:"counts"`
+}
+
+// GetKey returns the value of Key.
+func (s *BreakdownRow) GetKey() BreakdownKey {
+	return s.Key
+}
+
+// GetCounts returns the value of Counts.
+func (s *BreakdownRow) GetCounts() TrafficCounts {
+	return s.Counts
+}
+
+// SetKey sets the value of Key.
+func (s *BreakdownRow) SetKey(val BreakdownKey) {
+	s.Key = val
+}
+
+// SetCounts sets the value of Counts.
+func (s *BreakdownRow) SetCounts(val TrafficCounts) {
+	s.Counts = val
+}
+
+// A group's counts in each step, one entry a step.
+// Ref: #/components/schemas/BreakdownSeries
+type BreakdownSeries struct {
+	Requests         []int     `json:"requests"`
+	InputTokens      []int     `json:"inputTokens"`
+	OutputTokens     []int     `json:"outputTokens"`
+	CacheReadTokens  []int     `json:"cacheReadTokens"`
+	CacheWriteTokens []int     `json:"cacheWriteTokens"`
+	CostUsd          []float64 `json:"costUsd"`
+}
+
+// GetRequests returns the value of Requests.
+func (s *BreakdownSeries) GetRequests() []int {
+	return s.Requests
+}
+
+// GetInputTokens returns the value of InputTokens.
+func (s *BreakdownSeries) GetInputTokens() []int {
+	return s.InputTokens
+}
+
+// GetOutputTokens returns the value of OutputTokens.
+func (s *BreakdownSeries) GetOutputTokens() []int {
+	return s.OutputTokens
+}
+
+// GetCacheReadTokens returns the value of CacheReadTokens.
+func (s *BreakdownSeries) GetCacheReadTokens() []int {
+	return s.CacheReadTokens
+}
+
+// GetCacheWriteTokens returns the value of CacheWriteTokens.
+func (s *BreakdownSeries) GetCacheWriteTokens() []int {
+	return s.CacheWriteTokens
+}
+
+// GetCostUsd returns the value of CostUsd.
+func (s *BreakdownSeries) GetCostUsd() []float64 {
+	return s.CostUsd
+}
+
+// SetRequests sets the value of Requests.
+func (s *BreakdownSeries) SetRequests(val []int) {
+	s.Requests = val
+}
+
+// SetInputTokens sets the value of InputTokens.
+func (s *BreakdownSeries) SetInputTokens(val []int) {
+	s.InputTokens = val
+}
+
+// SetOutputTokens sets the value of OutputTokens.
+func (s *BreakdownSeries) SetOutputTokens(val []int) {
+	s.OutputTokens = val
+}
+
+// SetCacheReadTokens sets the value of CacheReadTokens.
+func (s *BreakdownSeries) SetCacheReadTokens(val []int) {
+	s.CacheReadTokens = val
+}
+
+// SetCacheWriteTokens sets the value of CacheWriteTokens.
+func (s *BreakdownSeries) SetCacheWriteTokens(val []int) {
+	s.CacheWriteTokens = val
+}
+
+// SetCostUsd sets the value of CostUsd.
+func (s *BreakdownSeries) SetCostUsd(val []float64) {
+	s.CostUsd = val
+}
+
 // Public, unauthenticated configuration. Never put a secret here.
 // Ref: #/components/schemas/Config
 type Config struct {
@@ -575,6 +860,102 @@ func (s *GatewayState) SetFound(val string) {
 // SetAppended sets the value of Appended.
 func (s *GatewayState) SetAppended(val int) {
 	s.Appended = val
+}
+
+type GetBreakdownBy string
+
+const (
+	GetBreakdownBySession GetBreakdownBy = "session"
+	GetBreakdownByClient  GetBreakdownBy = "client"
+)
+
+// AllValues returns all GetBreakdownBy values.
+func (GetBreakdownBy) AllValues() []GetBreakdownBy {
+	return []GetBreakdownBy{
+		GetBreakdownBySession,
+		GetBreakdownByClient,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetBreakdownBy) MarshalText() ([]byte, error) {
+	switch s {
+	case GetBreakdownBySession:
+		return []byte(s), nil
+	case GetBreakdownByClient:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetBreakdownBy) UnmarshalText(data []byte) error {
+	switch GetBreakdownBy(data) {
+	case GetBreakdownBySession:
+		*s = GetBreakdownBySession
+		return nil
+	case GetBreakdownByClient:
+		*s = GetBreakdownByClient
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GetBreakdownRange string
+
+const (
+	GetBreakdownRangeLive GetBreakdownRange = "live"
+	GetBreakdownRangeHour GetBreakdownRange = "hour"
+	GetBreakdownRangeDay  GetBreakdownRange = "day"
+	GetBreakdownRangeWeek GetBreakdownRange = "week"
+)
+
+// AllValues returns all GetBreakdownRange values.
+func (GetBreakdownRange) AllValues() []GetBreakdownRange {
+	return []GetBreakdownRange{
+		GetBreakdownRangeLive,
+		GetBreakdownRangeHour,
+		GetBreakdownRangeDay,
+		GetBreakdownRangeWeek,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetBreakdownRange) MarshalText() ([]byte, error) {
+	switch s {
+	case GetBreakdownRangeLive:
+		return []byte(s), nil
+	case GetBreakdownRangeHour:
+		return []byte(s), nil
+	case GetBreakdownRangeDay:
+		return []byte(s), nil
+	case GetBreakdownRangeWeek:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetBreakdownRange) UnmarshalText(data []byte) error {
+	switch GetBreakdownRange(data) {
+	case GetBreakdownRangeLive:
+		*s = GetBreakdownRangeLive
+		return nil
+	case GetBreakdownRangeHour:
+		*s = GetBreakdownRangeHour
+		return nil
+	case GetBreakdownRangeDay:
+		*s = GetBreakdownRangeDay
+		return nil
+	case GetBreakdownRangeWeek:
+		*s = GetBreakdownRangeWeek
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // One usage window of an account.

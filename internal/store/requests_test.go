@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -193,5 +194,55 @@ func TestPruneRequests(t *testing.T) {
 
 	if summary, _, _, err := s.Thread(ctx, ampThread, 10); err != nil || summary.Requests != 1 {
 		t.Errorf("after pruning: %+v, %v", summary, err)
+	}
+}
+
+func TestRequestCells(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
+
+	first := chat("r1", ampThread, t0, requests.SessionNew, 0)
+	second := chat("r2", ampThread, t0.Add(30*time.Second), requests.SessionByHistory, 0)
+	code := chat("r3", codeThread, t0.Add(90*time.Second), requests.SessionByClientKey, 0)
+	code.InstallID, code.App, code.Hostname = "install-2", "claude-code", "laptop"
+	loose := chat("r4", requests.Thread{}, t0.Add(10*time.Second), requests.SessionNew, 0)
+	late := chat("r5", ampThread, t0.Add(10*time.Minute), requests.SessionByHistory, 0)
+
+	batch := []requests.Request{first, second, code, loose, late}
+	if err := s.AddRequests(ctx, batch, requests.Cursor{BootID: "a", Seq: 5}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two steps of a minute from t0: r1, r2 and r4 end in the first, r3 in the second, r5 after.
+	cells, err := s.RequestCells(ctx, store.BySession, t0, time.Minute, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]int64{}
+	for _, c := range cells {
+		got[fmt.Sprintf("%d %s/%s", c.Index, c.Key.Source, c.Key.ID)] = c.Requests
+	}
+
+	want := map[string]int64{"0 amp/T-1": 2, "0 /": 1, "1 claude-code/s-1": 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("by session = %v, want %v", got, want)
+	}
+
+	cells, err = s.RequestCells(ctx, store.ByClient, t0, time.Minute, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clients := map[string]string{}
+	for _, c := range cells {
+		clients[fmt.Sprintf("%d %s/%s", c.Index, c.Key.Source, c.Key.ID)] = fmt.Sprintf("%s %d %.1f", c.Hostname, c.Requests, c.CostUSD)
+	}
+
+	wantClients := map[string]string{"0 key:amp/amp": "proxy 3 1.5", "1 install-2/claude-code": "laptop 1 0.5"}
+	if !reflect.DeepEqual(clients, wantClients) {
+		t.Errorf("by client = %v, want %v", clients, wantClients)
 	}
 }
