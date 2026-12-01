@@ -130,7 +130,10 @@ startup.
 - **Forecasts learn from four weeks.** Each window's forecast is an
   hour-of-week profile of its use over up to four weeks of history (recent
   weeks count most; one odd day barely moves it), scaled by how the last
-  twelve hours ran. With under six hours of history, or no use, there is none.
+  twelve hours ran. Each hour is how often it is busy times what it burns when busy, so bursty use
+  is neither averaged away nor overstated. With under six hours of history, or
+  no use, there is none; with only hours of it, it says only that it may run
+  out. Pools of seats on different plans get no verdict.
   `-retention` below four weeks shortens what it learns from.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
