@@ -9,8 +9,10 @@ import (
 
 	"github.com/savid/oh-my-usage/internal/collector"
 	"github.com/savid/oh-my-usage/internal/monitor"
+	"github.com/savid/oh-my-usage/internal/requestlog"
 	"github.com/savid/oh-my-usage/internal/store"
 	"github.com/savid/oh-my-usage/pkg/accounts"
+	"github.com/savid/oh-my-usage/pkg/requests"
 	"github.com/savid/oh-my-usage/pkg/traffic"
 )
 
@@ -248,3 +250,86 @@ func (f *fakeTraffic) TrafficMeasuredSince(context.Context) (time.Time, error) {
 
 // collectorStatusZero is a collector that has not collected yet.
 var collectorStatusZero = collector.Status{}
+
+// ampThread is the conversation the fake thread record holds.
+var ampThread = requests.Thread{Source: "amp", ID: "T-01a22ffc-571c-7628-8229-fd8109e1a25f"}
+
+type fakeRequestLog struct {
+	mu     sync.Mutex
+	status requestlog.Status
+}
+
+func (l *fakeRequestLog) Status() requestlog.Status {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.status
+}
+
+func (l *fakeRequestLog) set(status requestlog.Status) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.status = status
+}
+
+// fakeThreads holds one conversation: a request, then one that started it over.
+type fakeThreads struct {
+	summary store.ThreadSummary
+	list    []requests.Request
+	// since is what Threads was last asked for.
+	since time.Time
+	err   error
+}
+
+func newFakeThreads() *fakeThreads {
+	start := testNow.Add(-10 * time.Minute)
+
+	return &fakeThreads{
+		summary: store.ThreadSummary{
+			Thread: ampThread, App: "amp", Hostname: "omp-key-proxy", Models: []string{"claude-opus-5"},
+			FirstAt: start, LastAt: start.Add(2 * time.Minute), Requests: 2,
+			Tokens:  requests.Tokens{Input: 20, Output: 900, CacheRead: 470000, CacheWrite: 480000},
+			CostUSD: 3.5, NewSessions: 2,
+		},
+		list: []requests.Request{
+			{
+				RequestID: "r-1", StartedAt: start, FinishedAt: start.Add(time.Minute), Format: "anthropic-messages",
+				Stream: true, RequestedModel: "claude-opus-5", Provider: "anthropic", Model: "claude-opus-5",
+				CredentialID: 11, StopReason: "toolUse", SessionID: "s-1", SessionFound: requests.SessionByHistory,
+				SessionAppended: 2, Tokens: requests.Tokens{Input: 10, Output: 400, CacheRead: 470000, CacheWrite: 2000},
+				CostUSD: 0.5, Thread: ampThread,
+			},
+			{
+				RequestID: "r-2", StartedAt: start.Add(time.Minute), FinishedAt: start.Add(2 * time.Minute),
+				Format: "anthropic-messages", Stream: true, RequestedModel: "claude-opus-5", Provider: "anthropic",
+				Model: "claude-opus-5", StopReason: "stop", SessionID: "s-2", SessionFound: requests.SessionNew,
+				Tokens: requests.Tokens{Input: 10, Output: 500, CacheWrite: 478000}, CostUSD: 3, Thread: ampThread,
+			},
+		},
+	}
+}
+
+func (f *fakeThreads) Threads(_ context.Context, since time.Time, _ int) ([]store.ThreadSummary, error) {
+	f.since = since
+
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	return []store.ThreadSummary{f.summary}, nil
+}
+
+func (f *fakeThreads) Thread(
+	_ context.Context, thread requests.Thread, _ int,
+) (store.ThreadSummary, []requests.Request, bool, error) {
+	if f.err != nil {
+		return store.ThreadSummary{}, nil, false, f.err
+	}
+
+	if thread != ampThread {
+		return store.ThreadSummary{}, nil, false, nil
+	}
+
+	return f.summary, f.list, true, nil
+}

@@ -23,6 +23,13 @@ type Handler interface {
 	//
 	// GET /api/v1/config
 	GetConfig(ctx context.Context) (*Config, error)
+	// GetThread implements getThread operation.
+	//
+	// Every stored request of the conversation added up, and the newest 500 one by one, oldest first. A
+	// conversation with nothing stored answers 404.
+	//
+	// GET /api/v1/threads/{source}/{threadId}
+	GetThread(ctx context.Context, params GetThreadParams) (*Thread, error)
 	// GetTraffic implements getTraffic operation.
 	//
 	// Requests, tokens and their cost at API prices, as the broker counts them: totals for the last hour,
@@ -57,6 +64,15 @@ type Handler interface {
 	//
 	// GET /api/v1/forecasts
 	ListForecasts(ctx context.Context) (*ForecastList, error)
+	// ListThreads implements listThreads operation.
+	//
+	// Each conversation a client named (an Amp thread, a Claude Code session) with a request that ended at
+	// or after `since`, the most recent first, at most 200, with its requests from `since` on added up.
+	// Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds
+	// it): then `available` is false and the list is empty.
+	//
+	// GET /api/v1/threads
+	ListThreads(ctx context.Context, params ListThreadsParams) (*ThreadList, error)
 	// ListUsageTrends implements listUsageTrends operation.
 	//
 	// The recorded usage of every limit of every account since `since`, thinned to about 60 points per

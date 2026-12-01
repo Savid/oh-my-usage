@@ -1407,6 +1407,67 @@ func (s *ProblemStatusCode) SetResponse(val Problem) {
 	s.Response = val
 }
 
+// What one request used.
+// Ref: #/components/schemas/RequestUsage
+type RequestUsage struct {
+	InputTokens      int `json:"inputTokens"`
+	OutputTokens     int `json:"outputTokens"`
+	CacheReadTokens  int `json:"cacheReadTokens"`
+	CacheWriteTokens int `json:"cacheWriteTokens"`
+	// What the tokens would cost at the provider's API prices.
+	CostUsd float64 `json:"costUsd"`
+}
+
+// GetInputTokens returns the value of InputTokens.
+func (s *RequestUsage) GetInputTokens() int {
+	return s.InputTokens
+}
+
+// GetOutputTokens returns the value of OutputTokens.
+func (s *RequestUsage) GetOutputTokens() int {
+	return s.OutputTokens
+}
+
+// GetCacheReadTokens returns the value of CacheReadTokens.
+func (s *RequestUsage) GetCacheReadTokens() int {
+	return s.CacheReadTokens
+}
+
+// GetCacheWriteTokens returns the value of CacheWriteTokens.
+func (s *RequestUsage) GetCacheWriteTokens() int {
+	return s.CacheWriteTokens
+}
+
+// GetCostUsd returns the value of CostUsd.
+func (s *RequestUsage) GetCostUsd() float64 {
+	return s.CostUsd
+}
+
+// SetInputTokens sets the value of InputTokens.
+func (s *RequestUsage) SetInputTokens(val int) {
+	s.InputTokens = val
+}
+
+// SetOutputTokens sets the value of OutputTokens.
+func (s *RequestUsage) SetOutputTokens(val int) {
+	s.OutputTokens = val
+}
+
+// SetCacheReadTokens sets the value of CacheReadTokens.
+func (s *RequestUsage) SetCacheReadTokens(val int) {
+	s.CacheReadTokens = val
+}
+
+// SetCacheWriteTokens sets the value of CacheWriteTokens.
+func (s *RequestUsage) SetCacheWriteTokens(val int) {
+	s.CacheWriteTokens = val
+}
+
+// SetCostUsd sets the value of CostUsd.
+func (s *RequestUsage) SetCostUsd(val float64) {
+	s.CostUsd = val
+}
+
 // An account's saved limit resets.
 // Ref: #/components/schemas/Resets
 type Resets struct {
@@ -1644,6 +1705,397 @@ func (s *SourceStatus) SetError(val OptString) {
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *SourceStatus) SetUpdatedAt(val OptDateTime) {
 	s.UpdatedAt = val
+}
+
+// One conversation and its newest requests.
+// Ref: #/components/schemas/Thread
+type Thread struct {
+	Summary ThreadSummary `json:"summary"`
+	// The newest 500 requests, oldest first; `summary` counts them all.
+	Requests []ThreadRequest `json:"requests"`
+}
+
+// GetSummary returns the value of Summary.
+func (s *Thread) GetSummary() ThreadSummary {
+	return s.Summary
+}
+
+// GetRequests returns the value of Requests.
+func (s *Thread) GetRequests() []ThreadRequest {
+	return s.Requests
+}
+
+// SetSummary sets the value of Summary.
+func (s *Thread) SetSummary(val ThreadSummary) {
+	s.Summary = val
+}
+
+// SetRequests sets the value of Requests.
+func (s *Thread) SetRequests(val []ThreadRequest) {
+	s.Requests = val
+}
+
+// The conversations clients named, from the gateway's request log.
+// Ref: #/components/schemas/ThreadList
+type ThreadList struct {
+	// False once the gateway has answered that it serves no request log: a stock omp gateway does not. It
+	// is asked again every ten minutes. Without the log the rest is empty.
+	Available bool `json:"available"`
+	// When the log was last read. Absent before the first read.
+	UpdatedAt OptDateTime `json:"updatedAt"`
+	// Why the last read failed. Absent when it succeeded.
+	Error OptString `json:"error"`
+	// Requests the gateway dropped from its log before they were read, since the daemon started: while it
+	// was stopped for long, say. They are in the traffic, not in any thread.
+	MissedRequests int             `json:"missedRequests"`
+	Threads        []ThreadSummary `json:"threads"`
+}
+
+// GetAvailable returns the value of Available.
+func (s *ThreadList) GetAvailable() bool {
+	return s.Available
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ThreadList) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// GetError returns the value of Error.
+func (s *ThreadList) GetError() OptString {
+	return s.Error
+}
+
+// GetMissedRequests returns the value of MissedRequests.
+func (s *ThreadList) GetMissedRequests() int {
+	return s.MissedRequests
+}
+
+// GetThreads returns the value of Threads.
+func (s *ThreadList) GetThreads() []ThreadSummary {
+	return s.Threads
+}
+
+// SetAvailable sets the value of Available.
+func (s *ThreadList) SetAvailable(val bool) {
+	s.Available = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ThreadList) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetError sets the value of Error.
+func (s *ThreadList) SetError(val OptString) {
+	s.Error = val
+}
+
+// SetMissedRequests sets the value of MissedRequests.
+func (s *ThreadList) SetMissedRequests(val int) {
+	s.MissedRequests = val
+}
+
+// SetThreads sets the value of Threads.
+func (s *ThreadList) SetThreads(val []ThreadSummary) {
+	s.Threads = val
+}
+
+// One finished request of a conversation.
+// Ref: #/components/schemas/ThreadRequest
+type ThreadRequest struct {
+	// The gateway's `x-request-id` for it.
+	RequestId  string    `json:"requestId"`
+	StartedAt  time.Time `json:"startedAt"`
+	FinishedAt time.Time `json:"finishedAt"`
+	// The wire it came in on.
+	Format string `json:"format"`
+	Stream bool   `json:"stream"`
+	// The model the client asked for.
+	RequestedModel string `json:"requestedModel"`
+	Provider       string `json:"provider"`
+	// The model that answered.
+	Model string `json:"model"`
+	// The stored credential that answered. Absent when none did.
+	CredentialId OptInt               `json:"credentialId"`
+	StopReason   string               `json:"stopReason"`
+	Session      ThreadRequestSession `json:"session"`
+	Usage        RequestUsage         `json:"usage"`
+}
+
+// GetRequestId returns the value of RequestId.
+func (s *ThreadRequest) GetRequestId() string {
+	return s.RequestId
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *ThreadRequest) GetStartedAt() time.Time {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *ThreadRequest) GetFinishedAt() time.Time {
+	return s.FinishedAt
+}
+
+// GetFormat returns the value of Format.
+func (s *ThreadRequest) GetFormat() string {
+	return s.Format
+}
+
+// GetStream returns the value of Stream.
+func (s *ThreadRequest) GetStream() bool {
+	return s.Stream
+}
+
+// GetRequestedModel returns the value of RequestedModel.
+func (s *ThreadRequest) GetRequestedModel() string {
+	return s.RequestedModel
+}
+
+// GetProvider returns the value of Provider.
+func (s *ThreadRequest) GetProvider() string {
+	return s.Provider
+}
+
+// GetModel returns the value of Model.
+func (s *ThreadRequest) GetModel() string {
+	return s.Model
+}
+
+// GetCredentialId returns the value of CredentialId.
+func (s *ThreadRequest) GetCredentialId() OptInt {
+	return s.CredentialId
+}
+
+// GetStopReason returns the value of StopReason.
+func (s *ThreadRequest) GetStopReason() string {
+	return s.StopReason
+}
+
+// GetSession returns the value of Session.
+func (s *ThreadRequest) GetSession() ThreadRequestSession {
+	return s.Session
+}
+
+// GetUsage returns the value of Usage.
+func (s *ThreadRequest) GetUsage() RequestUsage {
+	return s.Usage
+}
+
+// SetRequestId sets the value of RequestId.
+func (s *ThreadRequest) SetRequestId(val string) {
+	s.RequestId = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *ThreadRequest) SetStartedAt(val time.Time) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *ThreadRequest) SetFinishedAt(val time.Time) {
+	s.FinishedAt = val
+}
+
+// SetFormat sets the value of Format.
+func (s *ThreadRequest) SetFormat(val string) {
+	s.Format = val
+}
+
+// SetStream sets the value of Stream.
+func (s *ThreadRequest) SetStream(val bool) {
+	s.Stream = val
+}
+
+// SetRequestedModel sets the value of RequestedModel.
+func (s *ThreadRequest) SetRequestedModel(val string) {
+	s.RequestedModel = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *ThreadRequest) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetModel sets the value of Model.
+func (s *ThreadRequest) SetModel(val string) {
+	s.Model = val
+}
+
+// SetCredentialId sets the value of CredentialId.
+func (s *ThreadRequest) SetCredentialId(val OptInt) {
+	s.CredentialId = val
+}
+
+// SetStopReason sets the value of StopReason.
+func (s *ThreadRequest) SetStopReason(val string) {
+	s.StopReason = val
+}
+
+// SetSession sets the value of Session.
+func (s *ThreadRequest) SetSession(val ThreadRequestSession) {
+	s.Session = val
+}
+
+// SetUsage sets the value of Usage.
+func (s *ThreadRequest) SetUsage(val RequestUsage) {
+	s.Usage = val
+}
+
+// The gateway's state for the conversation, as this request found it.
+// Ref: #/components/schemas/ThreadRequestSession
+type ThreadRequestSession struct {
+	// The gateway's session id.
+	ID string `json:"id"`
+	// How the request found the state: `client-key` by the key the client sent, `history` by the messages
+	// it extends, `new` not at all, so the conversation started over.
+	Found string `json:"found"`
+	// For `history`, how many messages it carried past the state held.
+	Appended int `json:"appended"`
+}
+
+// GetID returns the value of ID.
+func (s *ThreadRequestSession) GetID() string {
+	return s.ID
+}
+
+// GetFound returns the value of Found.
+func (s *ThreadRequestSession) GetFound() string {
+	return s.Found
+}
+
+// GetAppended returns the value of Appended.
+func (s *ThreadRequestSession) GetAppended() int {
+	return s.Appended
+}
+
+// SetID sets the value of ID.
+func (s *ThreadRequestSession) SetID(val string) {
+	s.ID = val
+}
+
+// SetFound sets the value of Found.
+func (s *ThreadRequestSession) SetFound(val string) {
+	s.Found = val
+}
+
+// SetAppended sets the value of Appended.
+func (s *ThreadRequestSession) SetAppended(val int) {
+	s.Appended = val
+}
+
+// One conversation's requests, added up.
+// Ref: #/components/schemas/ThreadSummary
+type ThreadSummary struct {
+	// The client that named it.
+	Source string `json:"source"`
+	// Its name in that client, e.g. Amp's `T-…`.
+	ThreadId string `json:"threadId"`
+	// The application that sent it.
+	App      string `json:"app"`
+	Hostname string `json:"hostname"`
+	// The models that answered it, in name order.
+	Models []string `json:"models"`
+	// When its first request counted here started.
+	FirstAt time.Time `json:"firstAt"`
+	// When its last request ended.
+	LastAt time.Time `json:"lastAt"`
+	// Requests that found none of the gateway's state for the conversation, so started it over at the
+	// provider and wrote its whole history to the cache again: its first request, and each time it started
+	// over.
+	NewSessions int           `json:"newSessions"`
+	Counts      TrafficCounts `json:"counts"`
+}
+
+// GetSource returns the value of Source.
+func (s *ThreadSummary) GetSource() string {
+	return s.Source
+}
+
+// GetThreadId returns the value of ThreadId.
+func (s *ThreadSummary) GetThreadId() string {
+	return s.ThreadId
+}
+
+// GetApp returns the value of App.
+func (s *ThreadSummary) GetApp() string {
+	return s.App
+}
+
+// GetHostname returns the value of Hostname.
+func (s *ThreadSummary) GetHostname() string {
+	return s.Hostname
+}
+
+// GetModels returns the value of Models.
+func (s *ThreadSummary) GetModels() []string {
+	return s.Models
+}
+
+// GetFirstAt returns the value of FirstAt.
+func (s *ThreadSummary) GetFirstAt() time.Time {
+	return s.FirstAt
+}
+
+// GetLastAt returns the value of LastAt.
+func (s *ThreadSummary) GetLastAt() time.Time {
+	return s.LastAt
+}
+
+// GetNewSessions returns the value of NewSessions.
+func (s *ThreadSummary) GetNewSessions() int {
+	return s.NewSessions
+}
+
+// GetCounts returns the value of Counts.
+func (s *ThreadSummary) GetCounts() TrafficCounts {
+	return s.Counts
+}
+
+// SetSource sets the value of Source.
+func (s *ThreadSummary) SetSource(val string) {
+	s.Source = val
+}
+
+// SetThreadId sets the value of ThreadId.
+func (s *ThreadSummary) SetThreadId(val string) {
+	s.ThreadId = val
+}
+
+// SetApp sets the value of App.
+func (s *ThreadSummary) SetApp(val string) {
+	s.App = val
+}
+
+// SetHostname sets the value of Hostname.
+func (s *ThreadSummary) SetHostname(val string) {
+	s.Hostname = val
+}
+
+// SetModels sets the value of Models.
+func (s *ThreadSummary) SetModels(val []string) {
+	s.Models = val
+}
+
+// SetFirstAt sets the value of FirstAt.
+func (s *ThreadSummary) SetFirstAt(val time.Time) {
+	s.FirstAt = val
+}
+
+// SetLastAt sets the value of LastAt.
+func (s *ThreadSummary) SetLastAt(val time.Time) {
+	s.LastAt = val
+}
+
+// SetNewSessions sets the value of NewSessions.
+func (s *ThreadSummary) SetNewSessions(val int) {
+	s.NewSessions = val
+}
+
+// SetCounts sets the value of Counts.
+func (s *ThreadSummary) SetCounts(val TrafficCounts) {
+	s.Counts = val
 }
 
 // What is passing through the gateway, as the broker counts it.

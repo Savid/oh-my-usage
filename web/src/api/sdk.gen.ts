@@ -16,6 +16,9 @@ import type {
   GetConfigData,
   GetConfigErrors,
   GetConfigResponses,
+  GetThreadData,
+  GetThreadErrors,
+  GetThreadResponses,
   GetTrafficData,
   GetTrafficErrors,
   GetTrafficResponses,
@@ -25,6 +28,9 @@ import type {
   ListForecastsData,
   ListForecastsErrors,
   ListForecastsResponses,
+  ListThreadsData,
+  ListThreadsErrors,
+  ListThreadsResponses,
   ListUsageTrendsData,
   ListUsageTrendsErrors,
   ListUsageTrendsResponses,
@@ -39,9 +45,11 @@ import type {
 import {
   zGetAccountHistoryResponse,
   zGetConfigResponse,
+  zGetThreadResponse,
   zGetTrafficResponse,
   zListAccountsResponse,
   zListForecastsResponse,
+  zListThreadsResponse,
   zListUsageTrendsResponse,
   zSetAccountPausedResponse,
   zStreamEventsResponse,
@@ -164,6 +172,34 @@ export const getTraffic = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<GetTrafficResponses, GetTrafficErrors, ThrowOnError>({
     responseValidator: async data => await zGetTrafficResponse.parseAsync(data),
     url: '/api/v1/traffic',
+    ...options,
+  });
+
+/**
+ * Read the conversations the gateway served
+ *
+ * Each conversation a client named (an Amp thread, a Claude Code session) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
+ */
+export const listThreads = <ThrowOnError extends boolean = false>(
+  options?: Options<ListThreadsData, ThrowOnError>
+): RequestResult<ListThreadsResponses, ListThreadsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListThreadsResponses, ListThreadsErrors, ThrowOnError>({
+    responseValidator: async data => await zListThreadsResponse.parseAsync(data),
+    url: '/api/v1/threads',
+    ...options,
+  });
+
+/**
+ * Read one conversation's requests
+ *
+ * Every stored request of the conversation added up, and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
+ */
+export const getThread = <ThrowOnError extends boolean = false>(
+  options: Options<GetThreadData, ThrowOnError>
+): RequestResult<GetThreadResponses, GetThreadErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetThreadResponses, GetThreadErrors, ThrowOnError>({
+    responseValidator: async data => await zGetThreadResponse.parseAsync(data),
+    url: '/api/v1/threads/{source}/{threadId}',
     ...options,
   });
 

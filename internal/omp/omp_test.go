@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/savid/oh-my-usage/internal/omp"
 	"github.com/savid/oh-my-usage/pkg/accounts"
+	"github.com/savid/oh-my-usage/pkg/requests"
 	"github.com/savid/oh-my-usage/pkg/traffic"
 )
 
@@ -457,5 +459,110 @@ func TestBrokerClientUsageFails(t *testing.T) {
 	_, err = broker.ClientUsage(context.Background(), time.Time{})
 	if err == nil || !strings.Contains(err.Error(), "HTTP 401: Unauthorized") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestGatewayRequests(t *testing.T) {
+	t.Parallel()
+
+	srv := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/requests": func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query(); got.Get("after") != "41" || got.Get("limit") != "500" {
+			t.Errorf("query = %v, want after=41 limit=500", got)
+		}
+
+		fixture(t, "requests.json")(w, r)
+	}})
+
+	gateway, err := omp.NewGateway(srv.URL, token, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := gateway.Requests(context.Background(), 41, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := requests.Page{
+		GeneratedAt: time.UnixMilli(1796108000000).UTC(),
+		BootID:      "6f2b4c1e-0a6d-4c55-9a43-3f1d2e8b7c90",
+		OldestSeq:   41,
+		LatestSeq:   43,
+		Requests: []requests.Request{
+			{
+				Seq:             42,
+				RequestID:       "8d65061e-9515-4dfc-a039-52a06996e0a3",
+				StartedAt:       time.UnixMilli(1796107996206).UTC(),
+				FinishedAt:      time.UnixMilli(1796107999173).UTC(),
+				Format:          "anthropic-messages",
+				Stream:          true,
+				InstallID:       "key:amp",
+				Hostname:        "omp-key-proxy",
+				App:             "amp",
+				RequestedModel:  "claude-opus-5",
+				Provider:        "anthropic",
+				Model:           "claude-opus-5",
+				CredentialID:    11,
+				StopReason:      "toolUse",
+				Tokens:          requests.Tokens{Input: 12, Output: 480, CacheRead: 470000, CacheWrite: 2100},
+				CostUSD:         0.42,
+				SessionID:       "7cec1a40-93ff-b802-ba45-93f3907f063f",
+				SessionFound:    requests.SessionByHistory,
+				SessionAppended: 2,
+				Thread:          requests.Thread{Source: "amp", ID: "T-01a22ffc-571c-7628-8229-fd8109e1a25f"},
+			},
+			{
+				Seq:            43,
+				RequestID:      "5cb473d5-42d8-47c7-a5bd-2a9ba2f7f629",
+				StartedAt:      time.UnixMilli(1796107999500).UTC(),
+				FinishedAt:     time.UnixMilli(1796108000000).UTC(),
+				Format:         "pi-native",
+				InstallID:      "install-1",
+				App:            "omp",
+				ScopedClient:   "ci",
+				RequestedModel: "gpt-5.2",
+				Provider:       "openai-codex",
+				Model:          "gpt-5.2",
+				StopReason:     "error",
+				SessionID:      "s-2",
+				SessionFound:   requests.SessionNew,
+			},
+		},
+	}
+
+	if !reflect.DeepEqual(page, want) {
+		t.Errorf("Requests() =\n%+v\nwant\n%+v", page, want)
+	}
+}
+
+// A stock gateway has no request log: its 404 reads as unsupported, any
+// other failure as itself.
+func TestGatewayRequestsUnsupported(t *testing.T) {
+	t.Parallel()
+
+	stock := serve(t, map[string]http.HandlerFunc{})
+	broken := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/requests": func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+	}})
+	nameless := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/requests": func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"requests":[]}`)
+	}})
+
+	for name, srv := range map[string]*httptest.Server{"stock": stock, "broken": broken, "nameless": nameless} {
+		gateway, err := omp.NewGateway(srv.URL, token, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = gateway.Requests(context.Background(), 0, 10)
+		if err == nil {
+			t.Errorf("%s: Requests() succeeded", name)
+
+			continue
+		}
+
+		if unsupported := errors.Is(err, requests.ErrUnsupported); unsupported != (name == "stock") {
+			t.Errorf("%s: errors.Is(%v, ErrUnsupported) = %t", name, err, unsupported)
+		}
 	}
 }

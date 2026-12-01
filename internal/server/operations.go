@@ -35,6 +35,8 @@ type operations struct {
 	collector     Collector
 	trafficRecord TrafficRecord
 	forecasts     forecasts
+	requestLog    RequestLog
+	threadRecord  ThreadRecord
 }
 
 var _ rest.Handler = (*operations)(nil)

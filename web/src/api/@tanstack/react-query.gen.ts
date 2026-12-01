@@ -6,9 +6,11 @@ import { client } from '../client.gen';
 import {
   getAccountHistory,
   getConfig,
+  getThread,
   getTraffic,
   listAccounts,
   listForecasts,
+  listThreads,
   listUsageTrends,
   type Options,
   setAccountPaused,
@@ -20,6 +22,9 @@ import type {
   GetConfigData,
   GetConfigError,
   GetConfigResponse,
+  GetThreadData,
+  GetThreadError,
+  GetThreadResponse,
   GetTrafficData,
   GetTrafficError,
   GetTrafficResponse,
@@ -29,6 +34,9 @@ import type {
   ListForecastsData,
   ListForecastsError,
   ListForecastsResponse,
+  ListThreadsData,
+  ListThreadsError,
+  ListThreadsResponse,
   ListUsageTrendsData,
   ListUsageTrendsError,
   ListUsageTrendsResponse,
@@ -242,4 +250,46 @@ export const getTrafficOptions = (options?: Options<GetTrafficData>) =>
       return data;
     },
     queryKey: getTrafficQueryKey(options),
+  });
+
+export const listThreadsQueryKey = (options?: Options<ListThreadsData>) => createQueryKey('listThreads', options);
+
+/**
+ * Read the conversations the gateway served
+ *
+ * Each conversation a client named (an Amp thread, a Claude Code session) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
+ */
+export const listThreadsOptions = (options?: Options<ListThreadsData>) =>
+  queryOptions<ListThreadsResponse, ListThreadsError, ListThreadsResponse, ReturnType<typeof listThreadsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await listThreads({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: listThreadsQueryKey(options),
+  });
+
+export const getThreadQueryKey = (options: Options<GetThreadData>) => createQueryKey('getThread', options);
+
+/**
+ * Read one conversation's requests
+ *
+ * Every stored request of the conversation added up, and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
+ */
+export const getThreadOptions = (options: Options<GetThreadData>) =>
+  queryOptions<GetThreadResponse, GetThreadError, GetThreadResponse, ReturnType<typeof getThreadQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getThread({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getThreadQueryKey(options),
   });

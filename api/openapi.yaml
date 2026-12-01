@@ -20,6 +20,10 @@ tags:
     description: The logins and API keys an omp auth gateway serves, with their usage.
   - name: traffic
     description: Requests, tokens and cost passing through the gateway, read from the broker.
+  - name: threads
+    description: >-
+      The conversations clients name (Amp threads, Claude Code sessions), read from the gateway's request
+      log.
 paths:
   /api/v1/config:
     get:
@@ -192,6 +196,55 @@ paths:
                 $ref: '#/components/schemas/Traffic'
         default:
           $ref: '#/components/responses/Problem'
+  /api/v1/threads:
+    get:
+      operationId: listThreads
+      tags: [threads]
+      summary: Read the conversations the gateway served
+      description: >-
+        Each conversation a client named (an Amp thread, a Claude Code
+        session) with a request that ended at or after `since`, the most
+        recent first, at most 200, with its requests from `since` on added up.
+        Read from the gateway's request log, which a stock omp gateway does
+        not serve (omp-patches 0009 adds it): then `available` is false and
+        the list is empty.
+      parameters:
+        - name: since
+          in: query
+          description: Only requests that ended at or after this time. Defaults to 7 days ago.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: The conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/threads/{source}/{threadId}:
+    get:
+      operationId: getThread
+      tags: [threads]
+      summary: Read one conversation's requests
+      description: >-
+        Every stored request of the conversation added up, and the newest 500
+        one by one, oldest first. A conversation with nothing stored answers
+        404.
+      parameters:
+        - $ref: '#/components/parameters/ThreadSource'
+        - $ref: '#/components/parameters/ThreadId'
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Thread'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/v1/stream:
     get:
       operationId: streamEvents
@@ -222,6 +275,22 @@ components:
       schema:
         type: string
         pattern: '^[0-9a-f]{16}$'
+    ThreadSource:
+      name: source
+      in: path
+      required: true
+      description: The client that named the conversation, a thread's `source`.
+      schema:
+        type: string
+        pattern: '^[a-z][a-z0-9-]{0,31}$'
+    ThreadId:
+      name: threadId
+      in: path
+      required: true
+      description: A thread's `threadId`.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{1,128}$'
   responses:
     Problem:
       description: An error, as an RFC 9457 problem.
@@ -812,6 +881,177 @@ components:
           type: string
         counts:
           $ref: '#/components/schemas/TrafficCounts'
+    ThreadList:
+      type: object
+      description: The conversations clients named, from the gateway's request log.
+      required: [available, missedRequests, threads]
+      properties:
+        available:
+          type: boolean
+          description: >-
+            False once the gateway has answered that it serves no request
+            log: a stock omp gateway does not. It is asked again every ten
+            minutes. Without the log the rest is empty.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the log was last read. Absent before the first read.
+        error:
+          type: string
+          description: Why the last read failed. Absent when it succeeded.
+        missedRequests:
+          type: integer
+          minimum: 0
+          description: >-
+            Requests the gateway dropped from its log before they were read,
+            since the daemon started: while it was stopped for long, say.
+            They are in the traffic, not in any thread.
+        threads:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThreadSummary'
+    ThreadSummary:
+      type: object
+      description: One conversation's requests, added up.
+      required: [source, threadId, app, hostname, models, firstAt, lastAt, newSessions, counts]
+      properties:
+        source:
+          type: string
+          description: The client that named it.
+          examples: [amp, claude-code]
+        threadId:
+          type: string
+          description: Its name in that client, e.g. Amp's `T-…`.
+        app:
+          type: string
+          description: The application that sent it.
+        hostname:
+          type: string
+        models:
+          type: array
+          description: The models that answered it, in name order.
+          items:
+            type: string
+        firstAt:
+          type: string
+          format: date-time
+          description: When its first request counted here started.
+        lastAt:
+          type: string
+          format: date-time
+          description: When its last request ended.
+        newSessions:
+          type: integer
+          minimum: 0
+          description: >-
+            Requests that found none of the gateway's state for the
+            conversation, so started it over at the provider and wrote its
+            whole history to the cache again: its first request, and each
+            time it started over.
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
+    Thread:
+      type: object
+      description: One conversation and its newest requests.
+      required: [summary, requests]
+      properties:
+        summary:
+          $ref: '#/components/schemas/ThreadSummary'
+        requests:
+          type: array
+          description: The newest 500 requests, oldest first; `summary` counts them all.
+          items:
+            $ref: '#/components/schemas/ThreadRequest'
+    ThreadRequest:
+      type: object
+      description: One finished request of a conversation.
+      required:
+        - requestId
+        - startedAt
+        - finishedAt
+        - format
+        - stream
+        - requestedModel
+        - provider
+        - model
+        - stopReason
+        - session
+        - usage
+      properties:
+        requestId:
+          type: string
+          description: The gateway's `x-request-id` for it.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        format:
+          type: string
+          description: The wire it came in on.
+          examples: [anthropic-messages, openai-chat, openai-responses, pi-native]
+        stream:
+          type: boolean
+        requestedModel:
+          type: string
+          description: The model the client asked for.
+        provider:
+          type: string
+        model:
+          type: string
+          description: The model that answered.
+        credentialId:
+          type: integer
+          description: The stored credential that answered. Absent when none did.
+        stopReason:
+          type: string
+          examples: [stop, length, toolUse, error, aborted]
+        session:
+          $ref: '#/components/schemas/ThreadRequestSession'
+        usage:
+          $ref: '#/components/schemas/RequestUsage'
+    ThreadRequestSession:
+      type: object
+      description: The gateway's state for the conversation, as this request found it.
+      required: [id, found, appended]
+      properties:
+        id:
+          type: string
+          description: The gateway's session id.
+        found:
+          type: string
+          description: >-
+            How the request found the state: `client-key` by the key the
+            client sent, `history` by the messages it extends, `new` not at
+            all, so the conversation started over.
+          examples: [client-key, history, new]
+        appended:
+          type: integer
+          minimum: 0
+          description: For `history`, how many messages it carried past the state held.
+    RequestUsage:
+      type: object
+      description: What one request used.
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd]
+      properties:
+        inputTokens:
+          type: integer
+          minimum: 0
+        outputTokens:
+          type: integer
+          minimum: 0
+        cacheReadTokens:
+          type: integer
+          minimum: 0
+        cacheWriteTokens:
+          type: integer
+          minimum: 0
+        costUsd:
+          type: number
+          format: double
+          minimum: 0
+          description: What the tokens would cost at the provider's API prices.
     Problem:
       type: object
       description: RFC 9457 problem details.

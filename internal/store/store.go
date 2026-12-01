@@ -1,5 +1,5 @@
-// Package store keeps the usage history and the traffic record in a SQLite
-// file.
+// Package store keeps the usage history, the traffic record and the
+// gateway's chat requests in a SQLite file.
 package store
 
 import (
@@ -67,6 +67,44 @@ CREATE TABLE traffic_reading (
 	id    INTEGER PRIMARY KEY CHECK (id = 1),
 	at    INTEGER NOT NULL, -- Unix milliseconds: the last reading
 	since INTEGER NOT NULL  -- Unix milliseconds: the first reading
+);
+`,
+	// 3: the gateway's chat requests, one row each, and how far its request
+	// log has been read. A request's key is the gateway's own ID for it, so
+	// reading a record twice stores it once.
+	`
+CREATE TABLE requests (
+	request_id         TEXT    NOT NULL PRIMARY KEY,
+	started_at         INTEGER NOT NULL, -- Unix milliseconds
+	finished_at        INTEGER NOT NULL, -- Unix milliseconds
+	format             TEXT    NOT NULL,
+	stream             INTEGER NOT NULL,
+	install_id         TEXT    NOT NULL,
+	hostname           TEXT    NOT NULL,
+	app                TEXT    NOT NULL,
+	scoped_client      TEXT    NOT NULL,
+	requested_model    TEXT    NOT NULL,
+	provider           TEXT    NOT NULL,
+	model              TEXT    NOT NULL,
+	credential_id      INTEGER NOT NULL, -- 0 when none
+	stop_reason        TEXT    NOT NULL,
+	input_tokens       INTEGER NOT NULL,
+	output_tokens      INTEGER NOT NULL,
+	cache_read_tokens  INTEGER NOT NULL,
+	cache_write_tokens INTEGER NOT NULL,
+	cost_usd           REAL    NOT NULL,
+	session_id         TEXT    NOT NULL,
+	session_found      TEXT    NOT NULL,
+	session_appended   INTEGER NOT NULL,
+	thread_source      TEXT    NOT NULL, -- '' when the client named no thread
+	thread_id          TEXT    NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX requests_finished_at ON requests (finished_at);
+CREATE INDEX requests_thread ON requests (thread_source, thread_id, started_at) WHERE thread_id <> '';
+CREATE TABLE request_cursor (
+	id      INTEGER PRIMARY KEY CHECK (id = 1),
+	boot_id TEXT    NOT NULL,
+	seq     INTEGER NOT NULL
 );
 `,
 }

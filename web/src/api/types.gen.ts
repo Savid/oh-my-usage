@@ -445,6 +445,141 @@ export type TrafficClient = {
 };
 
 /**
+ * The conversations clients named, from the gateway's request log.
+ */
+export type ThreadList = {
+  /**
+   * False once the gateway has answered that it serves no request log: a stock omp gateway does not. It is asked again every ten minutes. Without the log the rest is empty.
+   */
+  available: boolean;
+  /**
+   * When the log was last read. Absent before the first read.
+   */
+  updatedAt?: string;
+  /**
+   * Why the last read failed. Absent when it succeeded.
+   */
+  error?: string;
+  /**
+   * Requests the gateway dropped from its log before they were read, since the daemon started: while it was stopped for long, say. They are in the traffic, not in any thread.
+   */
+  missedRequests: number;
+  threads: Array<ThreadSummary>;
+};
+
+/**
+ * One conversation's requests, added up.
+ */
+export type ThreadSummary = {
+  /**
+   * The client that named it.
+   */
+  source: string;
+  /**
+   * Its name in that client, e.g. Amp's `T-…`.
+   */
+  threadId: string;
+  /**
+   * The application that sent it.
+   */
+  app: string;
+  hostname: string;
+  /**
+   * The models that answered it, in name order.
+   */
+  models: Array<string>;
+  /**
+   * When its first request counted here started.
+   */
+  firstAt: string;
+  /**
+   * When its last request ended.
+   */
+  lastAt: string;
+  /**
+   * Requests that found none of the gateway's state for the conversation, so started it over at the provider and wrote its whole history to the cache again: its first request, and each time it started over.
+   */
+  newSessions: number;
+  counts: TrafficCounts;
+};
+
+/**
+ * One conversation and its newest requests.
+ */
+export type Thread = {
+  summary: ThreadSummary;
+  /**
+   * The newest 500 requests, oldest first; `summary` counts them all.
+   */
+  requests: Array<ThreadRequest>;
+};
+
+/**
+ * One finished request of a conversation.
+ */
+export type ThreadRequest = {
+  /**
+   * The gateway's `x-request-id` for it.
+   */
+  requestId: string;
+  startedAt: string;
+  finishedAt: string;
+  /**
+   * The wire it came in on.
+   */
+  format: string;
+  stream: boolean;
+  /**
+   * The model the client asked for.
+   */
+  requestedModel: string;
+  provider: string;
+  /**
+   * The model that answered.
+   */
+  model: string;
+  /**
+   * The stored credential that answered. Absent when none did.
+   */
+  credentialId?: number;
+  stopReason: string;
+  session: ThreadRequestSession;
+  usage: RequestUsage;
+};
+
+/**
+ * The gateway's state for the conversation, as this request found it.
+ */
+export type ThreadRequestSession = {
+  /**
+   * The gateway's session id.
+   */
+  id: string;
+  /**
+   * How the request found the state: `client-key` by the key the client sent, `history` by the messages it extends, `new` not at all, so the conversation started over.
+   */
+  found: string;
+  /**
+   * For `history`, how many messages it carried past the state held.
+   */
+  appended: number;
+};
+
+/**
+ * What one request used.
+ */
+export type RequestUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /**
+   * What the tokens would cost at the provider's API prices.
+   */
+  costUsd: number;
+};
+
+/**
  * RFC 9457 problem details.
  */
 export type Problem = {
@@ -459,6 +594,16 @@ export type Problem = {
  * An account's `id`.
  */
 export type AccountId = string;
+
+/**
+ * The client that named the conversation, a thread's `source`.
+ */
+export type ThreadSource = string;
+
+/**
+ * A thread's `threadId`.
+ */
+export type ThreadId = string;
 
 export type GetConfigData = {
   body?: never;
@@ -654,6 +799,70 @@ export type GetTrafficResponses = {
 };
 
 export type GetTrafficResponse = GetTrafficResponses[keyof GetTrafficResponses];
+
+export type ListThreadsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Only requests that ended at or after this time. Defaults to 7 days ago.
+     */
+    since?: string;
+  };
+  url: '/api/v1/threads';
+};
+
+export type ListThreadsErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type ListThreadsError = ListThreadsErrors[keyof ListThreadsErrors];
+
+export type ListThreadsResponses = {
+  /**
+   * The conversations.
+   */
+  200: ThreadList;
+};
+
+export type ListThreadsResponse = ListThreadsResponses[keyof ListThreadsResponses];
+
+export type GetThreadData = {
+  body?: never;
+  path: {
+    /**
+     * The client that named the conversation, a thread's `source`.
+     */
+    source: string;
+    /**
+     * A thread's `threadId`.
+     */
+    threadId: string;
+  };
+  query?: never;
+  url: '/api/v1/threads/{source}/{threadId}';
+};
+
+export type GetThreadErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetThreadError = GetThreadErrors[keyof GetThreadErrors];
+
+export type GetThreadResponses = {
+  /**
+   * The conversation.
+   */
+  200: Thread;
+};
+
+export type GetThreadResponse = GetThreadResponses[keyof GetThreadResponses];
 
 export type StreamEventsData = {
   body?: never;

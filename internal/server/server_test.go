@@ -11,6 +11,7 @@ import (
 
 	"github.com/savid/oh-my-usage/api/rest"
 	"github.com/savid/oh-my-usage/internal/collector"
+	"github.com/savid/oh-my-usage/internal/requestlog"
 	"github.com/savid/oh-my-usage/internal/store"
 	"github.com/savid/oh-my-usage/pkg/pricing"
 	"github.com/savid/oh-my-usage/pkg/traffic"
@@ -37,6 +38,9 @@ type testServer struct {
 	// collector and traffic are nil in a server without a broker.
 	collector *fakeCollector
 	traffic   *fakeTraffic
+	// requestLog and threads are a gateway that serves its request log.
+	requestLog *fakeRequestLog
+	threads    *fakeThreads
 }
 
 // testPrices prices the seat by its plan and leaves the stray unpriced.
@@ -88,7 +92,12 @@ func newServer(t *testing.T, broker bool) *testServer {
 		}},
 	}
 
-	deps := Deps{Monitor: ts.monitor, History: ts.history}
+	ts.requestLog = &fakeRequestLog{status: requestlog.Status{
+		Checked: true, Supported: true, UpdatedAt: testNow.Add(-5 * time.Second), Missed: 4,
+	}}
+	ts.threads = newFakeThreads()
+
+	deps := Deps{Monitor: ts.monitor, History: ts.history, RequestLog: ts.requestLog, Threads: ts.threads}
 
 	if broker {
 		ts.collector = &fakeCollector{

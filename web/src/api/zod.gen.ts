@@ -266,6 +266,78 @@ export const zTraffic = z.object({
 });
 
 /**
+ * One conversation's requests, added up.
+ */
+export const zThreadSummary = z.object({
+  source: z.string(),
+  threadId: z.string(),
+  app: z.string(),
+  hostname: z.string(),
+  models: z.array(z.string()),
+  firstAt: z.iso.datetime(),
+  lastAt: z.iso.datetime(),
+  newSessions: z.int().check(z.gte(0)),
+  counts: zTrafficCounts,
+});
+
+/**
+ * The conversations clients named, from the gateway's request log.
+ */
+export const zThreadList = z.object({
+  available: z.boolean(),
+  updatedAt: z.optional(z.iso.datetime()),
+  error: z.optional(z.string()),
+  missedRequests: z.int().check(z.gte(0)),
+  threads: z.array(zThreadSummary),
+});
+
+/**
+ * The gateway's state for the conversation, as this request found it.
+ */
+export const zThreadRequestSession = z.object({
+  id: z.string(),
+  found: z.string(),
+  appended: z.int().check(z.gte(0)),
+});
+
+/**
+ * What one request used.
+ */
+export const zRequestUsage = z.object({
+  inputTokens: z.int().check(z.gte(0)),
+  outputTokens: z.int().check(z.gte(0)),
+  cacheReadTokens: z.int().check(z.gte(0)),
+  cacheWriteTokens: z.int().check(z.gte(0)),
+  costUsd: z.number().check(z.gte(0)),
+});
+
+/**
+ * One finished request of a conversation.
+ */
+export const zThreadRequest = z.object({
+  requestId: z.string(),
+  startedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime(),
+  format: z.string(),
+  stream: z.boolean(),
+  requestedModel: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  credentialId: z.optional(z.int()),
+  stopReason: z.string(),
+  session: zThreadRequestSession,
+  usage: zRequestUsage,
+});
+
+/**
+ * One conversation and its newest requests.
+ */
+export const zThread = z.object({
+  summary: zThreadSummary,
+  requests: z.array(zThreadRequest),
+});
+
+/**
  * RFC 9457 problem details.
  */
 export const zProblem = z.object({
@@ -280,6 +352,16 @@ export const zProblem = z.object({
  * An account's `id`.
  */
 export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+
+/**
+ * The client that named the conversation, a thread's `source`.
+ */
+export const zThreadSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
+
+/**
+ * A thread's `threadId`.
+ */
+export const zThreadId = z.string().check(z.regex(/^[A-Za-z0-9._:-]{1,128}$/));
 
 /**
  * The public configuration.
@@ -333,6 +415,25 @@ export const zListForecastsResponse = zForecastList;
  * The traffic.
  */
 export const zGetTrafficResponse = zTraffic;
+
+export const zListThreadsQuery = z.object({
+  since: z.optional(z.iso.datetime()),
+});
+
+/**
+ * The conversations.
+ */
+export const zListThreadsResponse = zThreadList;
+
+export const zGetThreadPath = z.object({
+  source: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/)),
+  threadId: z.string().check(z.regex(/^[A-Za-z0-9._:-]{1,128}$/)),
+});
+
+/**
+ * The conversation.
+ */
+export const zGetThreadResponse = zThread;
 
 /**
  * Server-sent `accounts` and `traffic` events.

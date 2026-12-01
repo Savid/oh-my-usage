@@ -1,0 +1,44 @@
+{
+  "generatedAt": 1796108000000,
+  "bootId": "6f2b4c1e-0a6d-4c55-9a43-3f1d2e8b7c90",
+  "oldestSeq": 41,
+  "latestSeq": 43,
+  "requests": [
+    {
+      "seq": 42,
+      "requestId": "8d65061e-9515-4dfc-a039-52a06996e0a3",
+      "startedAt": 1796107996206,
+      "finishedAt": 1796107999173,
+      "format": "anthropic-messages",
+      "stream": true,
+      "client": { "installId": "key:amp", "hostname": "omp-key-proxy", "app": "amp" },
+      "requestedModel": "claude-opus-5",
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "credentialId": 11,
+      "stopReason": "toolUse",
+      "usage": { "input": 12, "output": 480, "cacheRead": 470000, "cacheWrite": 2100 },
+      "costUsd": 0.42,
+      "session": { "id": "7cec1a40-93ff-b802-ba45-93f3907f063f", "found": "history", "appended": 2 },
+      "thread": { "source": "amp", "id": "T-01a22ffc-571c-7628-8229-fd8109e1a25f" },
+      "aFieldFromANewerGateway": true
+    },
+    {
+      "seq": 43,
+      "requestId": "5cb473d5-42d8-47c7-a5bd-2a9ba2f7f629",
+      "startedAt": 1796107999500,
+      "finishedAt": 1796108000000,
+      "format": "pi-native",
+      "stream": false,
+      "client": { "installId": "install-1", "app": "omp" },
+      "scopedClient": "ci",
+      "requestedModel": "gpt-5.2",
+      "provider": "openai-codex",
+      "model": "gpt-5.2",
+      "stopReason": "error",
+      "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+      "costUsd": 0,
+      "session": { "id": "s-2", "found": "new", "appended": 0 }
+    }
+  ]
+}
