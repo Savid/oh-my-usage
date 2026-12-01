@@ -1,8 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import type {
+  Account,
   AccountList,
   ForecastList,
   Limit,
+  PauseRequest,
   SessionList,
   Traffic,
   TrafficCounts,
@@ -83,6 +85,17 @@ const claudeHedy = {
   fiveHour: limit('anthropic:5h', 'Claude 5 Hour', '5 Hour', 0, 3 * HOUR, 5 * HOUR),
   week: limit('anthropic:7d', 'Claude 7 Day', '7 Day', 0.12, 2 * DAY + 5 * HOUR, 7 * DAY),
   fable: limit('anthropic:7d:fable', 'Claude 7 Day (Fable)', '7 Day', 0.09, 2 * DAY + 5 * HOUR, 7 * DAY),
+};
+// Two seats that spent their week: omp blocks each until the week resets, its 5 hours idle meanwhile.
+const claudeIda = {
+  fiveHour: limit('anthropic:5h', 'Claude 5 Hour', '5 Hour', 0, 4 * HOUR, 5 * HOUR),
+  week: limit('anthropic:7d', 'Claude 7 Day', '7 Day', 1, 12 * HOUR, 7 * DAY),
+  fable: limit('anthropic:7d:fable', 'Claude 7 Day (Fable)', '7 Day', 0.92, 12 * HOUR, 7 * DAY),
+};
+const claudeJoan = {
+  fiveHour: limit('anthropic:5h', 'Claude 5 Hour', '5 Hour', 0, 2 * HOUR, 5 * HOUR),
+  week: limit('anthropic:7d', 'Claude 7 Day', '7 Day', 1, 2 * DAY + 3 * HOUR, 7 * DAY),
+  fable: limit('anthropic:7d:fable', 'Claude 7 Day (Fable)', '7 Day', 0.64, 2 * DAY + 3 * HOUR, 7 * DAY),
 };
 const codex = {
   primary: limit('openai-codex:primary', '5 hours', '5 hours', 0.34, 3 * HOUR + 20 * MINUTE, 5 * HOUR),
@@ -166,6 +179,34 @@ const showcaseAccounts: AccountList = {
       blocks: [],
       limits: limits(claudeHedy),
       fetchedAt: at(-11_000),
+    },
+    {
+      id: '5e1ec7ed0000a004',
+      provider: 'anthropic',
+      kind: 'oauth',
+      email: 'ida@example.com',
+      orgName: 'Difference Engines',
+      monthlyUsd: 200,
+      paused: false,
+      pausable: true,
+      blockedUntil: at(12 * HOUR),
+      blocks: [{ scope: 'anthropic:7d', until: at(12 * HOUR) }],
+      limits: limits(claudeIda),
+      fetchedAt: at(-7000),
+    },
+    {
+      id: '5e1ec7ed0000a005',
+      provider: 'anthropic',
+      kind: 'oauth',
+      email: 'joan@example.com',
+      orgName: 'Code Breakers',
+      monthlyUsd: 200,
+      paused: false,
+      pausable: true,
+      blockedUntil: at(2 * DAY + 3 * HOUR),
+      blocks: [{ scope: 'anthropic:7d', until: at(2 * DAY + 3 * HOUR) }],
+      limits: limits(claudeJoan),
+      fetchedAt: at(-13_000),
     },
     {
       id: '5e1ec7ed0000c001',
@@ -268,6 +309,8 @@ const showcaseTrends: UsageTrendList = {
     ...Object.values(claudeAda).map((window, index) => history('5e1ec7ed0000a001', window, 11 + index)),
     ...Object.values(claudeGrace).map((window, index) => history('5e1ec7ed0000a002', window, 21 + index)),
     ...Object.values(claudeHedy).map(window => idle('5e1ec7ed0000a003', window)),
+    ...Object.values(claudeIda).map((window, index) => history('5e1ec7ed0000a004', window, 61 + index)),
+    ...Object.values(claudeJoan).map((window, index) => history('5e1ec7ed0000a005', window, 71 + index)),
     ...Object.values(codex).map((window, index) => history('5e1ec7ed0000c001', window, 31 + index)),
     ...Object.values(grok).map((window, index) => history('5e1ec7ed0000e001', window, 41 + index)),
     ...Object.values(opencode).map((window, index) => history('5e1ec7ed0000d001', window, 51 + index)),
@@ -501,7 +544,8 @@ const showcaseTraffic: Traffic = {
 
 /**
  * Where each account is heading, as the server would forecast it: Ada's week
- * climbing short of its limit, Grace paused and level, Codex running out
+ * climbing short of its limit, Grace paused and level, Ida and Joan spent
+ * and blocked until their weeks reset, Codex running out
  * before its week resets, SuperGrok and OpenCode Go barely touched. Hedy is
  * idle, so has none. The pools: Claude wastes a little, Codex runs dry,
  * SuperGrok leaves most of its month unused, OpenCode Go is on pace.
@@ -520,6 +564,15 @@ const showcaseForecasts: ForecastList = {
     ),
     buildForecast(
       { accountId: '5e1ec7ed0000a002', limitId: 'anthropic:7d', used: 0.97, perHour: 0, resetsIn: 19 * HOUR },
+      at
+    ),
+    // Spent and blocked: level at all of it until the week resets.
+    buildForecast(
+      { accountId: '5e1ec7ed0000a004', limitId: 'anthropic:7d', used: 1, perHour: 0, resetsIn: 12 * HOUR },
+      at
+    ),
+    buildForecast(
+      { accountId: '5e1ec7ed0000a005', limitId: 'anthropic:7d', used: 1, perHour: 0, resetsIn: 2 * DAY + 3 * HOUR },
       at
     ),
     buildForecast(
@@ -553,7 +606,7 @@ const showcaseForecasts: ForecastList = {
     {
       provider: 'anthropic',
       limitId: 'anthropic:7d',
-      seats: 3,
+      seats: 5,
       horizonSeconds: 7 * 24 * 3600,
       ahead: 0.66,
       wasted: { p10: 0.09, p50: 0.16, p90: 0.24 },
@@ -638,6 +691,13 @@ export const showcaseHandlers = [
     HttpResponse.json(buildLongSession(at, String(params.sessionId)))
   ),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
+  // Pausing and resuming take, and hold for as long as the page is open.
+  http.put<{ accountId: string }, PauseRequest>('/api/v1/accounts/:accountId/pause', async ({ params, request }) => {
+    const account = showcaseAccounts.accounts.find(entry => entry.id === params.accountId);
+    if (!account) return new HttpResponse(null, { status: 404 });
+    account.paused = (await request.json()).paused;
+    return HttpResponse.json(account satisfies Account);
+  }),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),
   http.get('/api/v1/traffic', () => HttpResponse.json(showcaseTraffic)),
   http.get('/api/v1/forecasts', () => HttpResponse.json(showcaseForecasts)),

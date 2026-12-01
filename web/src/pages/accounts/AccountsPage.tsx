@@ -1,10 +1,10 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { Notice } from '@/components/Feedback/Notice';
 import { Panel } from '@/components/Layout/Panel';
 import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
-import { monthlyCost, orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
+import { orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
 import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
 import type { PoolForecast } from '@/api';
@@ -50,6 +50,18 @@ export function AccountsPage(): JSX.Element {
   // One timeline for every lane, on one scale: the history's week, now, and half a week ahead.
   const span = timelineSpan(charts.since, now);
   const [cursor, setCursor] = useState<number>();
+  // A click pins the moment on every lane until it is clicked again or Escape is pressed.
+  const [pinnedAt, setPinnedAt] = useState<number>();
+  const pinned = pinnedAt !== undefined;
+  const shown = pinnedAt ?? cursor;
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPinnedAt(undefined);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinned]);
 
   return (
     <section className="flex flex-col gap-2">
@@ -59,7 +71,6 @@ export function AccountsPage(): JSX.Element {
         forecasts={poolForecasts}
         traffic={traffic.data}
         trafficStatus={traffic.isPending ? 'pending' : traffic.data ? 'success' : 'error'}
-        monthlyUsd={list ? monthlyCost(list.accounts) : undefined}
         now={now}
       />
 
@@ -94,7 +105,7 @@ export function AccountsPage(): JSX.Element {
                 {/* Over the rows' gutters, so the axis lines up with the lanes. */}
                 <div aria-hidden="true" className="hidden lg:block lg:w-96 lg:shrink-0 lg:border-r lg:border-border" />
                 <div className="min-w-0 flex-1 px-4 lg:px-0">
-                  <TimelineAxis span={span} now={now} cursor={cursor} />
+                  <TimelineAxis span={span} now={now} cursor={shown} pinned={pinned} />
                 </div>
               </div>
               <div className="divide-y divide-border">
@@ -111,8 +122,10 @@ export function AccountsPage(): JSX.Element {
                         ? forecasts.limits.get(limitKey(view.account.id, primaryLimit(view.account.limits)?.id ?? ''))
                         : undefined
                     }
-                    cursor={cursor}
+                    cursor={shown}
                     onCursor={setCursor}
+                    pinned={pinned}
+                    onPin={time => setPinnedAt(pinned ? undefined : time)}
                     traffic={traffic.data?.hours}
                   />
                 ))}

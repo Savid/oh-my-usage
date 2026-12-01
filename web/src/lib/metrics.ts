@@ -31,6 +31,16 @@ export function amountOf(amounts: Amounts, metric: Metric): number {
   }
 }
 
+/**
+ * Some traffic read for a metric as an amount, as a bar of a step reads it:
+ * for the cache, the share of all that was sent, or nothing of nothing.
+ */
+export function valueIn(amounts: Amounts, metric: Metric): number | undefined {
+  if (!isShare(metric)) return amountOf(amounts, metric);
+  const sent = sentTokens(amounts);
+  return sent > 0 ? amountOf(amounts, metric) / sent : undefined;
+}
+
 /** Whether a metric is a share from 0 to 1, of all that was sent, rather than an amount that adds up. */
 export function isShare(metric: Metric): boolean {
   return metric === 'cache';

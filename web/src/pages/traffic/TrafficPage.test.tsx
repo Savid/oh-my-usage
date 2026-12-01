@@ -60,6 +60,26 @@ describe('TrafficPage', () => {
     expect(first).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('pins a bar of the history and lists every session in it, highest first, until released', async () => {
+    server.use(trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok);
+    render(<TrafficPage />);
+
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    await history.findByRole('img', { name: /by session$/ });
+    const plot = history.getByTestId('plot');
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 80));
+    fireEvent.click(plot, { clientX: 305 });
+
+    const list = within(await screen.findByRole('region', { name: /^Pinned at \d{2}:\d{2}–\d{2}:\d{2}$/ }));
+    const links = await list.findAllByRole('link');
+    expect(links.length).toBeGreaterThan(1);
+    expect(list.queryByText(/^Other/)).not.toBeInTheDocument();
+    expect(history.getByText(/^Pinned /)).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: /^Pinned at / })).not.toBeInTheDocument();
+  });
+
   it('redraws the history for the stretch picked, and breaks it down as the page is told', async () => {
     const picked: string[] = [];
     server.use(trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok);

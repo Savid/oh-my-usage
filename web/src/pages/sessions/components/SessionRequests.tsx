@@ -1,16 +1,32 @@
 import type { JSX } from 'react';
 import clsx from 'clsx';
+import type { SessionRequest } from '@/api';
+import { SortHeader } from '@/components/Data/SortHeader';
+import { useSort, type SortColumn } from '@/hooks/useSort';
 import { formatCount, formatTime, formatUsd } from '@/lib/format';
 import { contextTokens, isCacheMiss, requestContinuity } from '@/lib/sessions';
 import type { SessionRequestsProps } from './SessionRequests.types';
 
-const numberColumns = ['Cache read', 'Cache write', 'Output', 'API value'];
+type Column = 'started' | 'model' | 'went' | 'context' | 'read' | 'write' | 'output' | 'cost';
+
+/** Each column, what it sorts by, and which way first: the newest first, words A to Z, figures most first. */
+const COLUMNS: Record<Column, SortColumn<SessionRequest> & { name: string; figure?: boolean }> = {
+  started: { name: 'Started', value: request => Date.parse(request.startedAt) },
+  model: { name: 'Model', value: request => request.model, first: 'ascending' },
+  went: { name: 'Went on', value: request => requestContinuity(request).label, first: 'ascending' },
+  context: { name: 'Context', value: request => contextTokens(request.usage) },
+  read: { name: 'Cache read', value: request => request.usage.cacheReadTokens, figure: true },
+  write: { name: 'Cache write', value: request => request.usage.cacheWriteTokens, figure: true },
+  output: { name: 'Output', value: request => request.usage.outputTokens, figure: true },
+  cost: { name: 'API value', value: request => request.usage.costUsd, figure: true },
+};
 
 /** Stop reasons that end a turn as it should; anything else is named. */
 const ORDINARY_ENDS = new Set(['stop', 'toolUse']);
 
 /**
- * A conversation's requests one by one, in the order given: when each started, the
+ * A conversation's requests one by one, in the order given or sorted by
+ * any column, its header picked: when each started, the
  * model that answered, how it went on from the one before, its context as a
  * bar against the largest (read from the cache, uncached, written to it) and
  * what it used. A request that missed the cache is marked on a tinted line:
@@ -18,6 +34,8 @@ const ORDINARY_ENDS = new Set(['stop', 'toolUse']);
  * again; its cache write shows it.
  */
 export function SessionRequests({ requests }: SessionRequestsProps): JSX.Element {
+  // In the order given (the page gives the newest first) until a header is picked.
+  const sort = useSort(requests, COLUMNS);
   if (requests.length === 0) {
     return <p className="text-caption text-muted">No request of this session is stored.</p>;
   }
@@ -28,28 +46,22 @@ export function SessionRequests({ requests }: SessionRequestsProps): JSX.Element
     <div className="overflow-x-auto">
       <table className="w-full text-left text-caption">
         <thead>
-          <tr className="border-b border-border text-micro tracking-caps text-muted uppercase">
-            <th scope="col" className="py-1 pr-4 font-semibold">
-              Started
-            </th>
-            <th scope="col" className="py-1 pr-4 font-semibold">
-              Model
-            </th>
-            <th scope="col" className="py-1 pr-4 font-semibold">
-              Went on
-            </th>
-            <th scope="col" className="py-1 pr-4 font-semibold">
-              Context
-            </th>
-            {numberColumns.map(column => (
-              <th key={column} scope="col" className="py-1 pl-4 text-right font-semibold whitespace-nowrap">
-                {column}
-              </th>
+          <tr className="border-b border-border text-micro text-muted">
+            {(Object.keys(COLUMNS) as Column[]).map(key => (
+              <SortHeader
+                key={key}
+                direction={sort.direction(key)}
+                onSort={sort.sortBy(key)}
+                align={COLUMNS[key].figure ? 'end' : 'start'}
+                className={COLUMNS[key].figure ? 'py-1 pl-4' : 'py-1 pr-4'}
+              >
+                {COLUMNS[key].name}
+              </SortHeader>
             ))}
           </tr>
         </thead>
         <tbody>
-          {requests.map(request => {
+          {sort.rows.map(request => {
             const continuity = requestContinuity(request);
             const miss = isCacheMiss(request);
             const ended = !ORDINARY_ENDS.has(request.stopReason);

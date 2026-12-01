@@ -35,7 +35,8 @@ type RequestLog interface {
 type SessionRecord interface {
 	// Threads returns the sessions with a request that ended at or
 	// after since, the most recent first, at most limit of them.
-	Threads(ctx context.Context, since time.Time, limit int) ([]store.ThreadSummary, error)
+	// A credential other than zero keeps to the requests it answered.
+	Threads(ctx context.Context, since time.Time, limit int, credential int64) ([]store.ThreadSummary, error)
 	// Thread returns one session added up and its newest limit
 	// requests, oldest first; found is false when none is stored.
 	Thread(
@@ -63,6 +64,11 @@ func (a *operations) ListSessions(ctx context.Context, params rest.ListSessionsP
 		return out, nil
 	}
 
+	credential, err := a.accountCredential(params.AccountId)
+	if err != nil {
+		return nil, err
+	}
+
 	out.Available = true
 
 	since := a.now().Add(-defaultHistory)
@@ -70,7 +76,7 @@ func (a *operations) ListSessions(ctx context.Context, params rest.ListSessionsP
 		since = v
 	}
 
-	sessions, err := a.sessionRecord.Threads(ctx, since, sessionListLimit)
+	sessions, err := a.sessionRecord.Threads(ctx, since, sessionListLimit, credential)
 	if err != nil {
 		return nil, err
 	}

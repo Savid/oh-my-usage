@@ -1,4 +1,4 @@
-import type { Breakdown, BreakdownKey, TrafficSeries } from '@/api';
+import type { Breakdown, BreakdownKey, BreakdownRow, TrafficCounts, TrafficSeries } from '@/api';
 import { providerName } from './accounts';
 import { providerTone, type ProviderTone } from './providerTones';
 import { sessionSourceName, shortSessionId } from './sessions';
@@ -168,4 +168,34 @@ export function onlyGroup(grouped: GroupedSeries, key: string | undefined): Grou
 export function toneLookup(groups: readonly ChartGroup[]): (key: string) => ProviderTone {
   const byKey = new Map(groups.map(group => [group.key, group.tone]));
   return key => byKey.get(key) ?? providerTone(key);
+}
+
+/** A row of a breakdown as the chart colours it. */
+export interface RowGroup {
+  group: ChartGroup;
+  counts: TrafficCounts;
+  /** Whether the chart draws it on its own, in its colour; the rest are drawn as Other, in grey. */
+  drawn: boolean;
+}
+
+/**
+ * Rows of groups, each matched to the group the chart draws it as: one of the
+ * top in its colour, keyed as the chart keys it, or any other keyed by itself.
+ * Other has no key of its own, like the requests that named no session, so it
+ * never matches a row.
+ */
+export function rowGroups(
+  rows: readonly BreakdownRow[],
+  data: Breakdown,
+  grouped: GroupedSeries,
+  by: GroupBy
+): RowGroup[] {
+  const drawnKeys = data.groups.map(group => (group.other ? undefined : JSON.stringify(group.key)));
+  return rows.map(row => {
+    const index = drawnKeys.indexOf(JSON.stringify(row.key));
+    const group = index === -1 ? undefined : grouped.groups[index];
+    return group
+      ? { group, counts: row.counts, drawn: true }
+      : { group: { ...chartGroup(row.key, by, 0), key: JSON.stringify(row.key) }, counts: row.counts, drawn: false };
+  });
 }

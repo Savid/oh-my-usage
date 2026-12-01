@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"math"
+	"net/http"
 	"time"
 
 	"github.com/savid/oh-my-usage/api/rest"
@@ -31,8 +33,9 @@ var breakdownRanges = map[rest.GetBreakdownRange]struct {
 
 // BreakdownRecord adds up stored requests by group and step.
 type BreakdownRecord interface {
+	// A credential other than zero counts only the requests it answered.
 	RequestCells(
-		ctx context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int,
+		ctx context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int, credential int64,
 	) ([]requests.Cell, error)
 }
 
@@ -53,6 +56,11 @@ func (a *operations) GetBreakdown(ctx context.Context, params rest.GetBreakdownP
 		return out, nil
 	}
 
+	credential, err := a.accountCredential(params.AccountId)
+	if err != nil {
+		return nil, err
+	}
+
 	out.Available = true
 
 	by := store.BySession
@@ -60,7 +68,7 @@ func (a *operations) GetBreakdown(ctx context.Context, params rest.GetBreakdownP
 		by = store.ByClient
 	}
 
-	cells, err := a.breakdownRecord.RequestCells(ctx, by, start, window.step, window.steps)
+	cells, err := a.breakdownRecord.RequestCells(ctx, by, start, window.step, window.steps, credential)
 	if err != nil {
 		return nil, err
 	}
@@ -123,4 +131,79 @@ func breakdownSeries(steps []traffic.Counts) rest.BreakdownSeries {
 	}
 
 	return out
+}
+
+const (
+	// spanRows is how many groups a span lists at most.
+	spanRows = 200
+	// spanMax is the longest span read.
+	spanMax = 8 * 24 * time.Hour
+)
+
+func (a *operations) GetBreakdownSpan(
+	ctx context.Context, params rest.GetBreakdownSpanParams,
+) (*rest.BreakdownSpan, error) {
+	from, to := params.From.UTC(), params.To.UTC()
+	if !to.After(from) || to.Sub(from) > spanMax {
+		return nil, problem(http.StatusBadRequest, "to must be after from, and at most eight days after it")
+	}
+
+	out := &rest.BreakdownSpan{From: from, To: to, Rows: []rest.BreakdownRow{}}
+
+	status := a.requestLog.Status()
+	if status.Checked && !status.Supported {
+		return out, nil
+	}
+
+	credential, err := a.accountCredential(params.AccountId)
+	if err != nil {
+		return nil, err
+	}
+
+	out.Available = true
+
+	by := store.BySession
+	if params.By == rest.GetBreakdownSpanByClient {
+		by = store.ByClient
+	}
+
+	// One step, the whole span: every group in it, added up.
+	cells, err := a.breakdownRecord.RequestCells(ctx, by, from, to.Sub(from), 1, credential)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range requests.Rank(cells, 1, 0, spanRows).Rows {
+		out.Rows = append(out.Rows, rest.BreakdownRow{Key: breakdownKey(by, r.Key, r.Hostname), Counts: counts(r.Total)})
+	}
+
+	return out, nil
+}
+
+// noCredential is no credential at all: the gateway logs broker credentials
+// by their positive ids and its own by negative ones, never this.
+const noCredential = math.MinInt64
+
+// accountCredential is the broker credential of the account a request
+// names, to keep to the requests it answered: zero when none is named,
+// noCredential for an account without one, and a 404 for one not known.
+func (a *operations) accountCredential(id rest.OptString) (int64, error) {
+	accountID, ok := id.Get()
+	if !ok {
+		return 0, nil
+	}
+
+	for _, account := range a.monitor.State().Accounts {
+		if account.ID != accountID {
+			continue
+		}
+
+		if account.CredentialID == 0 {
+			return noCredential, nil
+		}
+
+		return account.CredentialID, nil
+	}
+
+	return 0, problem(http.StatusNotFound, "no such account")
 }

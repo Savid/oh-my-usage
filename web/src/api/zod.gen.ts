@@ -355,6 +355,16 @@ export const zBreakdown = z.object({
 });
 
 /**
+ * Every group in a stretch of time, with its totals.
+ */
+export const zBreakdownSpan = z.object({
+  available: z.boolean(),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  rows: z.array(zBreakdownRow),
+});
+
+/**
  * What one request used.
  */
 export const zRequestUsage = z.object({
@@ -407,6 +417,11 @@ export const zProblem = z.object({
  * An account's `id`.
  */
 export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+
+/**
+ * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+ */
+export const zAccountFilter = z.string().check(z.regex(/^[0-9a-f]{16}$/));
 
 /**
  * The client that named the session, a session's `source`.
@@ -473,6 +488,7 @@ export const zGetTrafficResponse = zTraffic;
 
 export const zListSessionsQuery = z.object({
   since: z.optional(z.iso.datetime()),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
 });
 
 /**
@@ -493,12 +509,25 @@ export const zGetSessionResponse = zSession;
 export const zGetBreakdownQuery = z.object({
   by: z.enum(['session', 'client']),
   range: z.enum(['live', 'hour', 'day', 'week']),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
 });
 
 /**
  * The breakdown.
  */
 export const zGetBreakdownResponse = zBreakdown;
+
+export const zGetBreakdownSpanQuery = z.object({
+  by: z.enum(['session', 'client']),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
+});
+
+/**
+ * The groups.
+ */
+export const zGetBreakdownSpanResponse = zBreakdownSpan;
 
 /**
  * Server-sent `accounts` and `traffic` events.

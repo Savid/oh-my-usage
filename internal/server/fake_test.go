@@ -285,6 +285,8 @@ type fakeThreads struct {
 	cellsStart time.Time
 	cellsStep  time.Duration
 	cellsSteps int
+	// credential is the credential the last breakdown or list kept to.
+	credential int64
 }
 
 func newFakeThreads() *fakeThreads {
@@ -315,8 +317,10 @@ func newFakeThreads() *fakeThreads {
 	}
 }
 
-func (f *fakeThreads) Threads(_ context.Context, since time.Time, _ int) ([]store.ThreadSummary, error) {
-	f.since = since
+func (f *fakeThreads) Threads(
+	_ context.Context, since time.Time, _ int, credential int64,
+) ([]store.ThreadSummary, error) {
+	f.since, f.credential = since, credential
 
 	if f.err != nil {
 		return nil, f.err
@@ -342,9 +346,9 @@ func (f *fakeThreads) Thread(
 // RequestCells answers as the store would for the breakdown asked last: the
 // thread, a second session, a request without one, all in the newest step.
 func (f *fakeThreads) RequestCells(
-	_ context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int,
+	_ context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int, credential int64,
 ) ([]requests.Cell, error) {
-	f.cellsBy, f.cellsStart, f.cellsStep, f.cellsSteps = by, start, step, steps
+	f.cellsBy, f.cellsStart, f.cellsStep, f.cellsSteps, f.credential = by, start, step, steps, credential
 
 	if f.err != nil {
 		return nil, f.err

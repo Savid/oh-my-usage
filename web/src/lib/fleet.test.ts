@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, UsageTrend } from '@/api';
 import { at, NOW_MS } from '@/test-utils/time';
-import { isIdle, monthlyCost, orderAccounts, trendSamples, viewAccount, type AccountView } from './fleet';
+import { isIdle, orderAccounts, trendSamples, viewAccount, type AccountView } from './fleet';
 import type { Priority } from './priority';
 
 const HOUR = 3_600_000;
@@ -143,17 +143,5 @@ describe('orderAccounts', () => {
       'paused',
       'none',
     ]);
-  });
-});
-
-describe('monthlyCost', () => {
-  it('adds up the priced accounts', () => {
-    expect(
-      monthlyCost([account('a', 0.1, { monthlyUsd: 200 }), account('b', 0.1, { monthlyUsd: 50 }), account('c', 0.1)])
-    ).toBe(250);
-  });
-
-  it('has no price when nothing is priced', () => {
-    expect(monthlyCost([account('a', 0.1)])).toBeUndefined();
   });
 });

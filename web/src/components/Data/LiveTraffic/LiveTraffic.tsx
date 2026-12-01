@@ -1,20 +1,20 @@
-import { useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
-import type { TrafficWindow } from '@/api';
 import { ChipSwitch } from '@/components/Data/ChipSwitch';
-import { GroupMark } from '@/components/Data/GroupMark';
-import { ProviderIcon } from '@/components/Data/ProviderIcon';
+import { Floating } from '@/components/Data/Floating';
+import { MomentList } from '@/components/Data/MomentList';
+import type { MomentEntry } from '@/components/Data/MomentList/MomentList.types';
 import { RollingNumber } from '@/components/Data/RollingNumber';
 import { useBreakdown } from '@/hooks/useBreakdown';
+import { useBreakdownSpan } from '@/hooks/useBreakdownSpan';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { providerName } from '@/lib/accounts';
-import { breakdownSeries, GROUP_BYS, toneLookup, type GroupBy } from '@/lib/breakdown';
-import { WEEKS_PER_MONTH } from '@/lib/fleet';
-import { formatPercent, formatShort, formatTime, formatUsd } from '@/lib/format';
-import { liveView, nearestPoint, shareFloor } from '@/lib/live';
+import { breakdownSeries, GROUP_BYS, rowGroups, toneLookup, type GroupBy } from '@/lib/breakdown';
+import { formatShort, formatTime } from '@/lib/format';
+import { liveFraction, liveView, nearestPoint, pointSpan, rateOf, shareFloor } from '@/lib/live';
 import { METRICS, type Metric } from '@/lib/metrics';
-import { cacheShare } from '@/lib/traffic';
+import { providerTone } from '@/lib/providerTones';
 import { LiveChart } from '@/components/Data/LiveChart';
 import type { LiveTrafficProps } from './LiveTraffic.types';
 
@@ -26,8 +26,15 @@ const LIVE_SPAN_MS = 10 * 60_000;
 const HOUR_SPAN_MS = 60 * 60_000;
 const LIVE_MIN_POINTS = 12;
 
-/** How many providers the legend names; the rest are added up. */
-const LEGEND_MAX = 3;
+/** What a group is called, one and many. */
+const NOUNS: Record<GroupBy, readonly [string, string]> = {
+  session: ['session', 'sessions'],
+  client: ['client', 'clients'],
+  provider: ['provider', 'providers'],
+};
+
+/** How far the pinned list keeps under the band's figures, in pixels. */
+const FLOAT_GAP = 8;
 
 /** How long one ring of the live dot's pulse takes. */
 const PULSE = '1.6s';
@@ -49,10 +56,6 @@ const statusWords: Record<Status, string> = {
   waiting: 'Waiting',
 };
 
-function byId(windows: readonly TrafficWindow[], id: TrafficWindow['id']): TrafficWindow | undefined {
-  return windows.find(window => window.id === id);
-}
-
 /** A small value on a solid chip of its own, so the chart never runs through it. */
 function Chip({ children, className }: { children: ReactNode; className?: string }): JSX.Element {
   return (
@@ -65,11 +68,6 @@ function Chip({ children, className }: { children: ReactNode; className?: string
       {children}
     </span>
   );
-}
-
-/** A figure on a chip, brighter than the words around it. */
-function Figure({ children }: { children: ReactNode }): JSX.Element {
-  return <span className="font-semibold text-foreground">{children}</span>;
 }
 
 /** A dot that sends out a ring now and then while the traffic is live. */
@@ -98,22 +96,22 @@ const variantClasses = {
 /**
  * The gateway's traffic as it happens, drawn edge to edge behind its
  * figures over the last ten minutes, gliding left as each reading comes in.
- * A switch picks what is drawn: tokens out or in a second, the share read
- * from a cache, the cost an hour at API prices, or requests a minute, each
- * with its figure now (or at the point the pointer is on). Rates stack by
- * session, client or provider, the costliest four each in a colour and the
- * rest in grey; the cache share is one line. It opens by session when the
- * gateway keeps its request log, and by provider when it does not. Below,
- * what the last hour, day and week came to at API prices, and the switch for
- * what the traffic is broken down by. Pointing at the chart reads the moment
- * under it; clicking (or tapping) pins it, every group then named on its chip
- * and a session's chip leading to its page, until it is clicked again,
- * released, or glides off the chart. On the homepage its heading leads to the
- * Traffic page, keeping both choices.
+ * Its first line says whether it is live, beside the switch for what it is
+ * broken down by: session, client or provider. Its second line leads with the
+ * figure now (or at the point the pointer is on), beside the switch for what
+ * is drawn: tokens out or in a second, the share read from a cache, the cost
+ * an hour at API prices, or requests a minute, each with its own figure.
+ * Rates stack by group, the costliest four each in a colour and the rest in
+ * grey; the cache share is one line. It opens by session when the gateway
+ * keeps its request log, and by provider when it does not. Pointing at the
+ * chart reads the moment under it; clicking (or tapping) pins it, and every
+ * group at that moment is listed beside it, highest first, a session leading
+ * to its page, until it is clicked again, released (Escape too), or glides
+ * off the chart. On the homepage its heading leads to the Traffic page,
+ * keeping both choices.
  */
 export function LiveTraffic({
   traffic,
-  monthlyUsd,
   now,
   variant = 'band',
   metric: chosen,
@@ -141,8 +139,6 @@ export function LiveTraffic({
   const grouped =
     wanted !== 'provider' && logged && breakdown.data ? breakdownSeries(breakdown.data, wanted) : undefined;
   const by: GroupBy = grouped ? wanted : 'provider';
-  const groupOf = (key: string): NonNullable<typeof grouped>['groups'][number] | undefined =>
-    grouped?.groups.find(group => group.key === key);
 
   const warming = !grouped && liveView(traffic.live).times.length < LIVE_MIN_POINTS;
   const source = grouped ? grouped.series : warming ? traffic.minutes : traffic.live;
@@ -154,6 +150,7 @@ export function LiveTraffic({
 
   const last = view.times.length - 1;
   const first = view.times[0];
+  const end = view.times[last] ?? 0;
   const pin =
     pinnedAt === undefined || first === undefined || pinnedAt < first - view.stepMs / 2
       ? undefined
@@ -163,28 +160,54 @@ export function LiveTraffic({
   const shown = read ?? last;
   const scrubbing = shown !== last;
   const figure = view.totals[shown] ?? 0;
-  const parts = view.layers
-    .map(layer => ({ provider: layer.provider, value: layer.rates[shown] ?? 0 }))
-    .sort((one, other) => other.value - one.value);
-  // Pinned, every group is named, to be picked from; otherwise the busiest few.
-  const legendMax = pinned ? parts.length : LEGEND_MAX;
-  const named = parts.slice(0, legendMax);
-  // Rates add up; shares do not.
-  const others = view.share ? 0 : parts.slice(legendMax).reduce((sum, entry) => sum + entry.value, 0);
+  const when = (index: number): string =>
+    `${formatTime(view.times[index] ?? 0)}${index === last ? ' · now' : ` · ${formatShort(end - (view.times[index] ?? 0))} before`}`;
+
+  // Pinned, every group at the moment is listed: providers from the broker's own
+  // series, sessions and clients read from the log over the stretch the point reads.
+  const moment = grouped && pin !== undefined ? pointSpan(view, pin) : undefined;
+  const listed = useBreakdownSpan(by === 'client' ? 'client' : 'session', moment);
+  let entries: MomentEntry[] | undefined;
+  if (pin !== undefined && !grouped) {
+    entries = view.layers
+      .map(layer => ({
+        group: {
+          key: layer.provider,
+          name: providerName(layer.provider),
+          tone: providerTone(layer.provider),
+          provider: layer.provider,
+        },
+        drawn: true,
+        value: layer.rates[pin],
+      }))
+      .filter(entry => view.share || (entry.value ?? 0) > 0);
+  } else if (moment && grouped && breakdown.data && listed.data) {
+    const seconds = (moment.to - moment.from) / 1000;
+    // A rate of nothing says nothing: a group is listed for what it did at the moment.
+    entries = rowGroups(listed.data.rows, breakdown.data, grouped, by)
+      .map(({ group, counts, drawn }) => ({ group, drawn, value: rateOf(counts, metric, seconds) }))
+      .filter(entry => view.share || (entry.value ?? 0) > 0);
+  }
+  // The list floats above the page beside the pinned line, from under the figures down.
+  const sectionRef = useRef<HTMLElement>(null);
+  const figuresRef = useRef<HTMLDivElement>(null);
+  const across = pin === undefined ? undefined : liveFraction(view.times[pin] ?? 0, end, span);
+
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPinnedAt(undefined);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinned]);
 
   const age = traffic.updatedAt === undefined ? undefined : now - Date.parse(traffic.updatedAt);
   const status: Status = traffic.error ? 'down' : age === undefined ? 'waiting' : age > STALE_MS ? 'stale' : 'live';
 
-  const hour = byId(traffic.windows, 'hour');
-  const day = byId(traffic.windows, 'day');
-  const week = byId(traffic.windows, 'week');
-  const weekCost = week?.total.costUsd ?? 0;
-  const weekPrice = monthlyUsd === undefined ? undefined : monthlyUsd / WEEKS_PER_MONTH;
-  const multiple = weekPrice !== undefined && weekPrice > 0 ? weekCost / weekPrice : undefined;
-  const cached = day ? cacheShare(day.total) : undefined;
-
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="traffic-heading"
       className={clsx('relative flex min-w-0 flex-1 flex-col overflow-hidden', variantClasses[variant].section)}
     >
@@ -227,26 +250,19 @@ export function LiveTraffic({
             )}
           </h2>
 
+          {/* What it is broken down by stays put, beside the heading; the words after it change as the chart is read. */}
+          {logged && (
+            <div className="pointer-events-auto">
+              <ChipSwitch label="Break the traffic down by" options={GROUP_BYS} value={by} onChange={setBy} />
+            </div>
+          )}
+
           {pinned ? (
-            <span className="pointer-events-auto flex items-center gap-1.5 text-micro tabular-nums">
-              <span className="font-semibold tracking-caps text-accent uppercase">Pinned</span>
-              <span className="text-muted">
-                {formatTime(view.times[shown] ?? 0)}
-                {scrubbing && ` · ${formatShort((view.times[last] ?? 0) - (view.times[shown] ?? 0))} before`}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPinnedAt(undefined)}
-                className="rounded-sm border border-border bg-surface px-1.5 text-muted hover:border-border-strong hover:text-foreground"
-              >
-                Release
-              </button>
+            <span className="text-micro text-muted tabular-nums">
+              <span className="font-semibold tracking-caps text-accent uppercase">Pinned</span> {when(shown)}
             </span>
           ) : scrubbing ? (
-            <span className="text-micro text-muted tabular-nums">
-              {formatTime(view.times[shown] ?? 0)} · {formatShort((view.times[last] ?? 0) - (view.times[shown] ?? 0))}{' '}
-              before · click to pin
-            </span>
+            <span className="text-micro text-muted tabular-nums">{when(shown)} · click to pin</span>
           ) : (
             <span className="flex items-center gap-1.5 text-micro">
               <span
@@ -257,13 +273,21 @@ export function LiveTraffic({
                 {statusWords[status]}
               </span>
               <span className="text-muted tabular-nums">
-                {age === undefined ? 'no reading yet' : `read ${formatShort(age)} ago`} ·{' '}
+                {/* Live is said by the dot; the reading's age only when it is late. */}
+                {status !== 'live' && `${age === undefined ? 'no reading yet' : `read ${formatShort(age)} ago`} · `}
                 {warming ? 'last hour by minute' : 'last 10 min'}
                 {/* A share is drawn from its floor, not from nothing, so the floor is named. */}
                 {view.share && view.layers.length > 0 && ` · ${Math.round(shareFloor(view.totals) * 100)}–100%`}
               </span>
             </span>
           )}
+        </div>
+
+        <div ref={figuresRef} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="flex items-baseline gap-2">
+            <RollingNumber value={selected.format(figure)} className="text-display font-semibold" />
+            <span className="text-caption text-muted">{selected.unit}</span>
+          </p>
 
           {/* On a narrow band the switch is one line that scrolls sideways, fading at its end. Its
               scrollbar falls in padding that the line's own height clips away. */}
@@ -271,7 +295,7 @@ export function LiveTraffic({
             <div
               role="group"
               aria-label="Show"
-              className="flex items-center gap-1 overflow-x-auto px-4 pb-4 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0"
+              className="flex items-center gap-1 overflow-x-auto px-4 pb-4 lg:flex-wrap lg:justify-end lg:overflow-visible lg:px-0 lg:pb-0"
             >
               {metrics.map(entry => (
                 <button
@@ -301,70 +325,6 @@ export function LiveTraffic({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="flex items-baseline gap-2">
-            <RollingNumber value={selected.format(figure)} className="text-display font-semibold" />
-            <span className="text-caption text-muted">{selected.unit}</span>
-          </p>
-
-          {named.length > 0 && (
-            <ul aria-label={`By ${by}`} className="ml-auto flex flex-wrap items-center gap-1.5">
-              {named.map(entry => {
-                const group = groupOf(entry.provider);
-                const chip = (
-                  <Chip className={clsx(group?.session && 'group-hover:border-accent group-hover:text-foreground')}>
-                    {group ? (
-                      // A session or client is named on its chip: its colour alone would not say which.
-                      <>
-                        <GroupMark group={group} />
-                        <span className="max-w-28 truncate text-foreground">{group.name}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ProviderIcon provider={entry.provider} decorative />
-                        <span className="sr-only">{providerName(entry.provider)}</span>
-                      </>
-                    )}
-                    <span>
-                      <Figure>{selected.format(entry.value)}</Figure>
-                      {selected.suffix}
-                    </span>
-                    {group?.session && <span aria-hidden="true">→</span>}
-                  </Chip>
-                );
-                return (
-                  <li key={entry.provider}>
-                    {/* A session's chip leads to its page; pin the moment first to reach it. */}
-                    {group?.session ? (
-                      <Link
-                        to="/sessions/$source/$sessionId"
-                        params={group.session}
-                        className="group pointer-events-auto block rounded-sm"
-                      >
-                        {/* Named by what it shows, so a voice user can say what they see. */}
-                        <span className="sr-only">Open session </span>
-                        {chip}
-                      </Link>
-                    ) : (
-                      chip
-                    )}
-                  </li>
-                );
-              })}
-              {others > 0 && (
-                <li>
-                  <Chip>
-                    <span>
-                      +{parts.length - legendMax} more <Figure>{selected.format(others)}</Figure>
-                      {selected.suffix}
-                    </span>
-                  </Chip>
-                </li>
-              )}
-            </ul>
-          )}
-        </div>
-
         {traffic.error && (
           <p role="alert" className="pointer-events-auto self-start">
             <Chip className="max-w-full text-danger">
@@ -375,36 +335,26 @@ export function LiveTraffic({
             </Chip>
           </p>
         )}
-
-        {/* What it came to, at API prices, on one chip so the chart keeps the room; and what it is broken down by. */}
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-2">
-          <Chip className="max-w-full">
-            <span className="truncate">
-              <Figure>{formatUsd(hour?.total.costUsd ?? 0)}</Figure> last hour · 24h{' '}
-              <Figure>{formatUsd(day?.total.costUsd ?? 0)}</Figure> · 7d <Figure>{formatUsd(weekCost)}</Figure> at API
-              prices
-              {multiple !== undefined ? (
-                <>
-                  {' '}
-                  · <Figure>{multiple >= 10 ? Math.round(multiple) : multiple.toFixed(1)}×</Figure> the subscriptions
-                </>
-              ) : (
-                cached !== undefined && (
-                  <>
-                    {' '}
-                    · <Figure>{formatPercent(cached)}</Figure> cached
-                  </>
-                )
-              )}
-            </span>
-          </Chip>
-          {logged && (
-            <div className="pointer-events-auto">
-              <ChipSwitch label="Break the traffic down by" options={GROUP_BYS} value={by} onChange={setBy} />
-            </div>
-          )}
-        </div>
       </div>
+
+      {pin !== undefined && across !== undefined && (
+        <Floating
+          anchor={sectionRef}
+          across={across}
+          top={() => (figuresRef.current?.getBoundingClientRect().bottom ?? 0) + FLOAT_GAP}
+        >
+          <MomentList
+            title={when(pin)}
+            entries={entries}
+            noun={NOUNS[by]}
+            format={selected.format}
+            suffix={selected.suffix}
+            adds={!view.share}
+            failed={listed.isError}
+            onRelease={() => setPinnedAt(undefined)}
+          />
+        </Floating>
+      )}
     </section>
   );
 }

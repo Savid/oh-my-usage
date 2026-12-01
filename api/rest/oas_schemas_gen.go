@@ -588,6 +588,57 @@ func (s *BreakdownSeries) SetCostUsd(val []float64) {
 	s.CostUsd = val
 }
 
+// Every group in a stretch of time, with its totals.
+// Ref: #/components/schemas/BreakdownSpan
+type BreakdownSpan struct {
+	// Whether the gateway serves its request log. Without it `rows` is empty.
+	Available bool      `json:"available"`
+	From      time.Time `json:"from"`
+	To        time.Time `json:"to"`
+	// Every group, costliest first, up to 200.
+	Rows []BreakdownRow `json:"rows"`
+}
+
+// GetAvailable returns the value of Available.
+func (s *BreakdownSpan) GetAvailable() bool {
+	return s.Available
+}
+
+// GetFrom returns the value of From.
+func (s *BreakdownSpan) GetFrom() time.Time {
+	return s.From
+}
+
+// GetTo returns the value of To.
+func (s *BreakdownSpan) GetTo() time.Time {
+	return s.To
+}
+
+// GetRows returns the value of Rows.
+func (s *BreakdownSpan) GetRows() []BreakdownRow {
+	return s.Rows
+}
+
+// SetAvailable sets the value of Available.
+func (s *BreakdownSpan) SetAvailable(val bool) {
+	s.Available = val
+}
+
+// SetFrom sets the value of From.
+func (s *BreakdownSpan) SetFrom(val time.Time) {
+	s.From = val
+}
+
+// SetTo sets the value of To.
+func (s *BreakdownSpan) SetTo(val time.Time) {
+	s.To = val
+}
+
+// SetRows sets the value of Rows.
+func (s *BreakdownSpan) SetRows(val []BreakdownRow) {
+	s.Rows = val
+}
+
 // Public, unauthenticated configuration. Never put a secret here.
 // Ref: #/components/schemas/Config
 type Config struct {
@@ -952,6 +1003,47 @@ func (s *GetBreakdownRange) UnmarshalText(data []byte) error {
 		return nil
 	case GetBreakdownRangeWeek:
 		*s = GetBreakdownRangeWeek
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type GetBreakdownSpanBy string
+
+const (
+	GetBreakdownSpanBySession GetBreakdownSpanBy = "session"
+	GetBreakdownSpanByClient  GetBreakdownSpanBy = "client"
+)
+
+// AllValues returns all GetBreakdownSpanBy values.
+func (GetBreakdownSpanBy) AllValues() []GetBreakdownSpanBy {
+	return []GetBreakdownSpanBy{
+		GetBreakdownSpanBySession,
+		GetBreakdownSpanByClient,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GetBreakdownSpanBy) MarshalText() ([]byte, error) {
+	switch s {
+	case GetBreakdownSpanBySession:
+		return []byte(s), nil
+	case GetBreakdownSpanByClient:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GetBreakdownSpanBy) UnmarshalText(data []byte) error {
+	switch GetBreakdownSpanBy(data) {
+	case GetBreakdownSpanBySession:
+		*s = GetBreakdownSpanBySession
+		return nil
+	case GetBreakdownSpanByClient:
+		*s = GetBreakdownSpanByClient
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

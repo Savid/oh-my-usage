@@ -1,39 +1,42 @@
-import { useState, type JSX } from 'react';
+import type { JSX } from 'react';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import type { SessionSummary } from '@/api';
-import { ChipSwitch } from '@/components/Data/ChipSwitch';
+import { SortHeader } from '@/components/Data/SortHeader';
+import { useSort, type SortColumn } from '@/hooks/useSort';
 import { formatAge, formatCount, formatPercent, formatUsd } from '@/lib/format';
 import { cacheHitRate, shortSessionId, sessionRoutable, sessionSourceName } from '@/lib/sessions';
 import type { TrafficSessionsProps } from './TrafficSessions.types';
 
-const numberColumns = ['Requests', 'Peak context', 'Cache hit', 'Cache write', 'Restarts', 'API value'];
+type Column = 'session' | 'last' | 'requests' | 'peak' | 'hit' | 'writes' | 'restarts' | 'cost';
 
-type SessionSort = 'recent' | 'cost' | 'peak' | 'writes' | 'restarts';
-
-/** How each sort ranks two sessions; the daemon's own order, the most recent first, breaks ties. */
-const SORTS: { id: SessionSort; name: string; by?: (session: SessionSummary) => number }[] = [
-  { id: 'recent', name: 'Recent' },
-  { id: 'cost', name: 'Most spent', by: session => session.counts.costUsd },
-  { id: 'peak', name: 'Largest', by: session => session.peakContextTokens },
-  { id: 'writes', name: 'Most writes', by: session => session.counts.cacheWriteTokens },
-  { id: 'restarts', name: 'Most restarts', by: session => session.restarts },
-];
+/** Each column, what it sorts by, and which way first: names A to Z, the rest the latest or most first. */
+const COLUMNS: Record<Column, SortColumn<SessionSummary> & { name: string; figure?: boolean }> = {
+  session: { name: 'Session', value: session => session.sessionId, first: 'ascending' },
+  last: { name: 'Last', value: session => Date.parse(session.lastAt) },
+  requests: { name: 'Requests', value: session => session.counts.requests, figure: true },
+  peak: { name: 'Peak context', value: session => session.peakContextTokens, figure: true },
+  // The worst first: the least read from the cache.
+  hit: { name: 'Cache hit', value: session => cacheHitRate(session.counts) ?? 1, first: 'ascending', figure: true },
+  writes: { name: 'Cache write', value: session => session.counts.cacheWriteTokens, figure: true },
+  restarts: { name: 'Restarts', value: session => session.restarts, figure: true },
+  cost: { name: 'API value', value: session => session.counts.costUsd, figure: true },
+};
 
 /** Below this share read from the cache, a session is writing its context again and again. */
 const LOW_HIT_RATE = 0.8;
 
 /**
  * The conversations clients named over the last week (Amp threads, Claude
- * Code sessions), the most recent first or as picked to find the costly,
- * the largest or those that miss the cache: what each cost, how large it
+ * Code sessions), the most recent first or sorted by any column, its header
+ * picked, to find the costly, the largest or those that miss the cache: what each cost, how large it
  * grew, how much of its context the cache served, and how often it
  * started over at the provider, which on Anthropic writes its whole history
  * to the cache again. Each leads to its requests. Read from the gateway's
  * request log, which a stock omp gateway does not keep.
  */
 export function TrafficSessions({ list, pending, failed, now }: TrafficSessionsProps): JSX.Element {
-  const [sort, setSort] = useState<SessionSort>('recent');
+  const sort = useSort(list?.sessions ?? [], COLUMNS, 'last');
 
   if (pending) {
     return (
@@ -61,9 +64,7 @@ export function TrafficSessions({ list, pending, failed, now }: TrafficSessionsP
   }
 
   const top = Math.max(0, ...list.sessions.map(session => session.counts.costUsd));
-  const by = SORTS.find(entry => entry.id === sort)?.by;
-  // A stable sort keeps the most recent first among equals.
-  const sessions = by ? list.sessions.toSorted((a, b) => by(b) - by(a)) : list.sessions;
+  const sessions = sort.rows;
   const stale = failed || list.error !== undefined;
 
   return (
@@ -79,21 +80,20 @@ export function TrafficSessions({ list, pending, failed, now }: TrafficSessionsP
         <p className="text-caption text-muted">No client named a session in the last 7 days.</p>
       ) : (
         <div className="flex flex-col gap-2">
-          <ChipSwitch label="Sort sessions by" options={SORTS} value={sort} onChange={setSort} />
           <div className="overflow-x-auto">
             <table className="w-full text-left text-caption">
               <thead>
-                <tr className="border-b border-border text-micro tracking-caps text-muted uppercase">
-                  <th scope="col" className="py-1 pr-4 font-semibold">
-                    Session
-                  </th>
-                  <th scope="col" className="py-1 pr-4 font-semibold">
-                    Last
-                  </th>
-                  {numberColumns.map(column => (
-                    <th key={column} scope="col" className="py-1 pl-4 text-right font-semibold whitespace-nowrap">
-                      {column}
-                    </th>
+                <tr className="border-b border-border text-micro text-muted">
+                  {(Object.keys(COLUMNS) as Column[]).map(key => (
+                    <SortHeader
+                      key={key}
+                      direction={sort.direction(key)}
+                      onSort={sort.sortBy(key)}
+                      align={COLUMNS[key].figure ? 'end' : 'start'}
+                      className={COLUMNS[key].figure ? 'py-1 pl-4' : 'py-1 pr-4'}
+                    >
+                      {COLUMNS[key].name}
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>

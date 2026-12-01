@@ -59,10 +59,26 @@ export function SessionOverview({ summary, now }: SessionOverviewProps): JSX.Ele
           )}
         </div>
         <h2 className="font-mono text-title font-semibold break-all">{summary.sessionId}</h2>
-        <p className="text-caption text-muted">
-          {formatDateTime(Date.parse(summary.firstAt))} → last {formatAge(summary.lastAt, now)} ago ·{' '}
-          {summary.models.join(', ')}
-        </p>
+        <dl data-testid="facts" className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-caption">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-micro tracking-caps text-muted uppercase">Started</dt>
+            <dd className="tabular-nums">{formatDateTime(Date.parse(summary.firstAt))}</dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-micro tracking-caps text-muted uppercase">Last</dt>
+            <dd className="tabular-nums">{formatAge(summary.lastAt, now)} ago</dd>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-1.5">
+            <dt className="text-micro tracking-caps text-muted uppercase">
+              {summary.models.length === 1 ? 'Model' : 'Models'}
+            </dt>
+            {summary.models.map(model => (
+              <dd key={model} className="rounded-sm bg-raised px-1.5 text-micro">
+                {model}
+              </dd>
+            ))}
+          </div>
+        </dl>
       </div>
 
       <p className="flex items-baseline gap-2">

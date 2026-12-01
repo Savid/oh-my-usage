@@ -43,7 +43,7 @@ describe('AccountRow', () => {
     // window and reset are on the lane, drawn and heard.
     expect(row).toHaveTextContent('76% used');
     expect(within(row).getByText('7 Day: 76% used, resets in 21h.')).toBeInTheDocument();
-    expect(within(row).getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
+    expect(within(row).getByTestId('reset')).toHaveTextContent('7d 21h');
     expect(row).toHaveAttribute('data-severity', 'normal');
     expect(row).toHaveAttribute('data-chart', 'history');
     // Taking work is the normal state and says nothing.
@@ -75,10 +75,13 @@ describe('AccountRow', () => {
     expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
-  it('reads the strips where the pointer is', () => {
-    render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+  it('reads the figure where the pointer is, and the strips too once pinned', () => {
+    const { rerender } = render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+%$/);
 
-    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+% · Fable \d+%$/);
+    rerender(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} pinned />);
+    const rows = [...screen.getAllByTestId('readout-row')].map(row => row.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toEqual([expect.stringMatching(/^7d \d+%$/), '5h —', expect.stringMatching(/^Fable \d+%$/)]);
   });
 
   it('hatches a spent window, and says when it resets', () => {
@@ -108,7 +111,7 @@ describe('AccountRow', () => {
     const lane = screen.getByTestId('lane');
     // Now is the middle of a span a week either side; the forecast starts there.
     expect(within(lane).getByTestId('forecast').getAttribute('d')).toMatch(/^M480\.0 /);
-    expect(within(lane).getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
+    expect(within(lane).getByTestId('reset')).toHaveTextContent('7d 21h');
     expect(within(lane).queryByTestId('held')).not.toBeInTheDocument();
     // Its band about the path, and the path dropping to nothing at the reset.
     expect(within(lane).getByTestId('band')).toBeInTheDocument();
@@ -121,14 +124,14 @@ describe('AccountRow', () => {
     expect(screen.queryByTestId('forecast')).not.toBeInTheDocument();
     expect(screen.queryByTestId('band')).not.toBeInTheDocument();
     // The reset is still marked: it is the provider's word, not a forecast.
-    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ 21h');
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d 21h');
   });
 
   it('points at a reset beyond the span from its edge', () => {
     const month = { id: 'codex:30d', label: '30 days', usedFraction: 0.2, resetsAt: at(18 * DAY) };
     render(<AccountRow {...base} account={{ ...strayFixture, limits: [month] }} />);
 
-    expect(screen.getByTestId('reset')).toHaveTextContent('30d ↻ in 18d →');
+    expect(screen.getByTestId('reset')).toHaveTextContent('30d in 18d →');
   });
 
   it('leaves out the list when there are no other windows', () => {

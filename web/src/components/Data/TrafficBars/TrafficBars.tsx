@@ -30,10 +30,17 @@ const GLOW = { top: 0.7, foot: 0.12 };
 /** How close to the right edge a tick label may start before it is left out. */
 const LABEL_ROOM = 44;
 
-/** Where the time axis is labelled: each midnight of a week, each quarter of an hour. */
-function tick(step: Step, hourly: boolean): string | undefined {
+/**
+ * Where the time axis is labelled, by how long a step is: each midnight of a
+ * week by hour, every third hour of a day by quarter hour, each quarter of an
+ * hour by minute.
+ */
+function tick(step: Step, stepSeconds: number): string | undefined {
   const date = new Date(step.start);
-  if (hourly) return date.getHours() === 0 ? formatDay(step.start) : undefined;
+  if (stepSeconds >= 3600) return date.getHours() === 0 ? formatDay(step.start) : undefined;
+  if (stepSeconds >= 900) {
+    return date.getMinutes() === 0 && date.getHours() % 3 === 0 ? formatClock(step.start) : undefined;
+  }
   return date.getMinutes() % 15 === 0 ? formatClock(step.start) : undefined;
 }
 
@@ -43,7 +50,8 @@ function tick(step: Step, hourly: boolean): string | undefined {
  * provider's colour; the share read from a cache is one bar, from nothing to
  * all of it. The line above the plot is the readout and the legend: it gives
  * the latest full step, or the one under the pointer, in total and for each
- * provider; a chart of its own adds that step's tokens by kind.
+ * provider; a chart of its own adds that step's tokens by kind. With `onPin`,
+ * a click pins a step: it is read and outlined until it is clicked again.
  */
 export function TrafficBars({
   series,
@@ -52,6 +60,8 @@ export function TrafficBars({
   measuredSince,
   metric = 'cost',
   groups: given,
+  pinnedAt,
+  onPin,
 }: TrafficBarsProps): JSX.Element {
   const [hovered, setHovered] = useState<number>();
   const [frame, width] = useElementWidth<HTMLDivElement>(FALLBACK_WIDTH);
@@ -64,7 +74,8 @@ export function TrafficBars({
 
   const steps = toSteps(series);
   const hourly = series.stepSeconds >= 3600;
-  const per = hourly ? 'h' : 'min';
+  // What a bar's height is per: an hour, a quarter hour or a minute.
+  const per = hourly ? 'h' : series.stepSeconds >= 900 ? '15 min' : 'min';
   const plotHeight = height - PLOT.top - PLOT.bottom;
   const floor = PLOT.top + plotHeight;
   const stepWidth = width / steps.length;
@@ -90,7 +101,10 @@ export function TrafficBars({
 
   // The last step is still filling, so the readout rests on the one before it.
   const latest = Math.max(0, steps.length - 2);
-  const active = hovered !== undefined && hovered < steps.length ? hovered : undefined;
+  // A pinned step holds, whatever the pointer is on, for as long as the chart still shows it.
+  const pinnedIndex = pinnedAt === undefined ? -1 : steps.findIndex(step => step.start === pinnedAt);
+  const pinned = pinnedIndex !== -1;
+  const active = pinned ? pinnedIndex : hovered !== undefined && hovered < steps.length ? hovered : undefined;
   const shown = steps[active ?? latest]!;
 
   const measuredFrom = measuredSince === undefined ? undefined : Date.parse(measuredSince);
@@ -99,19 +113,24 @@ export function TrafficBars({
     measuredFrom === undefined ? undefined : ((measuredFrom - Date.parse(series.start)) / stepMs(series)) * stepWidth;
   const marked = boundary !== undefined && boundary > 0 && boundary < width;
 
-  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+  /** The step under the pointer, or nothing on a plot with no width. */
+  const stepAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
     const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0) return;
-
+    if (box.width === 0) return undefined;
     const index = Math.floor(((event.clientX - box.left) / box.width) * steps.length);
-    setHovered(Math.min(steps.length - 1, Math.max(0, index)));
+    return Math.min(steps.length - 1, Math.max(0, index));
+  };
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const index = stepAt(event);
+    if (index !== undefined) setHovered(index);
   };
 
   return (
     <figure className="flex min-w-0 flex-col gap-1.5">
       <figcaption className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption">
         <span className="text-micro tracking-caps text-muted uppercase">
-          {active === undefined ? 'Latest' : 'At'} {hourly ? formatDateTime(shown.start) : formatClock(shown.start)}
+          {pinned ? 'Pinned' : active === undefined ? 'Latest' : 'At'}{' '}
+          {hourly ? formatDateTime(shown.start) : formatClock(shown.start)}
         </span>
         <span className="tabular-nums">
           <span className="font-semibold">{info.format(valueOf(shown))}</span>{' '}
@@ -183,7 +202,7 @@ export function TrafficBars({
           <line x1="0" x2={width} y1={floor} y2={floor} strokeWidth="1" className="stroke-border-strong" />
 
           {steps.map((step, index) => {
-            const text = tick(step, hourly);
+            const text = tick(step, series.stepSeconds);
             const x = index * stepWidth;
             if (text === undefined || x > width - LABEL_ROOM) return null;
 
@@ -204,7 +223,8 @@ export function TrafficBars({
               y={PLOT.top}
               width={stepWidth}
               height={plotHeight}
-              className="fill-raised"
+              strokeWidth={pinned ? 1 : 0}
+              className={clsx('fill-raised', pinned && 'stroke-accent')}
             />
           )}
 
@@ -306,6 +326,15 @@ export function TrafficBars({
             height={plotHeight}
             fill="none"
             pointerEvents="all"
+            className={clsx(onPin && 'cursor-pointer')}
+            onClick={
+              onPin &&
+              (event => {
+                const index = stepAt(event);
+                const start = index === undefined ? undefined : steps[index]?.start;
+                onPin(start === undefined || start === pinnedAt ? undefined : start);
+              })
+            }
             onPointerMove={onPointerMove}
             onPointerLeave={() => setHovered(undefined)}
           />

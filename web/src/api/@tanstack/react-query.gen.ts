@@ -6,6 +6,7 @@ import { client } from '../client.gen';
 import {
   getAccountHistory,
   getBreakdown,
+  getBreakdownSpan,
   getConfig,
   getSession,
   getTraffic,
@@ -23,6 +24,9 @@ import type {
   GetBreakdownData,
   GetBreakdownError,
   GetBreakdownResponse,
+  GetBreakdownSpanData,
+  GetBreakdownSpanError,
+  GetBreakdownSpanResponse,
   GetConfigData,
   GetConfigError,
   GetConfigResponse,
@@ -317,4 +321,31 @@ export const getBreakdownOptions = (options: Options<GetBreakdownData>) =>
       return data;
     },
     queryKey: getBreakdownQueryKey(options),
+  });
+
+export const getBreakdownSpanQueryKey = (options: Options<GetBreakdownSpanData>) =>
+  createQueryKey('getBreakdownSpan', options);
+
+/**
+ * Read every session or client in a stretch of time
+ *
+ * Every group in the gateway's request log whose requests ended from `from` up to `to`, by session or by client, with its totals, costliest first, up to 200. A chart reads it for the moment it is pinned at. The stretch is at most eight days. Without the log `available` is false and `rows` is empty.
+ */
+export const getBreakdownSpanOptions = (options: Options<GetBreakdownSpanData>) =>
+  queryOptions<
+    GetBreakdownSpanResponse,
+    GetBreakdownSpanError,
+    GetBreakdownSpanResponse,
+    ReturnType<typeof getBreakdownSpanQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getBreakdownSpan({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getBreakdownSpanQueryKey(options),
   });

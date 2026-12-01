@@ -3,6 +3,7 @@
 export {
   getAccountHistory,
   getBreakdown,
+  getBreakdownSpan,
   getConfig,
   getSession,
   getTraffic,
@@ -16,6 +17,7 @@ export {
 } from './sdk.gen';
 export type {
   Account,
+  AccountFilter,
   AccountId,
   AccountList,
   Block,
@@ -24,6 +26,7 @@ export type {
   BreakdownKey,
   BreakdownRow,
   BreakdownSeries,
+  BreakdownSpan,
   ClientOptions,
   Config,
   ForecastBasis,
@@ -40,6 +43,11 @@ export type {
   GetBreakdownErrors,
   GetBreakdownResponse,
   GetBreakdownResponses,
+  GetBreakdownSpanData,
+  GetBreakdownSpanError,
+  GetBreakdownSpanErrors,
+  GetBreakdownSpanResponse,
+  GetBreakdownSpanResponses,
   GetConfigData,
   GetConfigError,
   GetConfigErrors,

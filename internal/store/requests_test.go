@@ -80,7 +80,7 @@ func TestThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	threads, err := s.Threads(ctx, t0.Add(-time.Hour), 10)
+	threads, err := s.Threads(ctx, t0.Add(-time.Hour), 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestThreads(t *testing.T) {
 		t.Errorf("Threads() =\n%+v\nwant\n%+v", threads, want)
 	}
 
-	if limited, limitErr := s.Threads(ctx, t0.Add(-time.Hour), 1); limitErr != nil || len(limited) != 1 ||
+	if limited, limitErr := s.Threads(ctx, t0.Add(-time.Hour), 1, 0); limitErr != nil || len(limited) != 1 ||
 		limited[0].Thread != ampThread {
 		t.Errorf("Threads(limit 1) = %+v, %v", limited, limitErr)
 	}
@@ -216,7 +216,7 @@ func TestRequestCells(t *testing.T) {
 	}
 
 	// Two steps of a minute from t0: r1, r2 and r4 end in the first, r3 in the second, r5 after.
-	cells, err := s.RequestCells(ctx, store.BySession, t0, time.Minute, 2)
+	cells, err := s.RequestCells(ctx, store.BySession, t0, time.Minute, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestRequestCells(t *testing.T) {
 		t.Errorf("by session = %v, want %v", got, want)
 	}
 
-	cells, err = s.RequestCells(ctx, store.ByClient, t0, time.Minute, 2)
+	cells, err = s.RequestCells(ctx, store.ByClient, t0, time.Minute, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,5 +244,52 @@ func TestRequestCells(t *testing.T) {
 	wantClients := map[string]string{"0 key:amp/amp": "proxy 3 1.5", "1 install-2/claude-code": "laptop 1 0.5"}
 	if !reflect.DeepEqual(clients, wantClients) {
 		t.Errorf("by client = %v, want %v", clients, wantClients)
+	}
+}
+
+func TestQueriesKeepToOneCredential(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
+
+	first := chat("r1", ampThread, t0, requests.SessionNew, 0)
+	first.CredentialID = 7
+	second := chat("r2", ampThread, t0.Add(30*time.Second), requests.SessionByHistory, 0)
+	second.CredentialID = 9
+	code := chat("r3", codeThread, t0.Add(40*time.Second), requests.SessionByClientKey, 0)
+	code.CredentialID = 9
+
+	if err := s.AddRequests(ctx, []requests.Request{first, second, code}, requests.Cursor{BootID: "a", Seq: 3}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Credential 7 answered only the Amp thread's first request.
+	cells, err := s.RequestCells(ctx, store.BySession, t0, time.Minute, 1, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cells) != 1 || cells[0].Key.ID != ampThread.ID || cells[0].Requests != 1 {
+		t.Errorf("cells for credential 7 = %+v", cells)
+	}
+
+	threads, err := s.Threads(ctx, t0.Add(-time.Hour), 10, 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]int64{}
+	for _, thread := range threads {
+		got[thread.ID] = thread.Requests
+	}
+
+	if want := map[string]int64{ampThread.ID: 1, codeThread.ID: 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("threads for credential 9 = %v, want %v", got, want)
+	}
+
+	// Any credential, when zero.
+	if all, allErr := s.Threads(ctx, t0.Add(-time.Hour), 10, 0); allErr != nil || len(all) != 2 || all[1].Requests+all[0].Requests != 3 {
+		t.Errorf("all threads = %+v, %v", all, allErr)
 	}
 }

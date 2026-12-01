@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@/test-utils';
-import { quietTrafficFixture, trafficFixture } from '@/test-utils/handlers';
+import { buildBreakdown, quietTrafficFixture, trafficFixture } from '@/test-utils/handlers';
+import { breakdownSeries } from '@/lib/breakdown';
 import { at } from '@/test-utils/time';
 import { formatCount } from '@/lib/format';
 import { TrafficBars } from './TrafficBars';
@@ -120,5 +121,43 @@ describe('TrafficBars', () => {
     expect(screen.getByText('No traffic in this period.')).toBeInTheDocument();
     expect(container.querySelectorAll('[data-step] rect')).toHaveLength(0);
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('pins the step clicked, reading it whatever the pointer is on, and lets go when it is clicked again', () => {
+    const onPin = vi.fn();
+    const series = trafficFixture.minutes;
+    const { rerender } = render(<TrafficBars series={series} label="Traffic" onPin={onPin} />);
+    const plot = screen.getByTestId('plot');
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 600, 80));
+
+    // 60 steps over 600 pixels: 65 pixels in is step 6.
+    fireEvent.click(plot, { clientX: 165 });
+    const start = Date.parse(series.start) + 6 * 60_000;
+    expect(onPin).toHaveBeenLastCalledWith(start);
+
+    rerender(<TrafficBars series={series} label="Traffic" onPin={onPin} pinnedAt={start} />);
+    fireEvent.pointerMove(plot, { clientX: 600 });
+    expect(screen.getByText(/^Pinned /)).toBeInTheDocument();
+    // The chart's own width is its fallback in a test, 720: twelve a step.
+    expect(screen.getByTestId('highlight')).toHaveAttribute('x', String(6 * 12));
+    expect(screen.getByTestId('highlight')).toHaveClass('stroke-accent');
+
+    fireEvent.click(plot, { clientX: 165 });
+    expect(onPin).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('labels a day by quarter hour every third hour, so the labels never run into each other', () => {
+    const { series, groups } = breakdownSeries(buildBreakdown('session', 'day'), 'session');
+    render(<TrafficBars series={series} groups={groups} label="A day" />);
+
+    const labels = [...screen.getByRole('img', { name: 'A day' }).querySelectorAll('text')]
+      .map(text => text.textContent ?? '')
+      .filter(text => /^\d{2}:\d{2}$/.test(text));
+    // 96 quarter hours, a label every twelve of them, fewer near the right edge.
+    expect(labels.length).toBeGreaterThanOrEqual(6);
+    expect(labels.length).toBeLessThanOrEqual(8);
+    expect(labels.every(label => label.endsWith(':00'))).toBe(true);
+    // The scale says a bar is a quarter hour's.
+    expect(screen.getByText(/\/15 min$/)).toBeInTheDocument();
   });
 });

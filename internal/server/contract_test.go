@@ -32,7 +32,10 @@ func TestEveryOperationIsServed(t *testing.T) {
 	// Request bodies, for the operations that take one.
 	bodies := map[string]string{"/api/v1/accounts/{accountId}/pause": `{"paused":true}`}
 	// Query strings, for the operations that require one.
-	queries := map[string]string{"/api/v1/breakdown": "?by=session&range=live"}
+	queries := map[string]string{
+		"/api/v1/breakdown":      "?by=session&range=live",
+		"/api/v1/breakdown/span": "?by=session&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:30Z",
+	}
 	// Path parameters, filled with values the test server knows.
 	params := strings.NewReplacer("{accountId}", seatID, "{source}", ampThread.Source, "{sessionId}", ampThread.ID)
 

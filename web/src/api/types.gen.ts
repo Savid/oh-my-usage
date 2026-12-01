@@ -642,6 +642,22 @@ export type BreakdownRow = {
 };
 
 /**
+ * Every group in a stretch of time, with its totals.
+ */
+export type BreakdownSpan = {
+  /**
+   * Whether the gateway serves its request log. Without it `rows` is empty.
+   */
+  available: boolean;
+  from: string;
+  to: string;
+  /**
+   * Every group, costliest first, up to 200.
+   */
+  rows: Array<BreakdownRow>;
+};
+
+/**
  * What one request used.
  */
 export type RequestUsage = {
@@ -670,6 +686,11 @@ export type Problem = {
  * An account's `id`.
  */
 export type AccountId = string;
+
+/**
+ * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+ */
+export type AccountFilter = string;
 
 /**
  * The client that named the session, a session's `source`.
@@ -884,6 +905,10 @@ export type ListSessionsData = {
      * Only requests that ended at or after this time. Defaults to 7 days ago.
      */
     since?: string;
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
   };
   url: '/api/v1/sessions';
 };
@@ -952,6 +977,10 @@ export type GetBreakdownData = {
      * How much time, and in what steps.
      */
     range: 'live' | 'hour' | 'day' | 'week';
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
   };
   url: '/api/v1/breakdown';
 };
@@ -973,6 +1002,48 @@ export type GetBreakdownResponses = {
 };
 
 export type GetBreakdownResponse = GetBreakdownResponses[keyof GetBreakdownResponses];
+
+export type GetBreakdownSpanData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * What to group by.
+     */
+    by: 'session' | 'client';
+    /**
+     * When the stretch begins.
+     */
+    from: string;
+    /**
+     * When the stretch ends, after `from`.
+     */
+    to: string;
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
+  };
+  url: '/api/v1/breakdown/span';
+};
+
+export type GetBreakdownSpanErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetBreakdownSpanError = GetBreakdownSpanErrors[keyof GetBreakdownSpanErrors];
+
+export type GetBreakdownSpanResponses = {
+  /**
+   * The groups.
+   */
+  200: BreakdownSpan;
+};
+
+export type GetBreakdownSpanResponse = GetBreakdownSpanResponses[keyof GetBreakdownSpanResponses];
 
 export type StreamEventsData = {
   body?: never;

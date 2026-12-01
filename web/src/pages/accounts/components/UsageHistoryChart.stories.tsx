@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fireEvent, userEvent, within } from 'storybook/test';
 import type { UsageSample } from '@/api';
 import { historyFixture, seatFixture } from '@/test-utils/handlers';
 import { at } from '@/test-utils/time';
@@ -14,6 +14,17 @@ function climb(limitId: string, label: string, from: number, perStep: number): U
     label,
     usedFraction: Math.round((from + step * perStep) * 100) / 100,
   }));
+}
+
+/** Points at the chart's latest moment and reads the card that comes up beside the line. */
+function pointAtLatest(canvasElement: HTMLElement): ReturnType<typeof within> {
+  const plot = canvasElement.querySelector<SVGRectElement>('[data-testid="plot"]');
+  if (!plot) throw new Error('no plot');
+  const box = plot.getBoundingClientRect();
+  fireEvent.pointerMove(plot, { clientX: box.right - 1, clientY: box.top + box.height / 2 });
+  const card = canvasElement.ownerDocument.querySelector<HTMLElement>('section[aria-hidden="true"]');
+  if (!card) throw new Error('no card');
+  return within(card);
 }
 
 const meta = {
@@ -34,10 +45,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole('img', { name: 'Used share of each limit over time' })).toBeInTheDocument();
-    // The readout above the plot; the table repeats the values.
-    await expect(within(canvas.getByRole('list')).getByText('76%')).toBeInTheDocument();
+    // Pointing reads a moment in a card beside the line; the table repeats the values.
+    await expect(pointAtLatest(canvasElement).getByText('76%')).toBeInTheDocument();
   },
 };
 
@@ -48,10 +59,10 @@ export const OnItsPage: Story = {
     limits: seatFixture.limits,
     heading: <h2 className="text-body font-semibold tracking-caps uppercase">Quota used</h2>,
   },
-  play: async ({ canvas }) => {
-    const legend = within(canvas.getByRole('list'));
-    await expect(legend.getByText('7 Day')).toBeInTheDocument();
-    await expect(legend.getByText('7 Day Fable')).toBeInTheDocument();
+  play: async ({ canvasElement }) => {
+    const card = pointAtLatest(canvasElement);
+    await expect(card.getByText('7 Day')).toBeInTheDocument();
+    await expect(card.getByText('7 Day Fable')).toBeInTheDocument();
   },
 };
 
@@ -63,10 +74,10 @@ export const ThreeLimits: Story = {
       ...climb('7d:fable', 'Claude 7 Day (Fable)', 0.1, 0.06),
     ],
   },
-  play: async ({ canvas }) => {
-    const legend = within(canvas.getByRole('list'));
-    await expect(legend.getByText('Claude 5 Hour')).toBeInTheDocument();
-    await expect(legend.getByText('Claude 7 Day (Fable)')).toBeInTheDocument();
+  play: async ({ canvasElement }) => {
+    const card = pointAtLatest(canvasElement);
+    await expect(card.getByText('Claude 5 Hour')).toBeInTheDocument();
+    await expect(card.getByText('Claude 7 Day (Fable)')).toBeInTheDocument();
   },
 };
 
@@ -79,16 +90,16 @@ export const Empty: Story = {
 
 export const SingleSample: Story = {
   args: { samples: [{ at: at(0), limitId: '7d', label: 'Claude 7 Day', usedFraction: 0.4 }] },
-  play: async ({ canvas }) => {
-    await expect(within(canvas.getByRole('list')).getByText('40%')).toBeInTheDocument();
+  play: async ({ canvasElement }) => {
+    await expect(pointAtLatest(canvasElement).getByText('40%')).toBeInTheDocument();
   },
 };
 
 export const Overage: Story = {
   args: { samples: climb('credits', 'Monthly credits', 0.7, 0.05) },
-  play: async ({ canvas }) => {
+  play: async ({ canvasElement }) => {
     // The last samples run over the limit: the line stops at the top, the readout does not.
-    await expect(within(canvas.getByRole('list')).getByText('130%')).toBeInTheDocument();
+    await expect(pointAtLatest(canvasElement).getByText('130%')).toBeInTheDocument();
   },
 };
 

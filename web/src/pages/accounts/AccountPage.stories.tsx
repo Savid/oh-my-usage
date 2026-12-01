@@ -2,13 +2,18 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import {
   accountsHandlers,
+  breakdownHandlers,
   configHandlers,
   historyHandlers,
+  sessionsHandlers,
   trendsHandlers,
   pausedSeatFixture,
   seatFixture,
 } from '@/test-utils/handlers';
 import { AccountPage } from './AccountPage';
+
+/** What the account answered, from the gateway's request log. */
+const logged = [sessionsHandlers.ok, breakdownHandlers.ok];
 import { freezeClock } from '@/test-utils/time';
 
 const meta = {
@@ -17,7 +22,7 @@ const meta = {
   tags: ['!autodocs'],
   parameters: {
     layout: 'fullscreen',
-    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.ok, trendsHandlers.ok] },
+    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.ok, trendsHandlers.ok, ...logged] },
   },
   args: { accountId: seatFixture.id },
   // The fixtures are built against NOW_MS, so the page reads its clock there; a
@@ -35,6 +40,33 @@ export const Default: Story = {
   },
 };
 
+/** With its traffic by session over the day and the sessions it served, each its own. */
+export const WithTraffic: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('img', { name: /by quarter hour, last 24 hours, by session$/ })).toBeVisible();
+    await expect(await canvas.findByRole('region', { name: 'Sessions answered by this account' })).toBeVisible();
+  },
+};
+
+/** A stock gateway keeps no request log: the account's traffic says so, once. */
+export const WithoutRequestLog: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        configHandlers.ok,
+        accountsHandlers.ok,
+        historyHandlers.ok,
+        trendsHandlers.ok,
+        sessionsHandlers.unavailable,
+        breakdownHandlers.unavailable,
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/this gateway keeps none/)).toBeVisible();
+  },
+};
+
 export const Paused: Story = {
   args: { accountId: pausedSeatFixture.id },
   play: async ({ canvas }) => {
@@ -44,7 +76,9 @@ export const Paused: Story = {
 
 export const Loading: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.pending, historyHandlers.pending, trendsHandlers.ok] },
+    msw: {
+      handlers: [configHandlers.ok, accountsHandlers.pending, historyHandlers.pending, trendsHandlers.ok, ...logged],
+    },
   },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole('status')).toHaveLength(2);
@@ -52,7 +86,9 @@ export const Loading: Story = {
 };
 
 export const NoHistory: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.empty, trendsHandlers.ok] } },
+  parameters: {
+    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.empty, trendsHandlers.ok, ...logged] },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No usage has been recorded in this period yet.')).toBeInTheDocument();
   },
@@ -60,7 +96,7 @@ export const NoHistory: Story = {
 
 export const Unreachable: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.down, historyHandlers.down, trendsHandlers.ok] },
+    msw: { handlers: [configHandlers.ok, accountsHandlers.down, historyHandlers.down, trendsHandlers.ok, ...logged] },
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Could not reach oh-my-usage')).toBeInTheDocument();

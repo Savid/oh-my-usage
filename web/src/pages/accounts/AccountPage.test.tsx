@@ -5,10 +5,12 @@ import { getConfigQueryKey } from '@/api/@tanstack/react-query.gen';
 import { render, screen, server, waitFor, within } from '@/test-utils';
 import {
   accountsHandlers,
+  breakdownHandlers,
   configFixture,
   historyFixture,
   historyHandlers,
   seatFixture,
+  sessionsFixture,
   trendsHandlers,
 } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
@@ -24,6 +26,28 @@ function renderPage(accountId = seatFixture.id): ReturnType<typeof render> {
 describe('AccountPage', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('shows what the account answered: its traffic by session, and the sessions it served', async () => {
+    const asked: string[] = [];
+    server.use(
+      accountsHandlers.ok,
+      historyHandlers.ok,
+      trendsHandlers.ok,
+      breakdownHandlers.ok,
+      http.get('/api/v1/sessions', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('accountId') ?? '');
+        return HttpResponse.json(sessionsFixture);
+      })
+    );
+    renderPage();
+
+    const traffic = within(await screen.findByRole('region', { name: 'Traffic' }));
+    expect(await traffic.findByRole('img', { name: /last 24 hours, by session$/ })).toBeInTheDocument();
+    const sessions = within(await screen.findByRole('region', { name: 'Sessions answered by this account' }));
+    expect(await sessions.findByRole('table')).toBeInTheDocument();
+    // Only what this account answered is asked for.
+    expect(asked).toContain(seatFixture.id);
   });
 
   it('shows the account and its usage history', async () => {

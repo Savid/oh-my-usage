@@ -93,7 +93,7 @@ function Pill({
  * pills come first, then the captions, then the days' names, and a word with
  * no room is left off rather than cut.
  */
-export function TimelineAxis({ span, now, cursor }: TimelineAxisProps): JSX.Element {
+export function TimelineAxis({ span, now, cursor, pinned = false }: TimelineAxisProps): JSX.Element {
   const [box, { width }] = useElementSize<HTMLDivElement>({ width: 960, height: HEIGHT });
   const length = Math.max(1, span.end - span.start);
   const x = (time: number): number => ((time - span.start) / length) * width;
@@ -101,7 +101,7 @@ export function TimelineAxis({ span, now, cursor }: TimelineAxisProps): JSX.Elem
   const nowLabel = `NOW ${formatClock(now)}`;
   const nowPill = pillAt(nowX, nowLabel, width);
   const pointed = cursor !== undefined && cursor >= span.start && cursor <= span.end ? cursor : undefined;
-  const pointedLabel = pointed === undefined ? '' : formatDateTime(pointed);
+  const pointedLabel = pointed === undefined ? '' : `${pinned ? 'PINNED ' : ''}${formatDateTime(pointed)}`;
   const pointedPill =
     pointed === undefined ? undefined : beside(pillAt(x(pointed), pointedLabel, width), nowPill, width);
 
@@ -178,7 +178,14 @@ export function TimelineAxis({ span, now, cursor }: TimelineAxisProps): JSX.Elem
         <Pill at={nowPill} label={nowLabel} className="fill-foreground" textClassName="fill-surface" />
         {pointed !== undefined && pointedPill && (
           <>
-            <line x1={x(pointed)} x2={x(pointed)} y1={0} y2={HEIGHT} strokeWidth="1" className="stroke-border-strong" />
+            <line
+              x1={x(pointed)}
+              x2={x(pointed)}
+              y1={0}
+              y2={HEIGHT}
+              strokeWidth={pinned ? 1.5 : 1}
+              className={pinned ? 'stroke-accent' : 'stroke-border-strong'}
+            />
             <Pill
               testId="axis-cursor"
               at={pointedPill}

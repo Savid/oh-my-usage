@@ -23,18 +23,66 @@ const codex = { ...strayFixture, limits: [week] };
 const codexForecast = (perHour: number): ReturnType<typeof buildForecast> =>
   buildForecast({ accountId: strayFixture.id, limitId: 'codex:7d', used: 0.5, perHour, resetsIn: 50 * HOUR });
 
+/** A pinned card as it reads: its header, then each window's row. */
+function readoutLines(): string[] {
+  const readout = screen.getByTestId('readout');
+  const words = (element: Element): string =>
+    [...element.querySelectorAll('text')]
+      .map(text => text.textContent ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return [
+    readout.querySelector('text')?.textContent ?? '',
+    ...[...readout.querySelectorAll('[data-testid="readout-row"]')].map(words),
+  ];
+}
+
 describe('UsageLane', () => {
-  it('reads the record under the pointer, and the forecast beyond now with its band and basis', () => {
+  it('reads the record under the pointer, and the forecast beyond now with its band and basis once pinned', () => {
     const { rerender } = render(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} />);
 
-    // Six hours ago the seat's week stood at 74%. One readout: the main window first, then the others.
-    expect(screen.getByTestId('readout')).toHaveTextContent(/^74% · Fable \d+%$/);
+    // Six hours ago the seat's week stood at 74%: pointing, the figure alone.
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^74%$/);
+    // Pinned, a card: the main window, then the others side by side, one not recorded then said so.
+    rerender(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} pinned />);
+    expect(readoutLines()).toEqual(['RECORDED', '7d 74%', '5h —', expect.stringMatching(/^Fable \d+%$/)]);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} />);
-    expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast · \d+%–\d+% · Fable 92% · based on 4 wk$/);
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast$/);
+    rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} pinned />);
+    expect(readoutLines()).toEqual([
+      // Each window with how long from the moment until it resets.
+      'FORECAST · based on 4 wk',
+      '7d 80% 11h',
+      '5h —',
+      'Fable 92% 11h',
+    ]);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={span.end + HOUR} />);
     expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+  });
+
+  it('reads a window forecast to run out as all of it, out, until it resets', () => {
+    // Half used, two points an hour: out in 25h, 25h before it resets.
+    render(<UsageLane {...base} account={codex} forecast={codexForecast(0.02)} cursor={NOW_MS + 30 * HOUR} />);
+
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^100% out$/);
+  });
+
+  it('knows nothing of another window past its reset, and does not call it empty', () => {
+    const fiveHour = { id: 'codex:5h', label: '5 hours', usedFraction: 0.4, resetsAt: at(2 * HOUR) };
+    const account = { ...codex, limits: [week, fiveHour] };
+    const { rerender } = render(<UsageLane {...base} account={account} cursor={NOW_MS + HOUR} pinned />);
+    expect(readoutLines()).toContain('5h 40% 60m');
+
+    // With a figure beside it, it is said unknown; with nothing known at all, there is no card.
+    rerender(
+      <UsageLane {...base} account={account} forecast={codexForecast(0.001)} cursor={NOW_MS + 3 * HOUR} pinned />
+    );
+    expect(readoutLines()).toContain('5h —');
+    rerender(<UsageLane {...base} account={account} cursor={NOW_MS + 3 * HOUR} pinned />);
+    expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
   it('says where the window is heading to a screen reader', () => {
@@ -68,7 +116,7 @@ describe('UsageLane', () => {
     const runOut = screen.getByTestId('runout');
     expect(runOut).toHaveTextContent('■ out 1d 1h →');
     expect(runOut.querySelector('line')).toBeNull();
-    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ in 2d 2h →');
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d in 2d 2h →');
     // The forecast ends on the edge, not stacked against it.
     const d = screen.getByTestId('forecast').getAttribute('d')!;
     expect(d.trim().split(' L').at(-1)).toMatch(/^960\.0 /);
@@ -123,5 +171,19 @@ describe('UsageLane', () => {
 
     fireEvent.pointerLeave(target);
     expect(onCursor).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('pins the moment clicked, and draws a pinned moment in the accent', () => {
+    const onPin = vi.fn();
+    const { rerender } = render(<UsageLane {...base} account={keyFixture} onPin={onPin} />);
+
+    const target = screen.getByTestId('lane').querySelector('rect[pointer-events="all"]')!;
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 96));
+    fireEvent.click(target, { clientX: 720 });
+    expect(onPin).toHaveBeenLastCalledWith(NOW_MS + 3.5 * DAY);
+
+    rerender(<UsageLane {...base} account={keyFixture} onPin={onPin} cursor={NOW_MS + DAY} pinned />);
+    expect(screen.getByTestId('cursor')).toHaveAttribute('data-pinned', 'true');
+    expect(screen.getByTestId('cursor').querySelector('line')).toHaveClass('stroke-accent');
   });
 });

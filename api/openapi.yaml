@@ -215,6 +215,7 @@ paths:
           schema:
             type: string
             format: date-time
+        - $ref: '#/components/parameters/AccountFilter'
       responses:
         '200':
           description: The conversations.
@@ -275,6 +276,7 @@ paths:
           schema:
             type: string
             enum: [live, hour, day, week]
+        - $ref: '#/components/parameters/AccountFilter'
       responses:
         '200':
           description: The breakdown.
@@ -282,6 +284,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Breakdown'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/breakdown/span:
+    get:
+      operationId: getBreakdownSpan
+      tags: [sessions]
+      summary: Read every session or client in a stretch of time
+      description: >-
+        Every group in the gateway's request log whose requests ended from
+        `from` up to `to`, by session or by client, with its totals,
+        costliest first, up to 200. A chart reads it for the moment it is
+        pinned at. The stretch is at most eight days. Without the log
+        `available` is false and `rows` is empty.
+      parameters:
+        - name: by
+          in: query
+          required: true
+          description: What to group by.
+          schema:
+            type: string
+            enum: [session, client]
+        - name: from
+          in: query
+          required: true
+          description: When the stretch begins.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: When the stretch ends, after `from`.
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/AccountFilter'
+      responses:
+        '200':
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakdownSpan'
         default:
           $ref: '#/components/responses/Problem'
   /api/v1/stream:
@@ -311,6 +356,16 @@ components:
       in: path
       required: true
       description: An account's `id`.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{16}$'
+    AccountFilter:
+      name: accountId
+      in: query
+      description: >-
+        Only the requests this account answered, by its `id`: those the
+        gateway logged as answered by its broker credential. An account
+        without a broker credential answered none.
       schema:
         type: string
         pattern: '^[0-9a-f]{16}$'
@@ -1194,6 +1249,25 @@ components:
           $ref: '#/components/schemas/BreakdownKey'
         counts:
           $ref: '#/components/schemas/TrafficCounts'
+    BreakdownSpan:
+      type: object
+      description: Every group in a stretch of time, with its totals.
+      required: [available, from, to, rows]
+      properties:
+        available:
+          type: boolean
+          description: Whether the gateway serves its request log. Without it `rows` is empty.
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        rows:
+          type: array
+          description: Every group, costliest first, up to 200.
+          items:
+            $ref: '#/components/schemas/BreakdownRow'
     RequestUsage:
       type: object
       description: What one request used.

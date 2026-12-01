@@ -8,6 +8,8 @@ import { providerTone, type ProviderTone } from '@/lib/providerTones';
 import type { SparkPoint } from '@/lib/sparkline';
 import { clipPath, midnights, valueAlong, type Span } from '@/lib/timeline';
 import { useElementSize } from '@/pages/accounts/hooks/useElementSize';
+import { LaneCard, MarkedText } from './LaneCard';
+import { cardLayout, type CardModel } from './laneCard';
 import type { UsageLaneProps } from './UsageLane.types';
 
 /** Room above the plot for the words that mark a moment: a reset, a run-out. */
@@ -30,6 +32,8 @@ const MICRO_DESCENT = 3;
 /** The readout's padding and height: a pill of the small type. */
 const READOUT_PAD = 6;
 const READOUT_HEIGHT = 16;
+/** The widest a pinned card runs, so every lane's card turns the same way from the pin. */
+const CARD_SPAN = 230;
 /** How far the readout keeps from the crosshair and from the point it reads. */
 const READOUT_GAP = 8;
 
@@ -71,15 +75,15 @@ function before(x: number, y: number, text: string, gap = 4): Placed {
   return x - gap - text.length * MICRO_CHAR < STEP ? place(x + gap, y, 'start', text) : place(x - gap, y, 'end', text);
 }
 
-/**
- * The readout's parts after its figure, dropped from the end until the whole
- * line fits `room`. Without a figure, the first part stays whatever its length.
- */
-function fitting(main: string | undefined, parts: readonly string[], room: number): string[] {
-  const kept = [...parts];
-  const length = (): number => [main, ...kept].filter(Boolean).join(' · ').length * MICRO_CHAR;
-  while (kept.length > (main ? 0 : 1) && length() > room) kept.pop();
-  return kept;
+/** One line of the readout: the figure, bright, then the rest. */
+interface ReadoutLine {
+  lead?: string;
+  rest?: string;
+}
+
+/** A readout line as it reads: its parts joined. */
+function lineText(line: ReadoutLine): string {
+  return [line.lead, line.rest].filter(Boolean).join(' · ');
 }
 
 /**
@@ -87,15 +91,26 @@ function fitting(main: string | undefined, parts: readonly string[], room: numbe
  * near the lane's end, above or below the point it reads, whichever has more
  * room, and always inside the lane.
  */
-function readoutBox(cx: number, cy: number, text: string, width: number, height: number): Box {
-  const w = text.length * MICRO_CHAR + 2 * READOUT_PAD;
+function readoutBox(cx: number, cy: number, w: number, h: number, width: number, height: number): Box {
   const right = cx + READOUT_GAP;
   const left = right + w > width ? cx - READOUT_GAP - w : right;
   const x = Math.min(Math.max(left, 0), Math.max(0, width - w));
   const above = cy >= height - cy;
-  const top = above ? cy - READOUT_GAP - READOUT_HEIGHT : cy + READOUT_GAP;
-  const y = Math.min(Math.max(top, 0), Math.max(0, height - READOUT_HEIGHT));
-  return { left: x, top: y, right: x + w, bottom: y + READOUT_HEIGHT };
+  const top = above ? cy - READOUT_GAP - h : cy + READOUT_GAP;
+  const y = Math.min(Math.max(top, 0), Math.max(0, height - h));
+  return { left: x, top: y, right: x + w, bottom: y + h };
+}
+
+/**
+ * Where a pinned card goes: every lane's card in one column, the same way
+ * from the pin (right of it, or all left of it near the lane's end, judged by
+ * the widest a card is), centred in its lane so it never crosses into the next.
+ */
+function cardBox(cx: number, w: number, h: number, width: number, height: number): Box {
+  const left = cx + READOUT_GAP + CARD_SPAN > width ? cx - READOUT_GAP - w : cx + READOUT_GAP;
+  const x = Math.min(Math.max(left, 0), Math.max(0, width - w));
+  const y = Math.max(0, (height - h) / 2);
+  return { left: x, top: y, right: x + w, bottom: y + h };
 }
 
 interface Scale {
@@ -250,8 +265,9 @@ function saidWindow(limit: Limit, now: number): string {
 /** Another window's share at a moment: recorded before now, where it stands after, nothing after its reset. */
 function stripAt(limit: Limit, points: readonly SparkPoint[], time: number, now: number): number | undefined {
   if (time <= now) return valueAlong(points, time);
+  // Ahead, it stands where it is now until it resets; past that nothing is known of it.
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
-  return resetsAt !== undefined && time >= resetsAt ? 0 : limit.usedFraction;
+  return resetsAt !== undefined && time >= resetsAt ? undefined : limit.usedFraction;
 }
 
 /**
@@ -370,6 +386,8 @@ export function UsageLane({
   forecast,
   cursor,
   onCursor,
+  pinned = false,
+  onPin,
   traffic,
 }: UsageLaneProps): JSX.Element {
   const id = useId();
@@ -412,56 +430,100 @@ export function UsageLane({
   const day = bars.filter(bar => bar.time >= now - 86_400_000).reduce((total, bar) => total + bar.requests, 0);
 
   const cursorIn = cursor !== undefined && cursor >= span.start && cursor <= span.end ? cursor : undefined;
+  // From when it is spent (or forecast to be) to its reset, the window reads as all of it, out.
+  const out =
+    cursorIn !== undefined && cursorIn > now && deadFrom !== undefined && cursorIn >= deadFrom && cursorIn < deadTo;
   const reading =
     cursorIn === undefined
       ? undefined
-      : cursorIn <= now
-        ? valueAlong(past, cursorIn)
-        : path
-          ? valueAlong(path.points, cursorIn)
-          : undefined;
+      : out
+        ? 1
+        : cursorIn <= now
+          ? valueAlong(past, cursorIn)
+          : path
+            ? valueAlong(path.points, cursorIn)
+            : undefined;
   const band =
     cursorIn !== undefined && cursorIn > now && path
       ? [valueAlong(path.p10, cursorIn), valueAlong(path.p90, cursorIn)]
       : [];
 
-  // Where the pointer is, one readout: the main window's share, then each strip's, on one line.
+  // Where the pointer is, one readout: the main window's share; pinned, every other window's too.
   const main =
     reading === undefined
       ? undefined
-      : `${formatPercent(reading)}${cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+      : `${formatPercent(reading)}${out ? ' out' : cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+  // Ahead of now, how long from the moment read until a window resets: what is known of its
+  // reset is where it is now, so the past has none.
+  const resetIn = (limit: Limit | undefined): number | undefined => {
+    const resetsAt = limit?.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+    return cursorIn === undefined || cursorIn <= now || resetsAt === undefined || resetsAt <= cursorIn
+      ? undefined
+      : resetsAt - cursorIn;
+  };
+  // Each other window at the moment, drawn or not; one with nothing recorded then still says
+  // so, so an account's windows always read side by side.
   const strips =
     cursorIn === undefined
       ? []
-      : others.flatMap(limit => {
-          const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
-          return value === undefined ? [] : [`${shortTag(limit, primary)} ${formatPercent(value)}`];
-        });
-  // Ahead of now: the band and what it rests on, after the figure.
+      : windows.slice(0, MAX_STRIPS).map(limit => ({
+          tag: shortTag(limit, primary),
+          value: stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now),
+          resetIn: resetIn(limit),
+          main: false,
+        }));
   const [low, high] = band;
-  const range =
-    low !== undefined && high !== undefined && high - low >= 0.01
-      ? `${formatPercent(low)}–${formatPercent(high)}`
-      : undefined;
   const basisNote = cursorIn !== undefined && cursorIn > now && path && reading !== undefined ? path.basis : undefined;
-  // On a narrow lane the readout sheds what matters least first (the basis, then the other
-  // windows, then the band) until it fits; the figure always stays, and all of it is heard.
-  const extras = fitting(
-    main,
-    [range, ...strips, basisNote].filter((part): part is string => part !== undefined),
-    width - 2 * READOUT_PAD
-  );
-  const readoutText = [main, ...extras].filter(Boolean).join(' · ');
+
+  // Pointing, the readout is one line, the figure alone (or, with none, the first other window
+  // known), so the lanes stay quiet. Pinned, it is a card of every window (`LaneCard`); a card of
+  // nothing known is not drawn.
+  const firstKnown = strips.find(strip => strip.value !== undefined);
+  const pill: ReadoutLine | undefined =
+    main !== undefined
+      ? { lead: main }
+      : firstKnown
+        ? { rest: `${firstKnown.tag} ${formatPercent(firstKnown.value ?? 0)}` }
+        : undefined;
+  const card: CardModel | undefined =
+    pinned && cursorIn !== undefined && (reading !== undefined || firstKnown)
+      ? {
+          kind: out ? 'out' : cursorIn > now ? 'forecast' : 'recorded',
+          note: basisNote,
+          rows: [
+            ...(primary
+              ? [
+                  {
+                    tag: limitTag(primary).split(' ')[0] ?? '',
+                    value: reading,
+                    ...(low !== undefined && high !== undefined && high - low >= 0.01 ? { low, high } : {}),
+                    resetIn: resetIn(primary),
+                    main: true,
+                  },
+                ]
+              : []),
+            ...strips,
+          ],
+        }
+      : undefined;
+  const layout = card && cardLayout(card, width);
+  const readoutAt = cursorIn === undefined ? undefined : scale.x(cursorIn);
+  const readoutY = reading === undefined ? (TOP + bottom) / 2 : scale.y(reading);
   const readout =
-    cursorIn === undefined || readoutText === ''
+    readoutAt === undefined
       ? undefined
-      : readoutBox(
-          scale.x(cursorIn),
-          reading === undefined ? (TOP + bottom) / 2 : scale.y(reading),
-          readoutText,
-          width,
-          height
-        );
+      : layout
+        ? cardBox(readoutAt, layout.width, layout.height, width, height)
+        : pill
+          ? readoutBox(
+              readoutAt,
+              readoutY,
+              lineText(pill).length * MICRO_CHAR + 2 * READOUT_PAD,
+              READOUT_HEIGHT,
+              width,
+              height
+            )
+          : undefined;
   // A lane's own words step aside for the readout: hidden where it would land on them.
   const shown = (placed: Placed): number => (readout && overlaps(placed.box, readout) ? 0 : 1);
 
@@ -512,10 +574,14 @@ export function UsageLane({
         ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
         : place(width - STEP, bottom - 6, 'end', `${lapsingText} →`);
 
-  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+  /** The moment under the pointer, or nothing on a lane with no width. */
+  const timeAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0) return;
-    onCursor?.(scale.at(((event.clientX - rect.left) / rect.width) * width));
+    return rect.width === 0 ? undefined : scale.at(((event.clientX - rect.left) / rect.width) * width);
+  };
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const time = timeAt(event);
+    if (time !== undefined) onCursor?.(time);
   };
 
   const hatch = (key: string, className: string): JSX.Element => (
@@ -722,16 +788,15 @@ export function UsageLane({
               </>
             ) : null}
             {resetPlaced && (
-              <text
+              <MarkedText
                 x={resetPlaced.x}
                 y={resetPlaced.y}
-                textAnchor={resetPlaced.textAnchor}
+                anchor={resetPlaced.textAnchor}
+                before={mainTag}
+                after={resetsAt <= span.end ? formatShort(resetsAt - now) : `in ${formatShort(resetsAt - now)} →`}
                 opacity={shown(resetPlaced)}
-                {...haloProps}
-                className={clsx('stroke-raised text-micro', resetsAt <= span.end ? 'fill-foreground' : 'fill-muted')}
-              >
-                {resetText}
-              </text>
+                className={resetsAt <= span.end ? 'fill-foreground text-foreground' : 'fill-muted text-muted'}
+              />
             )}
           </g>
         )}
@@ -814,14 +879,14 @@ export function UsageLane({
         )}
 
         {cursorIn !== undefined && (
-          <g data-testid="cursor">
+          <g data-testid="cursor" data-pinned={pinned || undefined}>
             <line
               x1={scale.x(cursorIn)}
               x2={scale.x(cursorIn)}
               y1={0}
               y2={height}
-              strokeWidth="1"
-              className="stroke-border-strong"
+              strokeWidth={pinned ? 1.5 : 1}
+              className={pinned ? 'stroke-accent' : 'stroke-border-strong'}
             />
             {reading !== undefined && (
               <circle
@@ -832,33 +897,42 @@ export function UsageLane({
                 className={clsx('stroke-surface', tone.fill)}
               />
             )}
-            {/* One readout, on a pill of the surface so no line passes through its words. */}
+            {/* One readout, on a pill or card of the surface so no line passes through its words. */}
             {readout && (
               <g data-testid="readout">
-                <rect
-                  x={readout.left}
-                  y={readout.top}
-                  width={readout.right - readout.left}
-                  height={READOUT_HEIGHT}
-                  rx="3"
-                  strokeWidth="1"
-                  className="fill-surface stroke-border-strong"
-                />
-                <text
-                  x={readout.left + READOUT_PAD}
-                  y={readout.top + READOUT_HEIGHT / 2}
-                  dominantBaseline="central"
-                  className="fill-muted text-micro tabular-nums"
-                >
-                  {main && <tspan className="fill-foreground font-semibold">{main}</tspan>}
-                  {extras.length > 0 && `${main ? ' · ' : ''}${extras.join(' · ')}`}
-                </text>
+                {card && layout ? (
+                  <LaneCard model={card} layout={layout} left={readout.left} top={readout.top} tone={tone} />
+                ) : (
+                  pill && (
+                    <>
+                      <rect
+                        x={readout.left}
+                        y={readout.top}
+                        width={readout.right - readout.left}
+                        height={READOUT_HEIGHT}
+                        rx="3"
+                        strokeWidth="1"
+                        className="fill-surface stroke-border-strong"
+                      />
+                      <text
+                        x={readout.left + READOUT_PAD}
+                        y={readout.top + READOUT_HEIGHT / 2}
+                        dominantBaseline="central"
+                        className="fill-muted text-micro tabular-nums"
+                      >
+                        {pill.lead && <tspan className="fill-foreground font-semibold">{pill.lead}</tspan>}
+                        {pill.rest}
+                      </text>
+                    </>
+                  )
+                )}
               </g>
             )}
           </g>
         )}
 
-        {/* The whole lane is the hover target: the pointer finds a moment, never a line. */}
+        {/* The whole lane is the hover target: the pointer finds a moment, never a line. A click
+            (or tap) pins it on every lane. */}
         <rect
           x={0}
           y={0}
@@ -866,6 +940,8 @@ export function UsageLane({
           height={height}
           fill="none"
           pointerEvents="all"
+          className={clsx(onPin && 'cursor-pointer')}
+          onClick={onPin && (event => onPin(timeAt(event)))}
           onPointerMove={onPointerMove}
           onPointerLeave={() => onCursor?.(undefined)}
         />
