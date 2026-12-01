@@ -69,6 +69,31 @@ describe('UsageHistoryChart', () => {
     expect(screen.queryByTestId('crosshair')).not.toBeInTheDocument();
   });
 
+  it('pins the moment clicked, its card holding as the pointer moves on, until released', () => {
+    render(<UsageHistoryChart samples={[sample('7d', -4, 0.1), sample('7d', -2, 0.3), sample('7d', 0, 0.5)]} />);
+    const plot = screen.getByTestId('plot');
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 400, 200));
+
+    // Pointing, a card beside the line only shows; a click pins it.
+    fireEvent.pointerMove(plot, { clientX: 320 });
+    expect(screen.getByText('click to pin')).toBeInTheDocument();
+    fireEvent.click(plot, { clientX: 320 });
+    fireEvent.pointerMove(plot, { clientX: 480 });
+    fireEvent.pointerLeave(plot);
+
+    const card = within(screen.getByRole('region', { name: /^Pinned at / }));
+    expect(card.getByText('30%')).toBeInTheDocument();
+    expect(screen.getByTestId('crosshair')).toHaveClass('stroke-accent');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: /^Pinned at / })).not.toBeInTheDocument();
+    fireEvent.click(plot, { clientX: 320 });
+    fireEvent.click(
+      within(screen.getByRole('region', { name: /^Pinned at / })).getByRole('button', { name: 'Release' })
+    );
+    expect(screen.queryByTestId('crosshair')).not.toBeInTheDocument();
+  });
+
   it('lists every value in a table', () => {
     render(<UsageHistoryChart samples={[sample('7d', -2, 0.1), sample('5h', -1, 0.4), sample('7d', 0, 0.2)]} />);
 

@@ -1,9 +1,11 @@
-import { useId, useState, type JSX, type PointerEvent } from 'react';
+import { useEffect, useId, useState, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
+import { Floating } from '@/components/Data/Floating';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { primaryLimit, shortLimitLabel } from '@/lib/accounts';
 import { formatDateTime, formatDay, formatPercent } from '@/lib/format';
 import { providerTone } from '@/lib/providerTones';
+import { QuotaTip } from './QuotaTip';
 import type { UsageHistoryChartProps } from './UsageHistoryChart.types';
 import { MAX_SERIES, nearestIndex, sampleTimes, tableTimes, toSeries, valueAt, type Series } from './usageSeries';
 
@@ -87,11 +89,22 @@ function midnights(first: number, last: number): number[] {
  * How much of each limit an account had used over time, one line per limit,
  * the main window first in its provider's colour with a glow under it, as on
  * its row. The line above the plot is the legend: a chip per line with its
- * value, the latest or the one under the pointer. Every value is also in the
+ * value, the latest or the one under the pointer, which a card beside the
+ * line also gives; a click pins that moment. Every value is also in the
  * table.
  */
 export function UsageHistoryChart({ samples, provider, limits, heading }: UsageHistoryChartProps): JSX.Element {
   const [hovered, setHovered] = useState<number>();
+  // A click pins a moment, by its time, until it is clicked again, released, or Escape is pressed.
+  const [pinnedAt, setPinnedAt] = useState<number>();
+  useEffect(() => {
+    if (pinnedAt === undefined) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPinnedAt(undefined);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinnedAt]);
   const [frame, width] = useElementWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const glowId = useId();
   const plotWidth = Math.max(1, width - PLOT.left - PLOT.right);
@@ -120,7 +133,9 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
 
   const empty = times.length === 0;
   const scaled = scale(times, plotWidth);
-  const active = !empty && hovered !== undefined && hovered < times.length ? hovered : undefined;
+  const pinnedIndex = pinnedAt === undefined ? -1 : times.indexOf(pinnedAt);
+  const pinned = pinnedIndex !== -1;
+  const active = pinned ? pinnedIndex : !empty && hovered !== undefined && hovered < times.length ? hovered : undefined;
   const readoutTime = empty ? undefined : times[active ?? times.length - 1];
   const ticks = [0, 0.5, 1];
   const first = times[0] ?? 0;
@@ -133,11 +148,16 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
     scaled.x(day) > PLOT.left + LABEL_ROOM &&
     scaled.x(day) < width - PLOT.right - LABEL_ROOM;
 
-  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+  /** The sample nearest the pointer, or nothing on a plot with no width. */
+  const indexAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
     const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0) return;
+    if (box.width === 0) return undefined;
     const time = first + ((event.clientX - box.left) / box.width) * (last - first);
-    setHovered(nearestIndex(times, time));
+    return nearestIndex(times, time);
+  };
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const index = indexAt(event);
+    if (index !== undefined) setHovered(index);
   };
 
   return (
@@ -146,7 +166,14 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
         {heading}
         {readoutTime !== undefined && (
           <span className="text-micro text-muted tabular-nums">
-            {active === undefined ? 'Latest' : 'At'} {formatDateTime(readoutTime)}
+            {pinned ? (
+              <span className="font-semibold text-accent">Pinned</span>
+            ) : active === undefined ? (
+              'Latest'
+            ) : (
+              'At'
+            )}{' '}
+            {formatDateTime(readoutTime)}
           </span>
         )}
         {!empty && (
@@ -268,8 +295,8 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
                   x2={scaled.x(times[active]!)}
                   y1={PLOT.top}
                   y2={PLOT.top + PLOT_HEIGHT}
-                  strokeWidth="1"
-                  className="stroke-border-strong"
+                  strokeWidth={pinned ? 1.5 : 1}
+                  className={pinned ? 'stroke-accent' : 'stroke-border-strong'}
                 />
               )}
 
@@ -319,11 +346,41 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
                 height={PLOT_HEIGHT}
                 fill="none"
                 pointerEvents="all"
+                className="cursor-pointer"
+                onClick={event => {
+                  const index = indexAt(event);
+                  const time = index === undefined ? undefined : times[index];
+                  setPinnedAt(time === undefined || time === pinnedAt ? undefined : time);
+                }}
                 onPointerMove={onPointerMove}
                 onPointerLeave={() => setHovered(undefined)}
               />
             </svg>
           </div>
+
+          {/* Beside the line read: following the pointer, or pinned there by a click. */}
+          {active !== undefined && (
+            <Floating
+              anchor={frame}
+              across={scaled.x(times[active]!) / width}
+              top={() => (frame.current?.getBoundingClientRect().top ?? 0) + PLOT.top}
+              interactive={pinned}
+              size="tip"
+            >
+              <QuotaTip
+                at={times[active]!}
+                lines={drawn.map(entry => ({
+                  key: entry.limitId,
+                  name: entry.name,
+                  colour: entry.dress.key,
+                  fill: entry.dress.dot,
+                  value: valueAt(entry, times[active]!),
+                }))}
+                pinned={pinned}
+                onRelease={() => setPinnedAt(undefined)}
+              />
+            </Floating>
+          )}
 
           <details className="px-4 text-caption">
             <summary className="w-fit cursor-pointer text-micro text-muted hover:text-foreground">
