@@ -22,7 +22,7 @@ tags:
     description: Requests, tokens and cost passing through the gateway, read from the broker.
   - name: threads
     description: >-
-      The conversations clients name (Amp threads, Claude Code sessions), read from the gateway's request
+      The conversations clients name (Amp threads, Claude Code sessions, Codex conversations), read from the gateway's request
       log.
 paths:
   /api/v1/config:
@@ -920,7 +920,7 @@ components:
         source:
           type: string
           description: The client that named it.
-          examples: [amp, claude-code]
+          examples: [amp, claude-code, codex]
         threadId:
           type: string
           description: Its name in that client, e.g. Amp's `T-…`.

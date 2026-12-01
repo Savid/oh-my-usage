@@ -595,6 +595,7 @@ const showcaseThreads: ThreadList = {
   threads: [
     ['amp', 'T-01a2300a-e980-766e-9dad-8d2f52c11d1c', 'amp', ['claude-opus-5'], 2, 2 * MINUTE, 3 * HOUR, 388, 104.2],
     ['amp', 'T-01a22ffb-e7e5-71a2-8584-756585deb631', 'amp', ['claude-opus-5'], 0, 9 * MINUTE, 50 * MINUTE, 141, 31.85],
+    ['codex', '0199a1b2-7c3d-7e4f-9a8b-1c2d3e4f5a6b', 'codex', ['gpt-5.2'], 0, 25 * MINUTE, 2 * HOUR, 164, 9.8],
     [
       'claude-code',
       '3c1f7d2e-8a9b-4c6d-b5e4-f3a2b1c0d9e8',

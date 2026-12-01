@@ -1,8 +1,8 @@
 import type { RequestUsage, ThreadRequest, ThreadSummary, TrafficCounts } from '@/api';
 
-const SOURCE_NAMES: Record<string, string> = { amp: 'Amp', 'claude-code': 'Claude Code' };
+const SOURCE_NAMES: Record<string, string> = { amp: 'Amp', 'claude-code': 'Claude Code', codex: 'Codex' };
 
-/** The client that named a conversation, as people call it: "Amp", "Claude Code". */
+/** The client that named a conversation, as people call it: "Amp", "Claude Code", "Codex". */
 export function threadSourceName(source: string): string {
   return SOURCE_NAMES[source] ?? source;
 }

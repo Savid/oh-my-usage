@@ -21,6 +21,7 @@ describe('threads', () => {
   it('names the client that named the conversation', () => {
     expect(threadSourceName('amp')).toBe('Amp');
     expect(threadSourceName('claude-code')).toBe('Claude Code');
+    expect(threadSourceName('codex')).toBe('Codex');
     expect(threadSourceName('zed')).toBe('zed');
   });
 

@@ -25,7 +25,7 @@ passing through. One static binary with the UI built in.
 - **Pause** (needs the broker): a button at the end of each account's row
   moves omp's traffic off it and back.
 - **Threads** (needs a gateway with the request log): the conversations
-  clients name, Amp threads and Claude Code sessions, on the Traffic page,
+  clients name, Amp threads, Claude Code sessions and Codex conversations, on the Traffic page,
   each with what it cost and how often it started over at the provider,
   which on Anthropic writes its whole history to the cache again. Each opens
   on its requests one by one, the restarts marked. The gateway keeps its
