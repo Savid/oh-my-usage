@@ -30,7 +30,7 @@ export const Context: Story = {
 export const Cost: Story = {
   args: { metric: 'cost', label: 'Cost of each request' },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('this request')).toBeInTheDocument();
+    await expect(canvas.getByText('This request')).toBeInTheDocument();
   },
 };
 
@@ -38,7 +38,7 @@ export const Cost: Story = {
 export const Spent: Story = {
   args: { metric: 'spent', label: 'Cost so far' },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('so far')).toBeInTheDocument();
+    await expect(canvas.getByText('So far')).toBeInTheDocument();
   },
 };
 
