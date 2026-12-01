@@ -158,9 +158,9 @@ export const BrokerUnreachable: Story = {
 /** Pinned with five providers passing: every one listed, highest first, none added up. */
 export const PinnedManyProviders: Story = {
   args: { traffic: many },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvasElement }) => {
     pinAt(canvasElement, 0.3);
-    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    const list = await within(canvasElement.ownerDocument.body).findByRole('region', { name: /^Pinned at / });
     await expect(list).toBeVisible();
     await expect(list).toHaveTextContent(/5 providers/);
   },
@@ -207,7 +207,7 @@ export const PinnedBySession: Story = {
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole('button', { name: 'Sessions' });
     pinAt(canvasElement, 0.7);
-    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    const list = await within(canvasElement.ownerDocument.body).findByRole('region', { name: /^Pinned at / });
     await expect((await within(list).findAllByRole('link', { name: /^Open session/ })).length).toBeGreaterThan(4);
   },
 };
@@ -219,7 +219,7 @@ export const PinnedOnThePage: Story = {
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole('button', { name: 'Sessions' });
     pinAt(canvasElement, 0.3);
-    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    const list = await within(canvasElement.ownerDocument.body).findByRole('region', { name: /^Pinned at / });
     await expect((await within(list).findAllByRole('link')).length).toBeGreaterThan(4);
   },
 };

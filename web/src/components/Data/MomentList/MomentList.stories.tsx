@@ -12,7 +12,7 @@ const session = (
   value: number | undefined,
   drawn = true
 ): MomentEntry => ({
-  group: chartGroup({ source, sessionId }, 'session', index),
+  group: { ...chartGroup({ source, sessionId }, 'session', index), key: sessionId },
   drawn,
   value,
 });
@@ -23,7 +23,7 @@ const entries: MomentEntry[] = [
   session('8f4c2a7e-1b3d-4e5f-9a8b-7c6d5e4f3a2b', 'claude-code', 2, 41),
   session('0199a1b2-7c3d-7e4f-9a8b-1c2d3e4f5a6b', 'codex', 3, 25),
   ...Array.from({ length: 9 }, (_, index) =>
-    session(`T-01a21d8b-4fd5-772a-b94a-52a7814b5b${index}f`, 'amp', 0, 180 - index * 19, false)
+    session(`T-01a2${index}d8b-4fd5-772a-b94a-52a7814b5b2f`, 'amp', 0, 180 - index * 19, false)
   ),
   { group: chartGroup({}, 'session', 0), drawn: false, value: 3 },
 ];
