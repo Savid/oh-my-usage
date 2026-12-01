@@ -52,8 +52,11 @@ function about(share: number): string {
  * when next to none, `~30% wasted`, and `▼ ~60% wasted` when much.
  */
 function verdictOf(forecast: PoolForecast, now: number): Verdict {
-  if (forecast.runOutAt) {
-    const within = formatShort(Date.parse(forecast.runOutAt) - now);
+  // A run-out already past is an old forecast, not a verdict.
+  const runOutAt = forecast.runOutAt && Date.parse(forecast.runOutAt) > now ? forecast.runOutAt : undefined;
+  const mayRunOutAt = forecast.mayRunOutAt && Date.parse(forecast.mayRunOutAt) > now ? forecast.mayRunOutAt : undefined;
+  if (runOutAt) {
+    const within = formatShort(Date.parse(runOutAt) - now);
     return {
       short: `▲ out in ${within}`,
       tone: 'warn',
@@ -63,8 +66,8 @@ function verdictOf(forecast: PoolForecast, now: number): Verdict {
 
   const { p10, p50, p90 } = forecast.wasted;
   const range = `${formatPercent(p10)}–${formatPercent(p90)} likely to go unused before resets.`;
-  if (forecast.mayRunOutAt) {
-    const within = formatShort(Date.parse(forecast.mayRunOutAt) - now);
+  if (mayRunOutAt) {
+    const within = formatShort(Date.parse(mayRunOutAt) - now);
     return {
       short: '▲ may run out',
       tone: 'warn',
@@ -92,19 +95,22 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
   const mark = severityMarks[severity];
   const used = Math.min(1, pool.usedFraction);
   const verdict = forecast && verdictOf(forecast, now);
-  const ahead = forecast && (forecast.runOutAt ? 1 : Math.max(used, Math.min(1, forecast.ahead)));
+  const runsOut = verdict?.short.startsWith('▲ out') ?? false;
+  const ahead = forecast && (runsOut ? 1 : Math.max(used, Math.min(1, forecast.ahead)));
   const name = providerName(pool.provider);
-  const about = [
-    `${name} ${pool.label}`,
+  // The window, the seats and the next reset: heard after the name, and on hover.
+  const details = [
+    pool.label,
     pool.seats > 1 ? `${pool.seats} seats` : undefined,
     reset ? `${pool.staggered ? 'next reset' : 'resets'} in ${reset}` : undefined,
   ]
     .filter(Boolean)
     .join(' · ');
+  const about = `${name} ${details}`;
 
   return (
     <li
-      aria-label={about}
+      data-testid="pool"
       title={verdict ? `${about}. ${verdict.said}` : about}
       data-severity={severity}
       className="flex min-w-0 items-center gap-2 sm:gap-3"
@@ -112,6 +118,7 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
       <span className="flex w-28 min-w-0 shrink-0 items-center gap-2 sm:w-36">
         <ProviderIcon provider={pool.provider} decorative size="md" />
         <span className="truncate text-caption font-semibold tracking-caps uppercase">{name}</span>
+        <span className="sr-only"> {details}</span>
       </span>
 
       {/* The filled part is what is used, in the provider's colour; the figure beside it carries the state.
@@ -125,8 +132,8 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
               x={used * 100}
               width={(ahead - used) * 100}
               height="1"
-              fillOpacity={forecast?.runOutAt ? 0.6 : 0.4}
-              className={forecast?.runOutAt ? 'fill-warn' : tone.fill}
+              fillOpacity={runsOut ? 0.6 : 0.4}
+              className={runsOut ? 'fill-warn' : tone.fill}
             />
           )}
           <rect width={used * 100} height="1" className={tone.fill} />

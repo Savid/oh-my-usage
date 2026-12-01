@@ -49,7 +49,8 @@ type Story = StoryObj<typeof meta>;
 /** Some of the week will reset unused: a quiet word, the range on hover. */
 export const Default: Story = {
   play: async ({ canvas }) => {
-    const line = canvas.getByRole('listitem', { name: 'Anthropic 7 Day · 8 seats · next reset in 2h' });
+    const line = canvas.getByRole('listitem');
+    await expect(canvas.getByText('7 Day · 8 seats · next reset in 2h')).toHaveClass('sr-only');
     await expect(line).toHaveTextContent('42%');
     await expect(canvas.getByTestId('verdict')).toHaveTextContent('~27% wasted');
     await expect(canvas.getByTestId('pool-forecast')).toBeInTheDocument();
@@ -132,7 +133,7 @@ export const NoForecast: Story = {
 export const NoReset: Story = {
   args: { pool: { ...meta.args.pool, nextReset: undefined, staggered: false } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('listitem', { name: 'Anthropic 7 Day · 8 seats' })).toBeInTheDocument();
+    await expect(canvas.getByText('7 Day · 8 seats')).toHaveClass('sr-only');
   },
 };
 

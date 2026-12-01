@@ -43,11 +43,13 @@ describe('PoolMeter', () => {
   it('reads a provider as one line: who, how much is used, and nothing more without a forecast', () => {
     const { container } = renderMeter();
 
-    // The window, the seats and the next reset are in its name and on hover, not on the line.
-    const line = screen.getByRole('listitem', { name: 'Anthropic 7 Day · 8 seats · next reset in 2h' });
+    // The window, the seats and the next reset are heard after the name, and on hover; not on the line.
+    const line = screen.getByRole('listitem');
+    expect(line).not.toHaveAttribute('aria-label');
     expect(line).toHaveAttribute('title', 'Anthropic 7 Day · 8 seats · next reset in 2h');
+    expect(screen.getByText('7 Day · 8 seats · next reset in 2h')).toHaveClass('sr-only');
     expect(line).toHaveAttribute('data-severity', 'normal');
-    expect(line).toHaveTextContent(/^Anthropic43%used$/);
+    expect(line).toHaveTextContent(/^Anthropic 7 Day · 8 seats · next reset in 2h43%used$/);
     // The meter fills to the share used, in the provider's colour.
     expect(container.querySelector('rect.fill-anthropic')).toHaveAttribute('width', '42.5');
     expect(screen.queryByTestId('pool-forecast')).not.toBeInTheDocument();
@@ -57,7 +59,7 @@ describe('PoolMeter', () => {
   it('says when the reset is, not the next one, when every account resets together', () => {
     renderMeter({ seats: 1, staggered: false, nextReset: at(45 * HOUR) });
 
-    expect(screen.getByRole('listitem', { name: 'Anthropic 7 Day · resets in 1d 21h' })).toBeInTheDocument();
+    expect(screen.getByText('7 Day · resets in 1d 21h')).toHaveClass('sr-only');
   });
 
   it('marks a pool near its limit, and one that is spent, in words as well as colour', () => {
@@ -108,6 +110,13 @@ describe('PoolMeter', () => {
     expect(
       screen.getByText('At this pace every seat is spent in 2d 8h, before resets bring capacity back.')
     ).toHaveClass('sr-only');
+  });
+
+  it('makes nothing of a run-out already past', () => {
+    renderMeter({}, simulated({ runOutAt: at(-HOUR), wasted: { p10: 0, p50: 0.02, p90: 0.04 } }));
+
+    expect(screen.getByTestId('verdict')).not.toHaveTextContent('out');
+    expect(screen.getByTestId('pool-forecast')).not.toHaveClass('fill-warn');
   });
 
   it('says it may run out when only busy demand runs it dry', () => {
