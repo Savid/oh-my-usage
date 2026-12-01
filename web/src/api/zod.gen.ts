@@ -127,6 +127,15 @@ export const zUsageTrendList = z.object({
 });
 
 /**
+ * A pool left unsimulated.
+ */
+export const zSkippedPool = z.object({
+  provider: z.string(),
+  limitId: z.string(),
+  reason: z.enum(['mixed-plans', 'insufficient-history', 'stale-usage']),
+});
+
+/**
  * What a forecast rests on.
  */
 export const zForecastBasis = z.object({
@@ -180,6 +189,7 @@ export const zPoolForecast = z.object({
 export const zForecastList = z.object({
   forecasts: z.array(zLimitForecast),
   pools: z.array(zPoolForecast),
+  skipped: z.array(zSkippedPool),
 });
 
 /**

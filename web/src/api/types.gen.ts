@@ -221,6 +221,22 @@ export type TrendPoint = {
 export type ForecastList = {
   forecasts: Array<LimitForecast>;
   pools: Array<PoolForecast>;
+  /**
+   * The pools with no forecast, and why.
+   */
+  skipped: Array<SkippedPool>;
+};
+
+/**
+ * A pool left unsimulated.
+ */
+export type SkippedPool = {
+  provider: string;
+  limitId: string;
+  /**
+   * `mixed-plans`: its seats are on different plans, whose capacities are not known to compare; `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's usage is old.
+   */
+  reason: 'mixed-plans' | 'insufficient-history' | 'stale-usage';
 };
 
 /**

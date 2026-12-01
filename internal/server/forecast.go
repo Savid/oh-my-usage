@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,34 +25,69 @@ const (
 	forecastMaxHorizon = 31 * 24 * time.Hour
 
 	// forecastTTL is how long a computed forecast is served again: reading
-	// four weeks of samples is the cost, and the forecast moves slowly.
+	// four weeks of samples is the cost, and the forecast moves slowly. A
+	// pause, a resume or a block computes it again at once.
 	forecastTTL = time.Minute
+
+	// forecastStep thins the samples read to the last in each five minutes:
+	// the forecast works in hours, and a minute's poll would read twelve
+	// times as many rows for nothing.
+	forecastStep = 5 * time.Minute
+
+	// forecastTimeout bounds a computation, which runs on its own context so
+	// that a request that goes away does not fail the one it shares.
+	forecastTimeout = 30 * time.Second
 )
 
-// forecasts holds the last forecast list for forecastTTL.
+// forecasts holds the last forecast list, for forecastTTL and while the
+// accounts' pauses and blocks stand as they did.
 type forecasts struct {
-	mu  sync.Mutex
-	at  time.Time
-	out *rest.ForecastList
+	mu    sync.Mutex
+	at    time.Time
+	state string
+	out   *rest.ForecastList
+}
+
+// heldState is what of the accounts a forecast depends on beyond time: which
+// are paused or blocked, and until when.
+func heldState(state monitor.State) string {
+	var b strings.Builder
+	for _, a := range state.Accounts {
+		fmt.Fprintf(&b, "%s:%t:%d;", a.ID, a.Paused, a.BlockedUntil.UnixMilli())
+	}
+
+	return b.String()
 }
 
 func (a *operations) ListForecasts(ctx context.Context) (*rest.ForecastList, error) {
 	now := a.now()
+	state := a.monitor.State()
+	held := heldState(state)
 
 	a.forecasts.mu.Lock()
 	defer a.forecasts.mu.Unlock()
 
-	if a.forecasts.out != nil && now.Sub(a.forecasts.at) >= 0 && now.Sub(a.forecasts.at) < forecastTTL {
+	if age := now.Sub(a.forecasts.at); a.forecasts.out != nil && age >= 0 && age < forecastTTL && a.forecasts.state == held {
 		return a.forecasts.out, nil
 	}
 
-	samples, err := a.history.Samples(ctx, now.Add(-forecast.History))
+	// Its own context: requests waiting on the lock share this computation,
+	// and the one that started it going away must not fail it for the rest.
+	compute, cancel := context.WithTimeout(context.WithoutCancel(ctx), forecastTimeout)
+	defer cancel()
+
+	series := make(map[seriesKey][]forecast.Sample)
+
+	err := a.history.EachReading(compute, now.Add(-forecast.History), forecastStep, func(r store.Reading) {
+		k := seriesKey{r.AccountID, r.LimitID}
+		series[k] = append(series[k], forecast.Sample{At: r.At, Used: r.Used, ResetsAt: r.ResetsAt})
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	out := forecastList(a.monitor.State(), samples, now)
-	a.forecasts.at, a.forecasts.out = now, out
+	out := forecastList(state, series, now)
+	a.forecasts.at, a.forecasts.state, a.forecasts.out = now, held, out
 
 	return out, nil
 }
@@ -59,13 +96,14 @@ type seriesKey struct{ account, limit string }
 
 type poolKey struct{ provider, limit string }
 
-// poolSeats gathers a pool's seats; a seat with no forecast that is not idle
-// spoils it.
+// poolSeats gathers a pool's seats and their plans; a seat with no forecast
+// that is not idle, or old usage, spoils it.
 type poolSeats struct {
-	key     poolKey
-	window  time.Duration
-	seats   []forecast.Seat
-	spoiled bool
+	key    poolKey
+	window time.Duration
+	seats  []forecast.Seat
+	plans  map[string]bool
+	reason rest.SkippedPoolReason
 }
 
 // horizonFor is how far ahead a window is projected: a week, or its own
@@ -95,6 +133,13 @@ type forecaster struct {
 	pools  []*poolSeats
 }
 
+// spoil marks a pool to be skipped, keeping the first reason.
+func (p *poolSeats) spoil(reason rest.SkippedPoolReason) {
+	if p.reason == "" {
+		p.reason = reason
+	}
+}
+
 func (f *forecaster) pool(k poolKey) *poolSeats {
 	for _, p := range f.pools {
 		if p.key == k {
@@ -102,7 +147,7 @@ func (f *forecaster) pool(k poolKey) *poolSeats {
 		}
 	}
 
-	p := &poolSeats{key: k}
+	p := &poolSeats{key: k, plans: map[string]bool{}}
 	f.pools = append(f.pools, p)
 
 	return p
@@ -110,6 +155,8 @@ func (f *forecaster) pool(k poolKey) *poolSeats {
 
 // account projects each of an account's limits that has a share, and adds it
 // to its pool: as a seat when it has a forecast or is idle, else spoiling it.
+// A held account's own path stays level; the pool takes its users' demand,
+// which moves to the other seats.
 func (f *forecaster) account(acct accounts.Account) {
 	stale := acct.FetchedAt.IsZero() || f.now.Sub(acct.FetchedAt) > forecastStale
 	held := heldUntil(acct, f.now)
@@ -120,22 +167,28 @@ func (f *forecaster) account(acct accounts.Account) {
 		}
 
 		projected := forecast.Project(forecast.Input{
-			Now: f.now, Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, HeldUntil: held,
+			Now: f.now, Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, Window: limit.Window, HeldUntil: held,
 			Samples: f.series[seriesKey{acct.ID, limit.ID}], Horizon: horizonFor(limit.Window),
 		})
 
 		pool := f.pool(poolKey{acct.Provider, limit.ID})
 		pool.window = max(pool.window, limit.Window)
+		pool.plans[acct.Plan] = true
 
-		if stale || projected.Status == forecast.StatusInsufficient {
-			pool.spoiled = true
+		switch {
+		case stale:
+			pool.spoil(rest.SkippedPoolReasonStaleUsage)
+
+			continue
+		case projected.Status == forecast.StatusInsufficient:
+			pool.spoil(rest.SkippedPoolReasonInsufficientHistory)
 
 			continue
 		}
 
 		pool.seats = append(pool.seats, forecast.Seat{
 			Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, Window: limit.Window,
-			Burn: projected.Burn, Low: projected.Low, High: projected.High, Paused: acct.Paused,
+			Demand: projected.Demand, Variance: projected.Variance, Paused: acct.Paused,
 		})
 
 		if projected.Status == forecast.StatusOK {
@@ -144,17 +197,15 @@ func (f *forecaster) account(acct accounts.Account) {
 	}
 }
 
-// forecastList projects every limit with a share and simulates every pool.
-func forecastList(state monitor.State, samples []store.Sample, now time.Time) *rest.ForecastList {
+// forecastList projects every limit with a share and simulates every pool
+// whose seats can be compared: one plan, each with a forecast or idle.
+func forecastList(state monitor.State, series map[seriesKey][]forecast.Sample, now time.Time) *rest.ForecastList {
 	f := &forecaster{
 		now:    now,
-		series: make(map[seriesKey][]forecast.Sample),
-		out:    &rest.ForecastList{Forecasts: []rest.LimitForecast{}, Pools: []rest.PoolForecast{}},
-	}
-
-	for _, s := range samples {
-		k := seriesKey{s.AccountID, s.LimitID}
-		f.series[k] = append(f.series[k], forecast.Sample{At: s.At, Used: s.UsedFraction})
+		series: series,
+		out: &rest.ForecastList{
+			Forecasts: []rest.LimitForecast{}, Pools: []rest.PoolForecast{}, Skipped: []rest.SkippedPool{},
+		},
 	}
 
 	for _, acct := range state.Accounts {
@@ -162,7 +213,15 @@ func forecastList(state monitor.State, samples []store.Sample, now time.Time) *r
 	}
 
 	for _, p := range f.pools {
-		if !p.spoiled && len(p.seats) > 0 {
+		// Seats on different plans hold different capacities, which are not known.
+		if len(p.plans) > 1 {
+			p.spoil(rest.SkippedPoolReasonMixedPlans)
+		}
+
+		switch {
+		case p.reason != "":
+			f.out.Skipped = append(f.out.Skipped, rest.SkippedPool{Provider: p.key.provider, LimitId: p.key.limit, Reason: p.reason})
+		case len(p.seats) > 0:
 			f.out.Pools = append(f.out.Pools, poolForecast(p, now))
 		}
 	}

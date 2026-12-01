@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/savid/oh-my-usage/api/rest"
+	"github.com/savid/oh-my-usage/internal/monitor"
 	"github.com/savid/oh-my-usage/internal/store"
+	"github.com/savid/oh-my-usage/pkg/accounts"
 )
 
 // climbing is a day of the seat's week at a point an hour, ending where it
@@ -141,5 +144,139 @@ func TestListForecastsStoreFailure(t *testing.T) {
 
 	if rec := get(t, srv.Handler(), http.MethodGet, "/api/v1/forecasts"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("store failure = %d", rec.Code)
+	}
+}
+
+// twoSeats is two Claude seats on one plan, each half through its week at a
+// point an hour, resetting in four days; with a day of that on record.
+func twoSeats(plans ...string) (monitor.State, []store.Sample) {
+	var (
+		state   monitor.State
+		samples []store.Sample
+	)
+
+	for i, id := range []string{"00000000000000b1", "00000000000000b2"} {
+		plan := "max"
+		if i < len(plans) {
+			plan = plans[i]
+		}
+
+		state.Accounts = append(state.Accounts, accounts.Account{
+			ID: id, Provider: "anthropic", Kind: accounts.KindOAuth, Plan: plan, CredentialID: int64(i + 1),
+			FetchedAt: testNow.Add(-time.Minute),
+			Limits: []accounts.Limit{{
+				ID: "anthropic:7d", Label: "Claude 7 Day", UsedFraction: new(0.5),
+				ResetsAt: testNow.Add(96 * time.Hour), Window: 7 * 24 * time.Hour,
+			}},
+		})
+
+		for at := testNow.Add(-24 * time.Hour); at.Before(testNow); at = at.Add(15 * time.Minute) {
+			samples = append(samples, store.Sample{
+				AccountID: id, LimitID: "anthropic:7d", At: at, UsedFraction: 0.5 - 0.01*testNow.Sub(at).Hours(),
+				ResetsAt: testNow.Add(96 * time.Hour),
+			})
+		}
+	}
+
+	return state, samples
+}
+
+// Pausing a seat moves its users' demand to the other; it does not vanish.
+// Two seats half used at a point an hour each run dry in fifty hours whether
+// none, one or both are paused.
+func TestListForecastsMovesAHeldSeatsDemand(t *testing.T) {
+	t.Parallel()
+
+	for paused := range 3 {
+		srv := newTestServer(t)
+		state, samples := twoSeats()
+
+		for i := range paused {
+			state.Accounts[i].Paused = true
+		}
+
+		srv.monitor.state, srv.history.samples = state, samples
+		list, _ := listForecasts(t, srv)
+
+		if len(list.Pools) != 1 {
+			t.Fatalf("%d paused: pools %+v, skipped %+v", paused, list.Pools, list.Skipped)
+		}
+
+		at, ok := list.Pools[0].RunOutAt.Get()
+		if want := testNow.Add(50 * time.Hour); !ok || at.Sub(want).Abs() > 2*time.Hour {
+			t.Errorf("%d paused: runs out %v (%t), want about %v; wasted %+v", paused, at, ok, want, list.Pools[0].Wasted)
+		}
+	}
+}
+
+// Seats on different plans hold capacities that are not known to compare: no
+// verdict, and the reason.
+func TestListForecastsSkipsMixedPlans(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	srv.monitor.state, srv.history.samples = twoSeats("max", "pro")
+
+	list, _ := listForecasts(t, srv)
+
+	if len(list.Pools) != 0 || len(list.Skipped) != 1 || list.Skipped[0].Reason != rest.SkippedPoolReasonMixedPlans {
+		t.Errorf("pools %+v, skipped %+v", list.Pools, list.Skipped)
+	}
+
+	// Each seat still has its own forecast.
+	if len(list.Forecasts) != 2 {
+		t.Errorf("forecasts = %d, want 2", len(list.Forecasts))
+	}
+}
+
+// The forecast reads thinned readings, on a context of its own: a caller that
+// has gone away does not fail it.
+func TestListForecastsReadsOnItsOwnContext(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	srv.history.samples = climbing()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	list, err := srv.ops.ListForecasts(ctx)
+	if err != nil || len(list.Forecasts) != 1 {
+		t.Fatalf("with the caller gone: %v, %+v", err, list)
+	}
+
+	if srv.history.step != 5*time.Minute {
+		t.Errorf("read in steps of %v, want five minutes", srv.history.step)
+	}
+}
+
+// A pause, a resume or a block computes the forecast again at once.
+func TestListForecastsAgainAfterAPause(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	srv.history.samples = climbing()
+
+	listForecasts(t, srv)
+	listForecasts(t, srv)
+
+	if srv.history.reads != 1 {
+		t.Fatalf("read %d times, want once within the minute", srv.history.reads)
+	}
+
+	if _, err := srv.monitor.SetPaused(t.Context(), seatID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	list, _ := listForecasts(t, srv)
+
+	if srv.history.reads != 2 {
+		t.Errorf("read %d times, want again after the pause", srv.history.reads)
+	}
+
+	for _, p := range list.Forecasts[0].Points {
+		if p.P50 != 0.76 {
+			t.Fatalf("paused point %+v, want level", p)
+		}
 	}
 }

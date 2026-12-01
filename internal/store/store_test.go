@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -88,34 +89,81 @@ func TestRecordAndHistory(t *testing.T) {
 	}
 }
 
-func TestSamples(t *testing.T) {
+func TestEachReading(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
 
+	withReset := sample("a", "7d", t0.Add(4*time.Minute), 0.42)
+	withReset.ResetsAt = t0.Add(48 * time.Hour)
+
 	if err := s.Record(ctx, []store.Sample{
 		sample("b", "7d", t0, 0.9),
-		sample("a", "7d", t0.Add(time.Hour), 0.5),
+		// Three in the first five minutes: only the last is read.
 		sample("a", "7d", t0, 0.4),
+		sample("a", "7d", t0.Add(2*time.Minute), 0.41),
+		withReset,
+		sample("a", "7d", t0.Add(time.Hour), 0.5),
 		sample("a", "5h", t0.Add(-time.Hour), 0.1),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := s.Samples(ctx, t0)
-	if err != nil {
+	var got []store.Reading
+
+	if err := s.EachReading(ctx, t0, 5*time.Minute, func(r store.Reading) { got = append(got, r) }); err != nil {
 		t.Fatal(err)
 	}
 
 	keys := make([]string, 0, len(got))
 	for _, g := range got {
-		keys = append(keys, g.AccountID+"/"+g.LimitID+"@"+g.At.Format("15"))
+		keys = append(keys, g.AccountID+"/"+g.LimitID+"@"+g.At.Format("15:04"))
 	}
 
-	// Every account's, by account, limit and time; none before since.
-	if want := []string{"a/7d@09", "a/7d@10", "b/7d@09"}; !slices.Equal(keys, want) {
-		t.Errorf("samples = %v, want %v", keys, want)
+	// Every account's, by account, limit and time; none before since; the last in each step.
+	if want := []string{"a/7d@09:04", "a/7d@10:00", "b/7d@09:00"}; !slices.Equal(keys, want) {
+		t.Errorf("readings = %v, want %v", keys, want)
+	}
+
+	if got[0].Used != 0.42 || !got[0].ResetsAt.Equal(withReset.ResetsAt) || !got[1].ResetsAt.IsZero() {
+		t.Errorf("values = %+v", got[:2])
+	}
+}
+
+// A month of a minute's samples for twenty limits, read for a forecast.
+func BenchmarkEachReading(b *testing.B) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(b.TempDir(), "usage.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.Cleanup(func() { _ = s.Close() })
+
+	samples := make([]store.Sample, 0, 28*24*60)
+	for limit := range 20 {
+		samples = samples[:0]
+		for minute := range 28 * 24 * 60 {
+			samples = append(samples, sample("a", strconv.Itoa(limit), t0.Add(time.Duration(minute)*time.Minute), 0.5))
+		}
+
+		if err = s.Record(ctx, samples); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	b.ReportAllocs()
+
+	for b.Loop() {
+		n := 0
+		if err = s.EachReading(ctx, t0, 5*time.Minute, func(store.Reading) { n++ }); err != nil {
+			b.Fatal(err)
+		}
+
+		if n != 20*28*24*12 {
+			b.Fatalf("read %d, want one each five minutes", n)
+		}
 	}
 }
 

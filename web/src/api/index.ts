@@ -63,6 +63,7 @@ export type {
   SetAccountPausedErrors,
   SetAccountPausedResponse,
   SetAccountPausedResponses,
+  SkippedPool,
   SourceStatus,
   StreamEventsData,
   StreamEventsError,

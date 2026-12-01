@@ -452,6 +452,8 @@ func (s *ForecastBasisKind) UnmarshalText(data []byte) error {
 type ForecastList struct {
 	Forecasts []LimitForecast `json:"forecasts"`
 	Pools     []PoolForecast  `json:"pools"`
+	// The pools with no forecast, and why.
+	Skipped []SkippedPool `json:"skipped"`
 }
 
 // GetForecasts returns the value of Forecasts.
@@ -464,6 +466,11 @@ func (s *ForecastList) GetPools() []PoolForecast {
 	return s.Pools
 }
 
+// GetSkipped returns the value of Skipped.
+func (s *ForecastList) GetSkipped() []SkippedPool {
+	return s.Skipped
+}
+
 // SetForecasts sets the value of Forecasts.
 func (s *ForecastList) SetForecasts(val []LimitForecast) {
 	s.Forecasts = val
@@ -472,6 +479,11 @@ func (s *ForecastList) SetForecasts(val []LimitForecast) {
 // SetPools sets the value of Pools.
 func (s *ForecastList) SetPools(val []PoolForecast) {
 	s.Pools = val
+}
+
+// SetSkipped sets the value of Skipped.
+func (s *ForecastList) SetSkipped(val []SkippedPool) {
+	s.Skipped = val
 }
 
 // Ref: #/components/schemas/ForecastPoint
@@ -1499,6 +1511,98 @@ func (s *SavedReset) SetClears(val []string) {
 // SetExpiresAt sets the value of ExpiresAt.
 func (s *SavedReset) SetExpiresAt(val OptDateTime) {
 	s.ExpiresAt = val
+}
+
+// A pool left unsimulated.
+// Ref: #/components/schemas/SkippedPool
+type SkippedPool struct {
+	Provider string `json:"provider"`
+	LimitId  string `json:"limitId"`
+	// `mixed-plans`: its seats are on different plans, whose capacities are not known to compare;
+	// `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's
+	// usage is old.
+	Reason SkippedPoolReason `json:"reason"`
+}
+
+// GetProvider returns the value of Provider.
+func (s *SkippedPool) GetProvider() string {
+	return s.Provider
+}
+
+// GetLimitId returns the value of LimitId.
+func (s *SkippedPool) GetLimitId() string {
+	return s.LimitId
+}
+
+// GetReason returns the value of Reason.
+func (s *SkippedPool) GetReason() SkippedPoolReason {
+	return s.Reason
+}
+
+// SetProvider sets the value of Provider.
+func (s *SkippedPool) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetLimitId sets the value of LimitId.
+func (s *SkippedPool) SetLimitId(val string) {
+	s.LimitId = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SkippedPool) SetReason(val SkippedPoolReason) {
+	s.Reason = val
+}
+
+// `mixed-plans`: its seats are on different plans, whose capacities are not known to compare;
+// `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's
+// usage is old.
+type SkippedPoolReason string
+
+const (
+	SkippedPoolReasonMixedPlans          SkippedPoolReason = "mixed-plans"
+	SkippedPoolReasonInsufficientHistory SkippedPoolReason = "insufficient-history"
+	SkippedPoolReasonStaleUsage          SkippedPoolReason = "stale-usage"
+)
+
+// AllValues returns all SkippedPoolReason values.
+func (SkippedPoolReason) AllValues() []SkippedPoolReason {
+	return []SkippedPoolReason{
+		SkippedPoolReasonMixedPlans,
+		SkippedPoolReasonInsufficientHistory,
+		SkippedPoolReasonStaleUsage,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SkippedPoolReason) MarshalText() ([]byte, error) {
+	switch s {
+	case SkippedPoolReasonMixedPlans:
+		return []byte(s), nil
+	case SkippedPoolReasonInsufficientHistory:
+		return []byte(s), nil
+	case SkippedPoolReasonStaleUsage:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SkippedPoolReason) UnmarshalText(data []byte) error {
+	switch SkippedPoolReason(data) {
+	case SkippedPoolReasonMixedPlans:
+		*s = SkippedPoolReasonMixedPlans
+		return nil
+	case SkippedPoolReasonInsufficientHistory:
+		*s = SkippedPoolReasonInsufficientHistory
+		return nil
+	case SkippedPoolReasonStaleUsage:
+		*s = SkippedPoolReasonStaleUsage
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // The health of the gateway or the broker.

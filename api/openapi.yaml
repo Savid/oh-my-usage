@@ -154,8 +154,11 @@ paths:
         window across its accounts, a simulation of the pool to one window
         ahead, the gateway moving demand to the seat that resets soonest:
         how much capacity resets unused, and when, if ever, no seat has any
-        left. A pool with a seat that has no forecast is left out, unless
-        that seat is idle.
+        left, a held seat's demand moving to the others. A pool is left out,
+        and listed with the reason, when a seat that is not idle has no
+        forecast or old usage, or when its seats are on different plans.
+        Forecasts are computed at most once a minute, and again when an
+        account is paused, resumed or blocked.
       responses:
         '200':
           description: The forecasts.
@@ -487,7 +490,7 @@ components:
           minimum: 0
     ForecastList:
       type: object
-      required: [forecasts, pools]
+      required: [forecasts, pools, skipped]
       properties:
         forecasts:
           type: array
@@ -497,6 +500,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PoolForecast'
+        skipped:
+          type: array
+          description: The pools with no forecast, and why.
+          items:
+            $ref: '#/components/schemas/SkippedPool'
+    SkippedPool:
+      type: object
+      description: A pool left unsimulated.
+      required: [provider, limitId, reason]
+      properties:
+        provider:
+          type: string
+        limitId:
+          type: string
+        reason:
+          type: string
+          enum: [mixed-plans, insufficient-history, stale-usage]
+          description: >-
+            `mixed-plans`: its seats are on different plans, whose capacities
+            are not known to compare; `insufficient-history`: a seat that is
+            not idle has too little history; `stale-usage`: a seat's usage is
+            old.
     LimitForecast:
       type: object
       description: Where one limit of one account is heading.

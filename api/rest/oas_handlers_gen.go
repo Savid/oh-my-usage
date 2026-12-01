@@ -373,8 +373,10 @@ func (s *Server) handleListAccountsRequest(args [0]string, argsEscaped bool, w h
 // how the last hours ran. A paused account projects no burn. A limit with too little history, no use,
 // or old usage has no forecast and is left out. For each provider's window across its accounts, a
 // simulation of the pool to one window ahead, the gateway moving demand to the seat that resets
-// soonest: how much capacity resets unused, and when, if ever, no seat has any left. A pool with a
-// seat that has no forecast is left out, unless that seat is idle.
+// soonest: how much capacity resets unused, and when, if ever, no seat has any left, a held seat's
+// demand moving to the others. A pool is left out, and listed with the reason, when a seat that is not
+// idle has no forecast or old usage, or when its seats are on different plans. Forecasts are computed
+// at most once a minute, and again when an account is paused, resumed or blocked.
 //
 // GET /api/v1/forecasts
 func (s *Server) handleListForecastsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
