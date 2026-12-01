@@ -149,6 +149,19 @@ func (h *fakeHistory) History(_ context.Context, accountID string, since time.Ti
 	return h.samples, nil
 }
 
+func (h *fakeHistory) Samples(_ context.Context, since time.Time) ([]store.Sample, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.since = since
+
+	if h.err != nil {
+		return nil, h.err
+	}
+
+	return h.samples, nil
+}
+
 var errBoom = errors.New("boom")
 
 type fakeCollector struct {

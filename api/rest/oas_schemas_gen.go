@@ -356,6 +356,172 @@ func (s *Config) SetPollIntervalSeconds(val int) {
 	s.PollIntervalSeconds = val
 }
 
+// What a forecast rests on.
+// Ref: #/components/schemas/ForecastBasis
+type ForecastBasis struct {
+	// `weekly`: a week or more of history, an hour-of-week profile; `daily`: a day or more, mostly the
+	// hour of day; `recent`: less.
+	Kind ForecastBasisKind `json:"kind"`
+	// How far back the history reaches, in weeks.
+	Weeks float64 `json:"weeks"`
+	// How many hours of it were observed.
+	Hours float64 `json:"hours"`
+}
+
+// GetKind returns the value of Kind.
+func (s *ForecastBasis) GetKind() ForecastBasisKind {
+	return s.Kind
+}
+
+// GetWeeks returns the value of Weeks.
+func (s *ForecastBasis) GetWeeks() float64 {
+	return s.Weeks
+}
+
+// GetHours returns the value of Hours.
+func (s *ForecastBasis) GetHours() float64 {
+	return s.Hours
+}
+
+// SetKind sets the value of Kind.
+func (s *ForecastBasis) SetKind(val ForecastBasisKind) {
+	s.Kind = val
+}
+
+// SetWeeks sets the value of Weeks.
+func (s *ForecastBasis) SetWeeks(val float64) {
+	s.Weeks = val
+}
+
+// SetHours sets the value of Hours.
+func (s *ForecastBasis) SetHours(val float64) {
+	s.Hours = val
+}
+
+// `weekly`: a week or more of history, an hour-of-week profile; `daily`: a day or more, mostly the
+// hour of day; `recent`: less.
+type ForecastBasisKind string
+
+const (
+	ForecastBasisKindWeekly ForecastBasisKind = "weekly"
+	ForecastBasisKindDaily  ForecastBasisKind = "daily"
+	ForecastBasisKindRecent ForecastBasisKind = "recent"
+)
+
+// AllValues returns all ForecastBasisKind values.
+func (ForecastBasisKind) AllValues() []ForecastBasisKind {
+	return []ForecastBasisKind{
+		ForecastBasisKindWeekly,
+		ForecastBasisKindDaily,
+		ForecastBasisKindRecent,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ForecastBasisKind) MarshalText() ([]byte, error) {
+	switch s {
+	case ForecastBasisKindWeekly:
+		return []byte(s), nil
+	case ForecastBasisKindDaily:
+		return []byte(s), nil
+	case ForecastBasisKindRecent:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ForecastBasisKind) UnmarshalText(data []byte) error {
+	switch ForecastBasisKind(data) {
+	case ForecastBasisKindWeekly:
+		*s = ForecastBasisKindWeekly
+		return nil
+	case ForecastBasisKindDaily:
+		*s = ForecastBasisKindDaily
+		return nil
+	case ForecastBasisKindRecent:
+		*s = ForecastBasisKindRecent
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/ForecastList
+type ForecastList struct {
+	Forecasts []LimitForecast `json:"forecasts"`
+	Pools     []PoolForecast  `json:"pools"`
+}
+
+// GetForecasts returns the value of Forecasts.
+func (s *ForecastList) GetForecasts() []LimitForecast {
+	return s.Forecasts
+}
+
+// GetPools returns the value of Pools.
+func (s *ForecastList) GetPools() []PoolForecast {
+	return s.Pools
+}
+
+// SetForecasts sets the value of Forecasts.
+func (s *ForecastList) SetForecasts(val []LimitForecast) {
+	s.Forecasts = val
+}
+
+// SetPools sets the value of Pools.
+func (s *ForecastList) SetPools(val []PoolForecast) {
+	s.Pools = val
+}
+
+// Ref: #/components/schemas/ForecastPoint
+type ForecastPoint struct {
+	At  time.Time `json:"at"`
+	P10 float64   `json:"p10"`
+	P50 float64   `json:"p50"`
+	P90 float64   `json:"p90"`
+}
+
+// GetAt returns the value of At.
+func (s *ForecastPoint) GetAt() time.Time {
+	return s.At
+}
+
+// GetP10 returns the value of P10.
+func (s *ForecastPoint) GetP10() float64 {
+	return s.P10
+}
+
+// GetP50 returns the value of P50.
+func (s *ForecastPoint) GetP50() float64 {
+	return s.P50
+}
+
+// GetP90 returns the value of P90.
+func (s *ForecastPoint) GetP90() float64 {
+	return s.P90
+}
+
+// SetAt sets the value of At.
+func (s *ForecastPoint) SetAt(val time.Time) {
+	s.At = val
+}
+
+// SetP10 sets the value of P10.
+func (s *ForecastPoint) SetP10(val float64) {
+	s.P10 = val
+}
+
+// SetP50 sets the value of P50.
+func (s *ForecastPoint) SetP50(val float64) {
+	s.P50 = val
+}
+
+// SetP90 sets the value of P90.
+func (s *ForecastPoint) SetP90(val float64) {
+	s.P90 = val
+}
+
 // One usage window of an account.
 // Ref: #/components/schemas/Limit
 type Limit struct {
@@ -439,6 +605,81 @@ func (s *Limit) SetResetsAt(val OptDateTime) {
 // SetWindowSeconds sets the value of WindowSeconds.
 func (s *Limit) SetWindowSeconds(val OptInt) {
 	s.WindowSeconds = val
+}
+
+// Where one limit of one account is heading.
+// Ref: #/components/schemas/LimitForecast
+type LimitForecast struct {
+	AccountId string        `json:"accountId"`
+	LimitId   string        `json:"limitId"`
+	Basis     ForecastBasis `json:"basis"`
+	// From now, hourly, to the reset (or a week ahead without one), ending early at the moment the p50
+	// reaches 100%. Shares stop at 1.
+	Points []ForecastPoint `json:"points"`
+	// When the p50 reaches 100% before the reset. Absent when it does not.
+	RunOutAt OptDateTime `json:"runOutAt"`
+	// When the p90 reaches 100% before the reset, if the p50 does not or does later. Absent otherwise.
+	MayRunOutAt OptDateTime `json:"mayRunOutAt"`
+}
+
+// GetAccountId returns the value of AccountId.
+func (s *LimitForecast) GetAccountId() string {
+	return s.AccountId
+}
+
+// GetLimitId returns the value of LimitId.
+func (s *LimitForecast) GetLimitId() string {
+	return s.LimitId
+}
+
+// GetBasis returns the value of Basis.
+func (s *LimitForecast) GetBasis() ForecastBasis {
+	return s.Basis
+}
+
+// GetPoints returns the value of Points.
+func (s *LimitForecast) GetPoints() []ForecastPoint {
+	return s.Points
+}
+
+// GetRunOutAt returns the value of RunOutAt.
+func (s *LimitForecast) GetRunOutAt() OptDateTime {
+	return s.RunOutAt
+}
+
+// GetMayRunOutAt returns the value of MayRunOutAt.
+func (s *LimitForecast) GetMayRunOutAt() OptDateTime {
+	return s.MayRunOutAt
+}
+
+// SetAccountId sets the value of AccountId.
+func (s *LimitForecast) SetAccountId(val string) {
+	s.AccountId = val
+}
+
+// SetLimitId sets the value of LimitId.
+func (s *LimitForecast) SetLimitId(val string) {
+	s.LimitId = val
+}
+
+// SetBasis sets the value of Basis.
+func (s *LimitForecast) SetBasis(val ForecastBasis) {
+	s.Basis = val
+}
+
+// SetPoints sets the value of Points.
+func (s *LimitForecast) SetPoints(val []ForecastPoint) {
+	s.Points = val
+}
+
+// SetRunOutAt sets the value of RunOutAt.
+func (s *LimitForecast) SetRunOutAt(val OptDateTime) {
+	s.RunOutAt = val
+}
+
+// SetMayRunOutAt sets the value of MayRunOutAt.
+func (s *LimitForecast) SetMayRunOutAt(val OptDateTime) {
+	s.MayRunOutAt = val
 }
 
 type LimitStatus string
@@ -969,6 +1210,103 @@ func (s *PauseRequest) GetPaused() bool {
 // SetPaused sets the value of Paused.
 func (s *PauseRequest) SetPaused(val bool) {
 	s.Paused = val
+}
+
+// One provider's window across its accounts, simulated hour by hour to one window ahead.
+// Ref: #/components/schemas/PoolForecast
+type PoolForecast struct {
+	Provider string `json:"provider"`
+	LimitId  string `json:"limitId"`
+	Seats    int    `json:"seats"`
+	// How far ahead it was run.
+	HorizonSeconds int `json:"horizonSeconds"`
+	// The pool's used share, at p50, just before capacity first comes back.
+	Ahead  float64    `json:"ahead"`
+	Wasted WasteRange `json:"wasted"`
+	// When, at p50, no seat has capacity left. Absent when never.
+	RunOutAt OptDateTime `json:"runOutAt"`
+	// When, at p90 demand, no seat has capacity left, if the p50 never runs out. Absent otherwise.
+	MayRunOutAt OptDateTime `json:"mayRunOutAt"`
+}
+
+// GetProvider returns the value of Provider.
+func (s *PoolForecast) GetProvider() string {
+	return s.Provider
+}
+
+// GetLimitId returns the value of LimitId.
+func (s *PoolForecast) GetLimitId() string {
+	return s.LimitId
+}
+
+// GetSeats returns the value of Seats.
+func (s *PoolForecast) GetSeats() int {
+	return s.Seats
+}
+
+// GetHorizonSeconds returns the value of HorizonSeconds.
+func (s *PoolForecast) GetHorizonSeconds() int {
+	return s.HorizonSeconds
+}
+
+// GetAhead returns the value of Ahead.
+func (s *PoolForecast) GetAhead() float64 {
+	return s.Ahead
+}
+
+// GetWasted returns the value of Wasted.
+func (s *PoolForecast) GetWasted() WasteRange {
+	return s.Wasted
+}
+
+// GetRunOutAt returns the value of RunOutAt.
+func (s *PoolForecast) GetRunOutAt() OptDateTime {
+	return s.RunOutAt
+}
+
+// GetMayRunOutAt returns the value of MayRunOutAt.
+func (s *PoolForecast) GetMayRunOutAt() OptDateTime {
+	return s.MayRunOutAt
+}
+
+// SetProvider sets the value of Provider.
+func (s *PoolForecast) SetProvider(val string) {
+	s.Provider = val
+}
+
+// SetLimitId sets the value of LimitId.
+func (s *PoolForecast) SetLimitId(val string) {
+	s.LimitId = val
+}
+
+// SetSeats sets the value of Seats.
+func (s *PoolForecast) SetSeats(val int) {
+	s.Seats = val
+}
+
+// SetHorizonSeconds sets the value of HorizonSeconds.
+func (s *PoolForecast) SetHorizonSeconds(val int) {
+	s.HorizonSeconds = val
+}
+
+// SetAhead sets the value of Ahead.
+func (s *PoolForecast) SetAhead(val float64) {
+	s.Ahead = val
+}
+
+// SetWasted sets the value of Wasted.
+func (s *PoolForecast) SetWasted(val WasteRange) {
+	s.Wasted = val
+}
+
+// SetRunOutAt sets the value of RunOutAt.
+func (s *PoolForecast) SetRunOutAt(val OptDateTime) {
+	s.RunOutAt = val
+}
+
+// SetMayRunOutAt sets the value of MayRunOutAt.
+func (s *PoolForecast) SetMayRunOutAt(val OptDateTime) {
+	s.MayRunOutAt = val
 }
 
 // RFC 9457 problem details.
@@ -1867,4 +2205,43 @@ func (s *UsageTrendList) GetTrends() []UsageTrend {
 // SetTrends sets the value of Trends.
 func (s *UsageTrendList) SetTrends(val []UsageTrend) {
 	s.Trends = val
+}
+
+// Capacity that resets unused within the horizon, as a share of one window's capacity of the whole
+// pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+// Ref: #/components/schemas/WasteRange
+type WasteRange struct {
+	P10 float64 `json:"p10"`
+	P50 float64 `json:"p50"`
+	P90 float64 `json:"p90"`
+}
+
+// GetP10 returns the value of P10.
+func (s *WasteRange) GetP10() float64 {
+	return s.P10
+}
+
+// GetP50 returns the value of P50.
+func (s *WasteRange) GetP50() float64 {
+	return s.P50
+}
+
+// GetP90 returns the value of P90.
+func (s *WasteRange) GetP90() float64 {
+	return s.P90
+}
+
+// SetP10 sets the value of P10.
+func (s *WasteRange) SetP10(val float64) {
+	s.P10 = val
+}
+
+// SetP50 sets the value of P50.
+func (s *WasteRange) SetP50(val float64) {
+	s.P50 = val
+}
+
+// SetP90 sets the value of P90.
+func (s *WasteRange) SetP90(val float64) {
+	s.P90 = val
 }

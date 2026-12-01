@@ -252,6 +252,49 @@ func (s *Store) History(ctx context.Context, accountID string, since time.Time) 
 	return samples, nil
 }
 
+// Samples returns every account's samples at or after since, by account,
+// limit and time.
+func (s *Store) Samples(ctx context.Context, since time.Time) ([]Sample, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT account_id, limit_id, recorded_at, provider, label, used_fraction, status, resets_at
+		FROM usage_samples
+		WHERE recorded_at >= ?
+		ORDER BY account_id, limit_id, recorded_at`, since.UnixMilli())
+	if err != nil {
+		return nil, fmt.Errorf("query samples: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	samples := []Sample{}
+
+	for rows.Next() {
+		var (
+			sample     Sample
+			recordedAt int64
+			resetsAt   sql.NullInt64
+		)
+
+		if err = rows.Scan(&sample.AccountID, &sample.LimitID, &recordedAt, &sample.Provider, &sample.Label,
+			&sample.UsedFraction, &sample.Status, &resetsAt); err != nil {
+			return nil, fmt.Errorf("scan sample: %w", err)
+		}
+
+		sample.At = time.UnixMilli(recordedAt).UTC()
+		if resetsAt.Valid {
+			sample.ResetsAt = time.UnixMilli(resetsAt.Int64).UTC()
+		}
+
+		samples = append(samples, sample)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read samples: %w", err)
+	}
+
+	return samples, nil
+}
+
 // Trend is one limit of one account over time, oldest first.
 type Trend struct {
 	AccountID string

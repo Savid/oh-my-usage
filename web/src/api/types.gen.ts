@@ -218,6 +218,92 @@ export type TrendPoint = {
   usedFraction: number;
 };
 
+export type ForecastList = {
+  forecasts: Array<LimitForecast>;
+  pools: Array<PoolForecast>;
+};
+
+/**
+ * Where one limit of one account is heading.
+ */
+export type LimitForecast = {
+  accountId: string;
+  limitId: string;
+  basis: ForecastBasis;
+  /**
+   * From now, hourly, to the reset (or a week ahead without one), ending early at the moment the p50 reaches 100%. Shares stop at 1.
+   */
+  points: Array<ForecastPoint>;
+  /**
+   * When the p50 reaches 100% before the reset. Absent when it does not.
+   */
+  runOutAt?: string;
+  /**
+   * When the p90 reaches 100% before the reset, if the p50 does not or does later. Absent otherwise.
+   */
+  mayRunOutAt?: string;
+};
+
+/**
+ * What a forecast rests on.
+ */
+export type ForecastBasis = {
+  /**
+   * `weekly`: a week or more of history, an hour-of-week profile; `daily`: a day or more, mostly the hour of day; `recent`: less.
+   */
+  kind: 'weekly' | 'daily' | 'recent';
+  /**
+   * How far back the history reaches, in weeks.
+   */
+  weeks: number;
+  /**
+   * How many hours of it were observed.
+   */
+  hours: number;
+};
+
+export type ForecastPoint = {
+  at: string;
+  p10: number;
+  p50: number;
+  p90: number;
+};
+
+/**
+ * One provider's window across its accounts, simulated hour by hour to one window ahead.
+ */
+export type PoolForecast = {
+  provider: string;
+  limitId: string;
+  seats: number;
+  /**
+   * How far ahead it was run.
+   */
+  horizonSeconds: number;
+  /**
+   * The pool's used share, at p50, just before capacity first comes back.
+   */
+  ahead: number;
+  wasted: WasteRange;
+  /**
+   * When, at p50, no seat has capacity left. Absent when never.
+   */
+  runOutAt?: string;
+  /**
+   * When, at p90 demand, no seat has capacity left, if the p50 never runs out. Absent otherwise.
+   */
+  mayRunOutAt?: string;
+};
+
+/**
+ * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+ */
+export type WasteRange = {
+  p10: number;
+  p50: number;
+  p90: number;
+};
+
 /**
  * What is passing through the gateway, as the broker counts it.
  */
@@ -502,6 +588,31 @@ export type ListUsageTrendsResponses = {
 };
 
 export type ListUsageTrendsResponse = ListUsageTrendsResponses[keyof ListUsageTrendsResponses];
+
+export type ListForecastsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/v1/forecasts';
+};
+
+export type ListForecastsErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type ListForecastsError = ListForecastsErrors[keyof ListForecastsErrors];
+
+export type ListForecastsResponses = {
+  /**
+   * The forecasts.
+   */
+  200: ForecastList;
+};
+
+export type ListForecastsResponse = ListForecastsResponses[keyof ListForecastsResponses];
 
 export type GetTrafficData = {
   body?: never;

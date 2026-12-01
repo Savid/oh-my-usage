@@ -127,6 +127,62 @@ export const zUsageTrendList = z.object({
 });
 
 /**
+ * What a forecast rests on.
+ */
+export const zForecastBasis = z.object({
+  kind: z.enum(['weekly', 'daily', 'recent']),
+  weeks: z.number().check(z.gte(0)),
+  hours: z.number().check(z.gte(0)),
+});
+
+export const zForecastPoint = z.object({
+  at: z.iso.datetime(),
+  p10: z.number().check(z.gte(0)),
+  p50: z.number().check(z.gte(0)),
+  p90: z.number().check(z.gte(0)),
+});
+
+/**
+ * Where one limit of one account is heading.
+ */
+export const zLimitForecast = z.object({
+  accountId: z.string(),
+  limitId: z.string(),
+  basis: zForecastBasis,
+  points: z.array(zForecastPoint),
+  runOutAt: z.optional(z.iso.datetime()),
+  mayRunOutAt: z.optional(z.iso.datetime()),
+});
+
+/**
+ * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+ */
+export const zWasteRange = z.object({
+  p10: z.number().check(z.gte(0)),
+  p50: z.number().check(z.gte(0)),
+  p90: z.number().check(z.gte(0)),
+});
+
+/**
+ * One provider's window across its accounts, simulated hour by hour to one window ahead.
+ */
+export const zPoolForecast = z.object({
+  provider: z.string(),
+  limitId: z.string(),
+  seats: z.int().check(z.gte(1)),
+  horizonSeconds: z.int().check(z.gte(1)),
+  ahead: z.number().check(z.gte(0)),
+  wasted: zWasteRange,
+  runOutAt: z.optional(z.iso.datetime()),
+  mayRunOutAt: z.optional(z.iso.datetime()),
+});
+
+export const zForecastList = z.object({
+  forecasts: z.array(zLimitForecast),
+  pools: z.array(zPoolForecast),
+});
+
+/**
  * What passed in some stretch of time.
  */
 export const zTrafficCounts = z.object({
@@ -257,6 +313,11 @@ export const zListUsageTrendsQuery = z.object({
  * One trend per limit that has samples.
  */
 export const zListUsageTrendsResponse = zUsageTrendList;
+
+/**
+ * The forecasts.
+ */
+export const zListForecastsResponse = zForecastList;
 
 /**
  * The traffic.

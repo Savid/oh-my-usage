@@ -42,6 +42,19 @@ type Handler interface {
 	//
 	// GET /api/v1/accounts
 	ListAccounts(ctx context.Context) (*AccountList, error)
+	// ListForecasts implements listForecasts operation.
+	//
+	// For each limit with a usage share, the projected share from now to its reset with a p10 to p90 band,
+	// learnt from up to four weeks of its recorded usage: an hour-of-week profile, weighted to recent
+	// weeks, robust to an unusual day, pooled towards the hour of day where history is thin, and scaled by
+	// how the last hours ran. A paused account projects no burn. A limit with too little history, no use,
+	// or old usage has no forecast and is left out. For each provider's window across its accounts, a
+	// simulation of the pool to one window ahead, the gateway moving demand to the seat that resets
+	// soonest: how much capacity resets unused, and when, if ever, no seat has any left. A pool with a
+	// seat that has no forecast is left out, unless that seat is idle.
+	//
+	// GET /api/v1/forecasts
+	ListForecasts(ctx context.Context) (*ForecastList, error)
 	// ListUsageTrends implements listUsageTrends operation.
 	//
 	// The recorded usage of every limit of every account since `since`, thinned to about 60 points per

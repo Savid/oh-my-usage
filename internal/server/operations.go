@@ -34,6 +34,7 @@ type operations struct {
 	// collector is nil when no broker is configured.
 	collector     Collector
 	trafficRecord TrafficRecord
+	forecasts     forecasts
 }
 
 var _ rest.Handler = (*operations)(nil)

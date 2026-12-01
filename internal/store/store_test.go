@@ -88,6 +88,37 @@ func TestRecordAndHistory(t *testing.T) {
 	}
 }
 
+func TestSamples(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
+
+	if err := s.Record(ctx, []store.Sample{
+		sample("b", "7d", t0, 0.9),
+		sample("a", "7d", t0.Add(time.Hour), 0.5),
+		sample("a", "7d", t0, 0.4),
+		sample("a", "5h", t0.Add(-time.Hour), 0.1),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Samples(ctx, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys := make([]string, 0, len(got))
+	for _, g := range got {
+		keys = append(keys, g.AccountID+"/"+g.LimitID+"@"+g.At.Format("15"))
+	}
+
+	// Every account's, by account, limit and time; none before since.
+	if want := []string{"a/7d@09", "a/7d@10", "b/7d@09"}; !slices.Equal(keys, want) {
+		t.Errorf("samples = %v, want %v", keys, want)
+	}
+}
+
 func TestTrends(t *testing.T) {
 	t.Parallel()
 

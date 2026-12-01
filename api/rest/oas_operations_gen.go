@@ -10,6 +10,7 @@ const (
 	GetConfigOperation         OperationName = "GetConfig"
 	GetTrafficOperation        OperationName = "GetTraffic"
 	ListAccountsOperation      OperationName = "ListAccounts"
+	ListForecastsOperation     OperationName = "ListForecasts"
 	ListUsageTrendsOperation   OperationName = "ListUsageTrends"
 	SetAccountPausedOperation  OperationName = "SetAccountPaused"
 )

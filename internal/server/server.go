@@ -73,6 +73,9 @@ type History interface {
 	// Trends returns every limit's samples from since to until, thinned to
 	// at most steps points each.
 	Trends(ctx context.Context, since, until time.Time, steps int) ([]store.Trend, error)
+	// Samples returns every account's samples at or after since, by
+	// account, limit and time.
+	Samples(ctx context.Context, since time.Time) ([]store.Sample, error)
 }
 
 // Deps are the parts of the daemon the server serves.
