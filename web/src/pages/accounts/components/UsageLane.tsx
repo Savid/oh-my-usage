@@ -27,9 +27,10 @@ const MICRO_CHAR = 7;
 /** The small type's height above and below its baseline. */
 const MICRO_ASCENT = 9;
 const MICRO_DESCENT = 3;
-/** The readout's padding and height: a pill of the small type. */
+/** The readout's padding and height: a pill of the small type, a line taller for each line more. */
 const READOUT_PAD = 6;
 const READOUT_HEIGHT = 16;
+const READOUT_LINE = 13;
 /** How far the readout keeps from the crosshair and from the point it reads. */
 const READOUT_GAP = 8;
 
@@ -71,15 +72,15 @@ function before(x: number, y: number, text: string, gap = 4): Placed {
   return x - gap - text.length * MICRO_CHAR < STEP ? place(x + gap, y, 'start', text) : place(x - gap, y, 'end', text);
 }
 
-/**
- * The readout's parts after its figure, dropped from the end until the whole
- * line fits `room`. Without a figure, the first part stays whatever its length.
- */
-function fitting(main: string | undefined, parts: readonly string[], room: number): string[] {
-  const kept = [...parts];
-  const length = (): number => [main, ...kept].filter(Boolean).join(' · ').length * MICRO_CHAR;
-  while (kept.length > (main ? 0 : 1) && length() > room) kept.pop();
-  return kept;
+/** One line of the readout: the figure, bright, then the rest. */
+interface ReadoutLine {
+  lead?: string;
+  rest?: string;
+}
+
+/** A readout line as it reads: its parts joined. */
+function lineText(line: ReadoutLine): string {
+  return [line.lead, line.rest].filter(Boolean).join(' · ');
 }
 
 /**
@@ -87,15 +88,16 @@ function fitting(main: string | undefined, parts: readonly string[], room: numbe
  * near the lane's end, above or below the point it reads, whichever has more
  * room, and always inside the lane.
  */
-function readoutBox(cx: number, cy: number, text: string, width: number, height: number): Box {
-  const w = text.length * MICRO_CHAR + 2 * READOUT_PAD;
+function readoutBox(cx: number, cy: number, lines: readonly ReadoutLine[], width: number, height: number): Box {
+  const w = Math.max(...lines.map(line => lineText(line).length)) * MICRO_CHAR + 2 * READOUT_PAD;
+  const h = READOUT_HEIGHT + (lines.length - 1) * READOUT_LINE;
   const right = cx + READOUT_GAP;
   const left = right + w > width ? cx - READOUT_GAP - w : right;
   const x = Math.min(Math.max(left, 0), Math.max(0, width - w));
   const above = cy >= height - cy;
-  const top = above ? cy - READOUT_GAP - READOUT_HEIGHT : cy + READOUT_GAP;
-  const y = Math.min(Math.max(top, 0), Math.max(0, height - READOUT_HEIGHT));
-  return { left: x, top: y, right: x + w, bottom: y + READOUT_HEIGHT };
+  const top = above ? cy - READOUT_GAP - h : cy + READOUT_GAP;
+  const y = Math.min(Math.max(top, 0), Math.max(0, height - h));
+  return { left: x, top: y, right: x + w, bottom: y + h };
 }
 
 interface Scale {
@@ -427,17 +429,22 @@ export function UsageLane({
       ? [valueAlong(path.p10, cursorIn), valueAlong(path.p90, cursorIn)]
       : [];
 
-  // Where the pointer is, one readout: the main window's share, then each strip's, on one line.
+  // Where the pointer is, one readout: the main window's share; pinned, every other window's too.
   const main =
     reading === undefined
       ? undefined
       : `${formatPercent(reading)}${cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+  // Each other window at the moment, drawn or not; one with nothing recorded then still says
+  // so, so an account's windows always read side by side.
   const strips =
     cursorIn === undefined
       ? []
-      : others.flatMap(limit => {
+      : windows.slice(0, MAX_STRIPS).map(limit => {
           const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
-          return value === undefined ? [] : [`${shortTag(limit, primary)} ${formatPercent(value)}`];
+          return {
+            known: value !== undefined,
+            text: `${shortTag(limit, primary)} ${value === undefined ? '—' : formatPercent(value)}`,
+          };
         });
   // Ahead of now: the band and what it rests on, after the figure.
   const [low, high] = band;
@@ -446,20 +453,29 @@ export function UsageLane({
       ? `${formatPercent(low)}–${formatPercent(high)}`
       : undefined;
   const basisNote = cursorIn !== undefined && cursorIn > now && path && reading !== undefined ? path.basis : undefined;
-  // Pointing, the readout is the figure alone (or, with none, the first other window), so the lanes
-  // stay quiet; pinned, it is all of it. On a narrow lane it sheds what matters least first (the
-  // basis, then the other windows, then the band) until it fits; the figure always stays, and all
-  // of it is heard.
-  const parts = [range, ...strips, basisNote].filter((part): part is string => part !== undefined);
-  const extras = fitting(main, pinned ? parts : main === undefined ? strips.slice(0, 1) : [], width - 2 * READOUT_PAD);
-  const readoutText = [main, ...extras].filter(Boolean).join(' · ');
+  // Pointing, the readout is one line, the figure alone (or, with none, the first other window
+  // known), so the lanes stay quiet. Pinned, it is a card: the figure and its band; the other
+  // windows side by side; what the forecast rests on. On a narrow lane the windows' line sheds
+  // from its end until it fits.
+  const room = Math.floor((width - 2 * READOUT_PAD) / MICRO_CHAR);
+  const windowsLine = strips.map(strip => strip.text);
+  while (windowsLine.length > 1 && windowsLine.join(' · ').length > room) windowsLine.pop();
+  const lines: ReadoutLine[] = (
+    pinned
+      ? [
+          main === undefined ? undefined : { lead: main, rest: range },
+          windowsLine.length === 0 ? undefined : { rest: windowsLine.join(' · ') },
+          basisNote === undefined ? undefined : { rest: basisNote },
+        ]
+      : [main === undefined ? { rest: strips.find(strip => strip.known)?.text } : { lead: main }]
+  ).filter((line): line is ReadoutLine => line !== undefined && lineText(line) !== '');
   const readout =
-    cursorIn === undefined || readoutText === ''
+    cursorIn === undefined || lines.length === 0
       ? undefined
       : readoutBox(
           scale.x(cursorIn),
           reading === undefined ? (TOP + bottom) / 2 : scale.y(reading),
-          readoutText,
+          lines,
           width,
           height
         );
@@ -837,27 +853,30 @@ export function UsageLane({
                 className={clsx('stroke-surface', tone.fill)}
               />
             )}
-            {/* One readout, on a pill of the surface so no line passes through its words. */}
+            {/* One readout, on a card of the surface so no line passes through its words. */}
             {readout && (
               <g data-testid="readout">
                 <rect
                   x={readout.left}
                   y={readout.top}
                   width={readout.right - readout.left}
-                  height={READOUT_HEIGHT}
+                  height={readout.bottom - readout.top}
                   rx="3"
                   strokeWidth="1"
-                  className="fill-surface stroke-border-strong"
+                  className={clsx('fill-surface', pinned ? 'stroke-accent' : 'stroke-border-strong')}
                 />
-                <text
-                  x={readout.left + READOUT_PAD}
-                  y={readout.top + READOUT_HEIGHT / 2}
-                  dominantBaseline="central"
-                  className="fill-muted text-micro tabular-nums"
-                >
-                  {main && <tspan className="fill-foreground font-semibold">{main}</tspan>}
-                  {extras.length > 0 && `${main ? ' · ' : ''}${extras.join(' · ')}`}
-                </text>
+                {lines.map((line, index) => (
+                  <text
+                    key={lineText(line)}
+                    x={readout.left + READOUT_PAD}
+                    y={readout.top + READOUT_HEIGHT / 2 + index * READOUT_LINE}
+                    dominantBaseline="central"
+                    className="fill-muted text-micro tabular-nums"
+                  >
+                    {line.lead && <tspan className="fill-foreground font-semibold">{line.lead}</tspan>}
+                    {line.rest && `${line.lead ? ' · ' : ''}${line.rest}`}
+                  </text>
+                ))}
               </g>
             )}
           </g>

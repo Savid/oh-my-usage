@@ -80,7 +80,10 @@ describe('AccountRow', () => {
     expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+%$/);
 
     rerender(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} pinned />);
-    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+% · Fable \d+%$/);
+    expect([...screen.getByTestId('readout').querySelectorAll('text')].map(line => line.textContent)).toEqual([
+      expect.stringMatching(/^\d+%$/),
+      expect.stringMatching(/^5h — · Fable \d+%$/),
+    ]);
   });
 
   it('hatches a spent window, and says when it resets', () => {
