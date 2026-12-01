@@ -60,6 +60,24 @@ describe('UsageLane', () => {
     expect(screen.queryByTestId('dead')).not.toBeInTheDocument();
   });
 
+  it('points past the edge at what falls beyond it, and stops its drawings there', () => {
+    // A day ahead on the lane; the run-out is a day and an hour out, the reset two days.
+    const short = { start: NOW_MS - 2 * DAY, end: NOW_MS + DAY };
+    render(<UsageLane {...base} span={short} account={codex} forecast={codexForecast(0.02)} />);
+
+    const runOut = screen.getByTestId('runout');
+    expect(runOut).toHaveTextContent('■ out 1d 1h →');
+    expect(runOut.querySelector('line')).toBeNull();
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ in 2d 2h →');
+    // The forecast ends on the edge, not stacked against it.
+    const d = screen.getByTestId('forecast').getAttribute('d')!;
+    expect(d.trim().split(' L').at(-1)).toMatch(/^960\.0 /);
+    expect(d.match(/L960\.0 /g)).toHaveLength(1);
+    // And the run-out's words do not sit on the reset's.
+    const reset = screen.getByTestId('reset').querySelector('text')!;
+    expect(reset.getAttribute('y')).not.toBe(runOut.querySelector('text')!.getAttribute('y'));
+  });
+
   it('hatches a paused account, and says it holds', () => {
     render(<UsageLane {...base} account={codex} forecast={codexForecast(0)} paused />);
 

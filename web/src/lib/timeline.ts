@@ -1,31 +1,41 @@
 import type { SparkPoint } from './sparkline';
 
-const DAY = 24 * 3_600_000;
-
 /** The stretch of time every account's lane is drawn over, in milliseconds. */
 export interface Span {
   start: number;
   end: number;
 }
 
-/** The forecast side reaches at least a day ahead, so a calm fleet still has a future to draw. */
-const MIN_AHEAD_MS = DAY;
-
-/** And at most a week: a month's reset is pointed at from the edge, not drawn to scale. */
-const MAX_AHEAD_MS = 7 * DAY;
-
-/** Room after the furthest reset, so its marker and its words are clear of the edge. */
-const AHEAD_ROOM = 1.12;
+/** How much of the span lies ahead of now, against what lies behind: half, so now sits two thirds across. */
+export const AHEAD_SHARE = 0.5;
 
 /**
- * The one span every lane shares: from the start of the history to just
- * past the furthest upcoming reset, kept between a day and a week ahead of
- * `now`. Resets that have passed are ignored.
+ * The one span every lane shares, on one time scale: from the start of the
+ * history to now, and half as far again ahead, so the record takes two
+ * thirds of the width and the forecast one. A reset, run-out or deadline
+ * beyond the end is pointed at from the edge.
  */
-export function timelineSpan(since: number, now: number, resets: readonly number[]): Span {
-  const furthest = Math.max(0, ...resets.map(reset => reset - now));
-  const ahead = Math.min(MAX_AHEAD_MS, Math.max(MIN_AHEAD_MS, furthest * AHEAD_ROOM));
-  return { start: Math.min(since, now), end: now + ahead };
+export function timelineSpan(since: number, now: number): Span {
+  const start = Math.min(since, now);
+  return { start, end: now + (now - start) * AHEAD_SHARE };
+}
+
+/**
+ * A path cut at a moment: the points before it, and one on the line where it
+ * crosses, so a drawing clipped to the span stops cleanly at its edge.
+ */
+export function clipPath(points: readonly SparkPoint[], end: number): SparkPoint[] {
+  const out: SparkPoint[] = [];
+  for (const point of points) {
+    if (point.time <= end) {
+      out.push(point);
+      continue;
+    }
+    const value = valueAlong(points, end);
+    if (value !== undefined && (out.at(-1)?.time ?? -Infinity) < end) out.push({ time: end, value });
+    break;
+  }
+  return out;
 }
 
 /**

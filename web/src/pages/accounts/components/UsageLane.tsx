@@ -6,7 +6,7 @@ import { viewAccount } from '@/lib/fleet';
 import { formatCount, formatPercent, formatShort } from '@/lib/format';
 import { providerTone, type ProviderTone } from '@/lib/providerTones';
 import type { SparkPoint } from '@/lib/sparkline';
-import { midnights, valueAlong, type Span } from '@/lib/timeline';
+import { clipPath, midnights, valueAlong, type Span } from '@/lib/timeline';
 import { useElementSize } from '@/pages/accounts/hooks/useElementSize';
 import type { UsageLaneProps } from './UsageLane.types';
 
@@ -432,7 +432,14 @@ export function UsageLane({
       : path?.mayRunOutAt !== undefined
         ? { text: `▲ may run out ${formatShort(path.mayRunOutAt - now)}`, at: path.mayRunOutAt, may: true }
         : undefined;
-  const runOutPlaced = runOutLabel && before(scale.x(runOutLabel.at), TOP - 5, runOutLabel.text);
+  const runOutBeyond = runOutLabel !== undefined && runOutLabel.at > span.end;
+  const runOutText = runOutLabel && (runOutBeyond ? `${runOutLabel.text} →` : runOutLabel.text);
+  const runOutPlaced =
+    runOutLabel &&
+    runOutText &&
+    (runOutBeyond
+      ? place(width - STEP, TOP - 5, 'end', runOutText)
+      : before(scale.x(runOutLabel.at), TOP - 5, runOutText));
   const resetText =
     resetsAt === undefined || resetsAt <= now
       ? undefined
@@ -459,9 +466,11 @@ export function UsageLane({
   const lapsingText =
     lapsingAt === undefined ? undefined : `▲ spend ${outlook.lapsing} in ${formatShort(lapsingAt - now)}`;
   const lapsingPlaced =
-    lapsingText !== undefined && lapsingAt !== undefined && lapsingAt <= span.end
-      ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
-      : undefined;
+    lapsingText === undefined || lapsingAt === undefined
+      ? undefined
+      : lapsingAt <= span.end
+        ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
+        : place(width - STEP, bottom - 6, 'end', `${lapsingText} →`);
 
   const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -594,7 +603,7 @@ export function UsageLane({
         {path && path.p90.length > 1 && (
           <path
             data-testid="band"
-            d={`${linePath(path.p90, scale)} ${linePath([...path.p10].reverse(), scale).replace(/^M/, 'L')} Z`}
+            d={`${linePath(clipPath(path.p90, span.end), scale)} ${linePath([...clipPath(path.p10, span.end)].reverse(), scale).replace(/^M/, 'L')} Z`}
             fillOpacity="0.18"
             className={tone.fill}
           />
@@ -602,7 +611,7 @@ export function UsageLane({
         {path && path.points.length > 1 && (
           <path
             data-testid="forecast"
-            d={linePath(path.points, scale)}
+            d={linePath(clipPath(path.points, span.end), scale)}
             fill="none"
             strokeWidth="1.75"
             strokeDasharray="5 4"
@@ -630,15 +639,17 @@ export function UsageLane({
         {/* The run-out, flagged in words to its left; the reset, a line with its countdown to its right. */}
         {runOutLabel && (
           <g data-testid="runout">
-            <line
-              x1={scale.x(runOutLabel.at)}
-              x2={scale.x(runOutLabel.at)}
-              y1={TOP - 4}
-              y2={bottom}
-              strokeWidth="1.5"
-              strokeDasharray={runOutLabel.may ? '2 2' : undefined}
-              className={runOutLabel.may ? 'stroke-warn' : 'stroke-danger'}
-            />
+            {!runOutBeyond && (
+              <line
+                x1={scale.x(runOutLabel.at)}
+                x2={scale.x(runOutLabel.at)}
+                y1={TOP - 4}
+                y2={bottom}
+                strokeWidth="1.5"
+                strokeDasharray={runOutLabel.may ? '2 2' : undefined}
+                className={runOutLabel.may ? 'stroke-warn' : 'stroke-danger'}
+              />
+            )}
             {runOutPlaced && (
               <text
                 x={runOutPlaced.x}
@@ -651,7 +662,7 @@ export function UsageLane({
                   runOutLabel.may ? 'fill-warn' : 'fill-danger'
                 )}
               >
-                {runOutLabel.text}
+                {runOutText}
               </text>
             )}
           </g>
@@ -684,17 +695,19 @@ export function UsageLane({
             )}
           </g>
         )}
-        {lapsingAt !== undefined && lapsingAt <= span.end && (
+        {lapsingAt !== undefined && (
           <g data-testid="lapsing">
-            <line
-              x1={scale.x(lapsingAt)}
-              x2={scale.x(lapsingAt)}
-              y1={TOP - 4}
-              y2={bottom}
-              strokeWidth="1.5"
-              strokeDasharray="2 2"
-              className="stroke-warn"
-            />
+            {lapsingAt <= span.end && (
+              <line
+                x1={scale.x(lapsingAt)}
+                x2={scale.x(lapsingAt)}
+                y1={TOP - 4}
+                y2={bottom}
+                strokeWidth="1.5"
+                strokeDasharray="2 2"
+                className="stroke-warn"
+              />
+            )}
             {lapsingPlaced && (
               <text
                 x={lapsingPlaced.x}
@@ -704,7 +717,7 @@ export function UsageLane({
                 {...haloProps}
                 className="fill-warn stroke-raised text-micro"
               >
-                {lapsingText}
+                {lapsingAt > span.end ? `${lapsingText} →` : lapsingText}
               </text>
             )}
           </g>

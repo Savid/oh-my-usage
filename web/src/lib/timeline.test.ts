@@ -1,26 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { NOW_MS } from '@/test-utils/time';
-import { midnights, timelineSpan, valueAlong } from './timeline';
+import { clipPath, midnights, timelineSpan, valueAlong } from './timeline';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 describe('timelineSpan', () => {
-  it('runs from the history to just past the furthest reset', () => {
-    const span = timelineSpan(NOW_MS - 7 * DAY, NOW_MS, [NOW_MS + 10 * HOUR, NOW_MS + 2 * DAY]);
-    expect(span.start).toBe(NOW_MS - 7 * DAY);
-    expect(span.end).toBeGreaterThan(NOW_MS + 2 * DAY);
-    expect(span.end).toBeLessThan(NOW_MS + 3 * DAY);
+  it('reaches half as far ahead as behind, on one scale, so now sits two thirds across', () => {
+    const span = timelineSpan(NOW_MS - 7 * DAY, NOW_MS);
+    expect(span).toEqual({ start: NOW_MS - 7 * DAY, end: NOW_MS + 3.5 * DAY });
+    expect((NOW_MS - span.start) / (span.end - span.start)).toBeCloseTo(2 / 3);
   });
 
-  it('reaches at least a day and at most a week ahead', () => {
-    expect(timelineSpan(NOW_MS - DAY, NOW_MS, []).end).toBe(NOW_MS + DAY);
-    expect(timelineSpan(NOW_MS - DAY, NOW_MS, [NOW_MS + HOUR]).end).toBe(NOW_MS + DAY);
-    expect(timelineSpan(NOW_MS - DAY, NOW_MS, [NOW_MS + 30 * DAY]).end).toBe(NOW_MS + 7 * DAY);
+  it('never starts after now', () => {
+    expect(timelineSpan(NOW_MS + HOUR, NOW_MS)).toEqual({ start: NOW_MS, end: NOW_MS });
   });
+});
 
-  it('ignores resets that have passed', () => {
-    expect(timelineSpan(NOW_MS - DAY, NOW_MS, [NOW_MS - 5 * DAY]).end).toBe(NOW_MS + DAY);
+describe('clipPath', () => {
+  const points = [
+    { time: 0, value: 0 },
+    { time: 10, value: 1 },
+    { time: 20, value: 0 },
+  ];
+
+  it('stops a path at the edge, on its line', () => {
+    expect(clipPath(points, 5)).toEqual([
+      { time: 0, value: 0 },
+      { time: 5, value: 0.5 },
+    ]);
+    expect(clipPath(points, 10)).toEqual(points.slice(0, 2));
+    expect(clipPath(points, 30)).toEqual(points);
   });
 });
 

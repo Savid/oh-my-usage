@@ -47,15 +47,8 @@ export function AccountsPage(): JSX.Element {
   }
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
   const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
-  // One timeline for every lane: the history's week, now, and on to the furthest reset.
-  const span = timelineSpan(
-    charts.since,
-    now,
-    (list?.accounts ?? []).flatMap(account => {
-      const resetsAt = primaryLimit(account.limits)?.resetsAt;
-      return resetsAt ? [Date.parse(resetsAt)] : [];
-    })
-  );
+  // One timeline for every lane, on one scale: the history's week, now, and half a week ahead.
+  const span = timelineSpan(charts.since, now);
   const [cursor, setCursor] = useState<number>();
 
   return (

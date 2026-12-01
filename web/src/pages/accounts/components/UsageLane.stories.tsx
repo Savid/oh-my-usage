@@ -77,7 +77,8 @@ const meta = {
   args: {
     account: seatFixture,
     trends: trendsFixture.trends,
-    span: { start: NOW_MS - 7 * DAY, end: NOW_MS + 4 * DAY },
+    // As the page draws it: a week behind, half a week ahead, now two thirds across.
+    span: { start: NOW_MS - 7 * DAY, end: NOW_MS + 3.5 * DAY },
     now: NOW_MS,
     paused: false,
     forecast: forecastsFixture.forecasts[0],
@@ -252,7 +253,7 @@ export const CursorOnPaused: Story = {
 
 /** At the lane's end, on a narrow lane: the readout flips left and stays inside. */
 export const CursorAtTheEnd: Story = {
-  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 4 * DAY - HOUR },
+  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 3.5 * DAY - HOUR },
   decorators: [
     Story => (
       <div className="w-80">
@@ -261,6 +262,38 @@ export const CursorAtTheEnd: Story = {
     ),
   ],
   play: async ({ canvasElement }) => {
+    await expectClearReadout(canvasElement);
+  },
+};
+
+/**
+ * A short forecast side: the run-out and the reset fall past the edge, so
+ * each is pointed at from it, on its own line, nothing cut.
+ */
+export const BeyondTheEdge: Story = {
+  args: {
+    account: climbing,
+    trends: climbingTrends,
+    forecast: climbingForecast,
+    span: { start: NOW_MS - 2 * DAY, end: NOW_MS + DAY },
+    cursor: NOW_MS + DAY - HOUR,
+  },
+  decorators: [
+    Story => (
+      <div className="w-80">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByTestId('runout')).toHaveTextContent('■ out 1d 1h →');
+    const lane = canvasElement.querySelector<SVGSVGElement>('[data-testid="lane"]')!;
+    const view = lane.viewBox.baseVal;
+    for (const text of lane.querySelectorAll<SVGTextElement>('text')) {
+      if (text.getAttribute('opacity') === '0') continue;
+      const box = text.getBBox();
+      await expect(box.x >= 0 && box.x + box.width <= view.width, `"${text.textContent}" cut`).toBe(true);
+    }
     await expectClearReadout(canvasElement);
   },
 };

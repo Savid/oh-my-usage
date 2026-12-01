@@ -39,6 +39,20 @@ function pillAt(x: number, label: string, width: number): Span {
   return { left, right: left + size };
 }
 
+/**
+ * A pill moved off another it would land on: to the side it is on, or the
+ * other when that side has no room; where it is when neither has.
+ */
+function beside(pill: Span, other: Span, width: number): Span {
+  if (apart(pill, other)) return pill;
+  const size = pill.right - pill.left;
+  const right: Span = { left: other.right + GAP, right: other.right + GAP + size };
+  const left: Span = { left: other.left - GAP - size, right: other.left - GAP };
+  const fits = (at: Span): boolean => at.left >= 0 && at.right <= width;
+  const towards = pill.left + size / 2 >= (other.left + other.right) / 2 ? [right, left] : [left, right];
+  return towards.find(fits) ?? pill;
+}
+
 function Pill({
   at,
   label,
@@ -85,7 +99,8 @@ export function TimelineAxis({ span, now, cursor }: TimelineAxisProps): JSX.Elem
   const nowPill = pillAt(nowX, nowLabel, width);
   const pointed = cursor !== undefined && cursor >= span.start && cursor <= span.end ? cursor : undefined;
   const pointedLabel = pointed === undefined ? '' : formatDateTime(pointed);
-  const pointedPill = pointed === undefined ? undefined : pillAt(x(pointed), pointedLabel, width);
+  const pointedPill =
+    pointed === undefined ? undefined : beside(pillAt(x(pointed), pointedLabel, width), nowPill, width);
 
   const recorded = '◂ RECORDED';
   const recordedAt: Span = { left: nowPill.left - GAP - recorded.length * CHAR, right: nowPill.left - GAP };
