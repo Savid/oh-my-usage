@@ -24,6 +24,11 @@ passing through. One static binary with the UI built in.
   redraws the last hour by minute and the week by hour.
 - **Pause** (needs the broker): a button at the end of each account's row
   moves omp's traffic off it and back.
+- **Threads** (needs a gateway with the request log): the conversations
+  clients name, Amp threads and Claude Code sessions, on the Traffic page,
+  each with what it cost and how often it started over at the provider,
+  which writes its whole history to the cache again. Each opens on its
+  requests one by one, the restarts marked.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/traffic-dark.png" />
@@ -135,6 +140,13 @@ startup.
   no use, there is none; with only hours of it, it says only that it may run
   out. Pools of seats on different plans get no verdict.
   `-retention` below four weeks shortens what it learns from.
+- **Threads need the request log.** A stock omp gateway does not keep one;
+  [omp-patches](https://github.com/Savid/omp-patches) adds it
+  (`GET /v1/usage/requests`). Without it the Threads panel says so, and the
+  gateway is asked again every ten minutes. The gateway holds its last
+  10,000 requests in memory: what passes while oh-my-usage is stopped for
+  longer than that takes is in the traffic, not in any thread, and the panel
+  counts it.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
   saved Codex reset in omp also clears a pause.

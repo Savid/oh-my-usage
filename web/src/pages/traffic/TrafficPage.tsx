@@ -9,6 +9,8 @@ import { formatDateTime } from '@/lib/format';
 import { metricInfo, type Metric } from '@/lib/metrics';
 import { LiveTraffic } from '@/components/Data/LiveTraffic';
 import { TrafficClients } from './components/TrafficClients';
+import { TrafficThreads } from './components/TrafficThreads';
+import { useThreads } from './hooks/useThreads';
 import { TrafficWindowTile } from './components/TrafficWindowTile';
 import type { TrafficPageProps } from './TrafficPage.types';
 
@@ -17,16 +19,30 @@ import type { TrafficPageProps } from './TrafficPage.types';
  * does: under the mark, the traffic as it happens, large, with the switch that
  * picks what every chart on the page shows: tokens out or in, the share read
  * from a cache, the cost at API prices or requests. Then, each on a panel, the
- * last hour, day and week, the last hour by minute and the week by hour, and
- * who sent it.
+ * last hour, day and week, the last hour by minute and the week by hour, who
+ * sent it, and the conversations clients named, from the gateway's request log.
  */
 export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX.Element {
   const now = useNow();
   const traffic = useTraffic();
+  const threads = useThreads();
   const [own, setOwn] = useState<Metric>('output');
   const metric = chosen ?? own;
   const setMetric = onMetric ?? setOwn;
   const data = traffic.data;
+  // Threads are read from the gateway, not the broker: they show with or without one.
+  const threadsPanel = (
+    <Panel
+      title="Threads"
+      count={threads.data?.available ? threads.data.threads.length : undefined}
+      aside="last 7 days"
+      label="Threads, last 7 days"
+    >
+      <div className="px-4 py-3">
+        <TrafficThreads list={threads.data} pending={threads.isPending} failed={threads.isError} now={now} />
+      </div>
+    </Panel>
+  );
 
   if (traffic.isPending || !data || !data.available) {
     return (
@@ -53,6 +69,7 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
             The traffic shows once it answers.
           </Notice>
         )}
+        {!traffic.isPending && threadsPanel}
       </section>
     );
   }
@@ -110,6 +127,8 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
           <TrafficClients clients={data.clients} />
         </div>
       </Panel>
+
+      {threadsPanel}
     </section>
   );
 }

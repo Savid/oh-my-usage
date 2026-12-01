@@ -136,8 +136,16 @@ window, the main one in its provider's colour with its glow, a chip per line nam
 each midnight, and a table on request. Under the band, its saved resets and what it is.
 
 **The Traffic page** opens on the traffic as it happens, filling the band under the mark, with the switch that redraws
-every chart on the page. Then the last hour, day and week, the hour by minute, the week by hour and the clients, a panel
-each.
+every chart on the page. Then the last hour, day and week, the hour by minute, the week by hour, the clients and the
+threads, a panel each. The threads panel is read from the gateway, not the broker, so it shows without one; a gateway
+that keeps no request log is named in a sentence. Each thread is a line: its id leading to its page, when it was last at
+work, what it read and wrote to the cache, what it cost, and how often it started over at the provider, `▲ 2` in the
+warning colour, the one trouble a thread has; `0` stays quiet.
+
+**A thread's page** opens on the thread: its id, where its client shows it, its models and who sent it, what it cost as
+the large figure with its tokens beside it, and in a sentence whether it started over, under the mark when it did.
+Then its requests, oldest first: when each started, the model, how it went on (`+2 messages`, `by key`, `started`) and
+what it used; a request that started over is marked on a tinted line, its cache write in the warning colour.
 
 ## Before you change a page
 

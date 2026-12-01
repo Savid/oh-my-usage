@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TrafficRouteImport } from './routes/traffic'
 import { Route as AccountsAccountIdRouteImport } from './routes/accounts.$accountId'
+import { Route as ThreadsSourceThreadIdRouteImport } from './routes/threads.$source.$threadId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,50 @@ const AccountsAccountIdRoute = AccountsAccountIdRouteImport.update({
   path: '/accounts/$accountId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ThreadsSourceThreadIdRoute = ThreadsSourceThreadIdRouteImport.update({
+  id: '/threads/$source/$threadId',
+  path: '/threads/$source/$threadId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/threads/$source/$threadId': typeof ThreadsSourceThreadIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/threads/$source/$threadId': typeof ThreadsSourceThreadIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/threads/$source/$threadId': typeof ThreadsSourceThreadIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/traffic' | '/accounts/$accountId'
+  fullPaths:
+    '/' | '/traffic' | '/accounts/$accountId' | '/threads/$source/$threadId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/traffic' | '/accounts/$accountId'
-  id: '__root__' | '/' | '/traffic' | '/accounts/$accountId'
+  to: '/' | '/traffic' | '/accounts/$accountId' | '/threads/$source/$threadId'
+  id:
+    | '__root__'
+    | '/'
+    | '/traffic'
+    | '/accounts/$accountId'
+    | '/threads/$source/$threadId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   TrafficRoute: typeof TrafficRoute
   AccountsAccountIdRoute: typeof AccountsAccountIdRoute
+  ThreadsSourceThreadIdRoute: typeof ThreadsSourceThreadIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +98,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountsAccountIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/threads/$source/$threadId': {
+      id: '/threads/$source/$threadId'
+      path: '/threads/$source/$threadId'
+      fullPath: '/threads/$source/$threadId'
+      preLoaderRoute: typeof ThreadsSourceThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +112,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   TrafficRoute: TrafficRoute,
   AccountsAccountIdRoute: AccountsAccountIdRoute,
+  ThreadsSourceThreadIdRoute: ThreadsSourceThreadIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

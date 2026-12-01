@@ -3,6 +3,7 @@ import type {
   AccountList,
   ForecastList,
   Limit,
+  ThreadList,
   Traffic,
   TrafficCounts,
   TrafficSeries,
@@ -585,8 +586,49 @@ const showcaseForecasts: ForecastList = {
 };
 
 /** Everything the homepage asks for, answered with the showcase. */
+/** The conversations the clients named: Amp threads and a Claude Code session, one starting over now and then. */
+const showcaseThreads: ThreadList = {
+  available: true,
+  updatedAt: at(-4000),
+  missedRequests: 0,
+  threads: [
+    ['amp', 'T-01a2300a-e980-766e-9dad-8d2f52c11d1c', 'amp', ['claude-opus-5'], 3, 2 * MINUTE, 3 * HOUR, 388, 104.2],
+    ['amp', 'T-01a22ffb-e7e5-71a2-8584-756585deb631', 'amp', ['claude-opus-5'], 1, 9 * MINUTE, 50 * MINUTE, 141, 31.85],
+    [
+      'claude-code',
+      '3c1f7d2e-8a9b-4c6d-b5e4-f3a2b1c0d9e8',
+      'claude-code',
+      ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+      1,
+      40 * MINUTE,
+      5 * HOUR,
+      212,
+      18.6,
+    ],
+    ['amp', 'T-01a21d8b-4fd5-772a-b94a-52a7814b5b2f', 'amp', ['claude-opus-5', 'gpt-5.2'], 2, 6 * HOUR, DAY, 96, 12.4],
+  ].map(([source, threadId, app, models, newSessions, last, span, requests, costUsd]) => ({
+    source: source as string,
+    threadId: threadId as string,
+    app: app as string,
+    hostname: 'omp-key-proxy',
+    models: models as string[],
+    firstAt: at(-(last as number) - (span as number)),
+    lastAt: at(-(last as number)),
+    newSessions: newSessions as number,
+    counts: {
+      requests: requests as number,
+      inputTokens: (requests as number) * 10,
+      outputTokens: (requests as number) * 520,
+      cacheReadTokens: (requests as number) * 380_000,
+      cacheWriteTokens: (requests as number) * 4800 + ((newSessions as number) - 1) * 460_000,
+      costUsd: costUsd as number,
+    },
+  })),
+};
+
 export const showcaseHandlers = [
   http.get('/api/v1/config', () => HttpResponse.json(configFixture)),
+  http.get('/api/v1/threads', () => HttpResponse.json(showcaseThreads)),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),
   http.get('/api/v1/traffic', () => HttpResponse.json(showcaseTraffic)),
