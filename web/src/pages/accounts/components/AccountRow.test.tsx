@@ -69,18 +69,23 @@ describe('AccountRow', () => {
       '5 Hour: not reported',
       '7 Day Fable: 92% used, near its limit, resets in 21h',
     ]);
-    // Fable: its share, marked, in the colour of its state; it resets with the main window, so not when.
-    const label = lane.querySelector('[data-strip="anthropic:7d:fable"] text');
-    expect(label).toHaveTextContent(/^▲ Fable 92%$/);
-    expect(label).toHaveClass('fill-warn');
+    // Its name and share are read where the pointer is.
+    expect(screen.queryByTestId('strip-reading')).not.toBeInTheDocument();
   });
 
-  it('says when another window resets apart from the main one', () => {
+  it('reads the strips where the pointer is', () => {
+    render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
+
+    expect(screen.getByTestId('strip-reading')).toHaveTextContent(/^Fable \d+%$/);
+  });
+
+  it('hatches a spent window, and says when it resets', () => {
     render(<AccountRow {...base} account={pausedSeatFixture} />);
 
-    expect(screen.getByTestId('lane').querySelector('[data-strip="anthropic:5h"] text')).toHaveTextContent(
-      /^■ 5h 100% ↻ 2h$/
-    );
+    // Spent is a hatch as well as a colour.
+    const strip = screen.getByTestId('lane').querySelector('[data-strip="anthropic:5h"]')!;
+    expect(strip).toHaveAttribute('data-spent', 'true');
+    expect(strip.querySelector('rect[fill^="url(#"]')).not.toBeNull();
     const item = within(screen.getByRole('list', { name: 'Other windows' })).getAllByRole('listitem')[0]!;
     expect(item).toHaveTextContent(/resets in 2h$/);
   });

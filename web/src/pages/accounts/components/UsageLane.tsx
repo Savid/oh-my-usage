@@ -12,15 +12,16 @@ import type { UsageLaneProps } from './UsageLane.types';
 
 /** Room above the plot for the words that mark a moment: a reset, a run-out. */
 const TOP = 16;
+/** The tokens' spacing step, in CSS pixels: the strips are laid out in it. */
+const STEP = 4;
 /** Room under the plot. */
-const FOOT = 4;
-/** Each other window's strip: its height and the room it takes. */
-const STRIP = 4;
-const STRIP_PITCH = 12;
+const FOOT = STEP;
+/** Each other window's strip: one step high, one step apart, one step under the plot. */
+const STRIP = STEP;
+const STRIP_GAP = STEP;
+const STRIP_PITCH = STRIP + STRIP_GAP;
 /** At most this many other windows get a strip; any more are heard, and on the account's page. */
 const MAX_STRIPS = 3;
-/** Resets this close together end the same window, and are said once. */
-const SAME_RESET_MS = 3_600_000;
 /** A character of the small type and of the caption type, to tell whether words fit. */
 const MICRO_CHAR = 6.7;
 const CAPTION_CHAR = 7.3;
@@ -33,6 +34,15 @@ function beside(
   { gap = 4, char = MICRO_CHAR }: { gap?: number; char?: number } = {}
 ): { x: number; textAnchor: 'start' | 'end' } {
   return x + gap + text.length * char > width ? { x: x - gap, textAnchor: 'end' } : { x: x + gap, textAnchor: 'start' };
+}
+
+/** Words before a mark at `x`: to its left, or to its right when they would run off the lane's start. */
+function behind(
+  x: number,
+  text: string,
+  { gap = 4, char = MICRO_CHAR }: { gap?: number; char?: number } = {}
+): { x: number; textAnchor: 'start' | 'end' } {
+  return x - gap - text.length * char < 0 ? { x: x + gap, textAnchor: 'start' } : { x: x - gap, textAnchor: 'end' };
 }
 
 interface Scale {
@@ -110,14 +120,6 @@ function said(limit: Limit, projection: Projection, paused: boolean, now: number
   return `${name}: at this pace it stays clear of its limit.`;
 }
 
-/** How long until another window resets, when that is not when the main one does. */
-function apart(limit: Limit, mainReset: number | undefined, now: number): string | undefined {
-  if (limit.resetsAt === undefined) return undefined;
-  const resetsAt = Date.parse(limit.resetsAt);
-  if (resetsAt <= now || (mainReset !== undefined && Math.abs(resetsAt - mainReset) < SAME_RESET_MS)) return undefined;
-  return formatShort(resetsAt - now);
-}
-
 const severityWords: Record<ReturnType<typeof limitSeverity>, string> = {
   normal: '',
   warn: ', near its limit',
@@ -132,106 +134,89 @@ function saidWindow(limit: Limit, now: number): string {
   return `${name}: ${formatPercent(limit.usedFraction)} used${severityWords[limitSeverity(limit)]}${reset}`;
 }
 
-/** Another window as a thin strip under the lane: each stretch as deep as it was used. */
+/** Another window's share at a moment: recorded before now, where it stands after, nothing after its reset. */
+function stripAt(limit: Limit, points: readonly SparkPoint[], time: number, now: number): number | undefined {
+  if (time <= now) return valueAlong(points, time);
+  const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+  return resetsAt !== undefined && time >= resetsAt ? 0 : limit.usedFraction;
+}
+
+/**
+ * Another window as a thin strip under the lane: each stretch as deep as it
+ * was used, hatched in red where it was spent; ahead, where it stands now,
+ * faint, to a tick at its reset. Its name and share are read where the
+ * pointer is, and heard.
+ */
 function Strip({
   limit,
-  tag,
-  reset,
   points,
   row,
   scale,
   now,
   span,
   tone,
-  cursor,
+  spentFill,
 }: {
   limit: Limit;
-  /** Its name in a few letters. */
-  tag: string;
-  /** How long until it resets, when that is not when the main window does. */
-  reset?: string;
   points: readonly SparkPoint[];
   row: number;
   scale: Scale;
   now: number;
   span: Span;
   tone: ProviderTone;
-  cursor?: number;
+  /** The hatch that marks a spent stretch, so it never rests on colour alone. */
+  spentFill: string;
 }): JSX.Element {
   const used = limit.usedFraction ?? 0;
-  const severity = limitSeverity(limit);
-  const spent = severity === 'danger';
+  const spent = limitSeverity(limit) === 'danger';
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
   const until = Math.min(resetsAt ?? span.end, span.end);
   const nowX = scale.x(now);
-  const mark = spent ? '■ ' : severity === 'warn' ? '▲ ' : '';
-  const label = `${mark}${tag} ${formatPercent(used)}${reset ? ` ↻ ${reset}` : ''}`;
-  const at = cursor !== undefined && cursor <= now ? valueAlong(points, cursor) : undefined;
 
   return (
-    <g data-strip={limit.id}>
-      <rect x={0} y={row} width={nowX} height={STRIP} rx={STRIP / 2} className={tone.track} />
+    <g data-strip={limit.id} data-spent={spent || undefined}>
+      <rect x={0} y={row} width={nowX} height={STRIP} className={tone.track} />
       {points.slice(0, -1).map((point, index) => {
         const next = points[index + 1]!;
         const from = scale.x(point.time);
         const width = scale.x(next.time) - from;
         if (width <= 0 || point.value <= 0) return null;
-        return (
+        return point.value >= 1 ? (
+          <rect key={point.time} x={from} y={row} width={width + 0.5} height={STRIP} fill={spentFill} />
+        ) : (
           <rect
             key={point.time}
             x={from}
             y={row}
             width={width + 0.5}
             height={STRIP}
-            fillOpacity={point.value >= 1 ? 1 : Math.max(0.15, point.value)}
-            className={point.value >= 1 ? 'fill-danger' : tone.fill}
+            fillOpacity={Math.max(0.15, point.value)}
+            className={tone.fill}
           />
         );
       })}
-      {/* Ahead: where it stands now, faint, until it resets; then a tick. */}
-      {until > now && (
-        <rect
-          x={nowX}
-          y={row}
-          width={scale.x(until) - nowX}
-          height={STRIP}
-          fillOpacity={spent ? 0.6 : Math.max(0.12, used * 0.45)}
-          className={spent ? 'fill-danger' : tone.fill}
-        />
-      )}
+      {until > now &&
+        (spent ? (
+          <rect x={nowX} y={row} width={scale.x(until) - nowX} height={STRIP} fill={spentFill} />
+        ) : (
+          <rect
+            x={nowX}
+            y={row}
+            width={scale.x(until) - nowX}
+            height={STRIP}
+            fillOpacity={Math.max(0.12, used * 0.45)}
+            className={tone.fill}
+          />
+        ))}
       {resetsAt !== undefined && resetsAt <= span.end && resetsAt > now && (
         <line
           x1={scale.x(resetsAt)}
           x2={scale.x(resetsAt)}
-          y1={row - 2}
-          y2={row + STRIP + 2}
+          y1={row}
+          y2={row + STRIP}
           strokeWidth="1.5"
           className="stroke-muted"
         />
-      )}
-      <text
-        x={nowX + 8}
-        y={row + STRIP / 2}
-        dominantBaseline="central"
-        {...haloProps}
-        className={clsx(
-          'stroke-raised text-micro',
-          spent ? 'fill-danger' : severity === 'warn' ? 'fill-warn' : 'fill-muted'
-        )}
-      >
-        {label}
-      </text>
-      {at !== undefined && cursor !== undefined && (
-        <text
-          x={scale.x(cursor) - 6}
-          y={row + STRIP / 2}
-          dominantBaseline="central"
-          textAnchor="end"
-          {...haloProps}
-          className="fill-foreground stroke-surface text-micro tabular-nums"
-        >
-          {formatPercent(at)}
-        </text>
       )}
     </g>
   );
@@ -284,6 +269,7 @@ export function UsageLane({
   const windows = view.limits.map(entry => entry.limit).filter(limit => limit !== primary);
   const others = windows.filter(limit => limit.usedFraction !== undefined).slice(0, MAX_STRIPS);
   const bottom = height - FOOT - others.length * STRIP_PITCH;
+  const stripRow = (index: number): number => bottom + STRIP_GAP + index * STRIP_PITCH;
   const scale = scaleFor(span, width, TOP, bottom);
   const nowX = scale.x(now);
 
@@ -323,6 +309,18 @@ export function UsageLane({
           ? valueAlong(projection.points, cursorIn)
           : undefined;
 
+  // Where the pointer is, each strip's name and share, on one line over the strips.
+  const stripReading =
+    cursorIn === undefined
+      ? undefined
+      : others
+          .map(limit => {
+            const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
+            return value === undefined ? undefined : `${shortTag(limit, primary)} ${formatPercent(value)}`;
+          })
+          .filter(Boolean)
+          .join(' · ');
+
   const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width === 0) return;
@@ -336,7 +334,7 @@ export function UsageLane({
   );
 
   return (
-    <div ref={box} className="relative size-full min-h-20 lg:min-h-24">
+    <div ref={box} className="relative size-full min-h-16 lg:min-h-20">
       {/* What the drawing says, for a screen reader: every window with its share and reset, where the
           main one is heading, and a saved reset that must be spent. */}
       <div className="sr-only">
@@ -558,15 +556,13 @@ export function UsageLane({
           <Strip
             key={limit.id}
             limit={limit}
-            tag={shortTag(limit, primary)}
-            reset={apart(limit, resetsAt, now)}
             points={recorded(trends, account.id, limit, span, now)}
-            row={bottom + 6 + index * STRIP_PITCH}
+            row={stripRow(index)}
             scale={scale}
             now={now}
             span={span}
             tone={tone}
-            cursor={cursorIn}
+            spentFill={`url(#${id}-dead)`}
           />
         ))}
 
@@ -643,6 +639,18 @@ export function UsageLane({
               </>
             )}
           </g>
+        )}
+
+        {cursorIn !== undefined && stripReading && (
+          <text
+            data-testid="strip-reading"
+            {...behind(scale.x(cursorIn), stripReading, { gap: 8 })}
+            y={bottom - STEP}
+            {...haloProps}
+            className={clsx('fill-muted text-micro tabular-nums', cursorIn > now ? 'stroke-raised' : 'stroke-surface')}
+          >
+            {stripReading}
+          </text>
         )}
 
         {/* The whole lane is the hover target: the pointer finds a moment, never a line. */}
