@@ -254,8 +254,9 @@ paths:
       description: >-
         The requests in the gateway's request log over a stretch of time, in
         steps, grouped by the session a client named or by the client that
-        sent them: the four costliest groups each with their own series, the
-        rest added up as one, and the 25 costliest listed with their totals.
+        sent them: the costliest groups (four, or `top`) each with their own
+        series, the rest added up as one, and the 64 costliest listed with
+        their totals.
         `live` is the last ten minutes by five seconds, `hour` the last hour
         by minute, `day` the last day by quarter hour, `week` the last week
         by hour; the last step is the one still filling. A request counts in
@@ -277,6 +278,15 @@ paths:
             type: string
             enum: [live, hour, day, week]
         - $ref: '#/components/parameters/AccountFilter'
+        - name: top
+          in: query
+          description: >-
+            How many of the costliest groups to draw on their own, each with
+            its series; the rest are added up as one. Defaults to 4.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 64
       responses:
         '200':
           description: The breakdown.
@@ -1164,13 +1174,14 @@ components:
         groups:
           type: array
           description: >-
-            The four costliest groups, costliest first, each with its series;
-            then, when there are more, the rest added up as one (`other`).
+            The costliest groups (four, or `top`), costliest first, each with
+            its series; then, when there are more, the rest added up as one
+            (`other`).
           items:
             $ref: '#/components/schemas/BreakdownGroup'
         rows:
           type: array
-          description: The 25 costliest groups over the whole stretch, costliest first.
+          description: The 64 costliest groups over the whole stretch, costliest first.
           items:
             $ref: '#/components/schemas/BreakdownRow'
     BreakdownKey:
@@ -1197,7 +1208,7 @@ components:
       properties:
         other:
           type: boolean
-          description: Whether this is the groups past the top four added up.
+          description: Whether this is the groups past the top added up.
         key:
           $ref: '#/components/schemas/BreakdownKey'
         counts:

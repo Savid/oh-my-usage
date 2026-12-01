@@ -42,6 +42,8 @@ export interface GroupedSeries {
 
 // Written out in full: Tailwind compiles only the class names it can read here.
 // A series colour has no track of its own, so its glow is the colour, drawn faint.
+// The first four stay apart for colour-blind readers; then a rainbow, starting
+// again past the last, so as many sessions as are at once each wear a colour.
 const SERIES_TONES: readonly ProviderTone[] = [
   {
     icon: 'text-series-1',
@@ -75,6 +77,166 @@ const SERIES_TONES: readonly ProviderTone[] = [
     glow: 'text-series-4',
     glowOpacity: 0.35,
   },
+  {
+    icon: 'text-series-5',
+    fill: 'fill-series-5',
+    track: 'fill-raised',
+    line: 'stroke-series-5',
+    glow: 'text-series-5',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-6',
+    fill: 'fill-series-6',
+    track: 'fill-raised',
+    line: 'stroke-series-6',
+    glow: 'text-series-6',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-7',
+    fill: 'fill-series-7',
+    track: 'fill-raised',
+    line: 'stroke-series-7',
+    glow: 'text-series-7',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-8',
+    fill: 'fill-series-8',
+    track: 'fill-raised',
+    line: 'stroke-series-8',
+    glow: 'text-series-8',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-9',
+    fill: 'fill-series-9',
+    track: 'fill-raised',
+    line: 'stroke-series-9',
+    glow: 'text-series-9',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-10',
+    fill: 'fill-series-10',
+    track: 'fill-raised',
+    line: 'stroke-series-10',
+    glow: 'text-series-10',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-11',
+    fill: 'fill-series-11',
+    track: 'fill-raised',
+    line: 'stroke-series-11',
+    glow: 'text-series-11',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-12',
+    fill: 'fill-series-12',
+    track: 'fill-raised',
+    line: 'stroke-series-12',
+    glow: 'text-series-12',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-13',
+    fill: 'fill-series-13',
+    track: 'fill-raised',
+    line: 'stroke-series-13',
+    glow: 'text-series-13',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-14',
+    fill: 'fill-series-14',
+    track: 'fill-raised',
+    line: 'stroke-series-14',
+    glow: 'text-series-14',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-15',
+    fill: 'fill-series-15',
+    track: 'fill-raised',
+    line: 'stroke-series-15',
+    glow: 'text-series-15',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-16',
+    fill: 'fill-series-16',
+    track: 'fill-raised',
+    line: 'stroke-series-16',
+    glow: 'text-series-16',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-17',
+    fill: 'fill-series-17',
+    track: 'fill-raised',
+    line: 'stroke-series-17',
+    glow: 'text-series-17',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-18',
+    fill: 'fill-series-18',
+    track: 'fill-raised',
+    line: 'stroke-series-18',
+    glow: 'text-series-18',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-19',
+    fill: 'fill-series-19',
+    track: 'fill-raised',
+    line: 'stroke-series-19',
+    glow: 'text-series-19',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-20',
+    fill: 'fill-series-20',
+    track: 'fill-raised',
+    line: 'stroke-series-20',
+    glow: 'text-series-20',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-21',
+    fill: 'fill-series-21',
+    track: 'fill-raised',
+    line: 'stroke-series-21',
+    glow: 'text-series-21',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-22',
+    fill: 'fill-series-22',
+    track: 'fill-raised',
+    line: 'stroke-series-22',
+    glow: 'text-series-22',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-23',
+    fill: 'fill-series-23',
+    track: 'fill-raised',
+    line: 'stroke-series-23',
+    glow: 'text-series-23',
+    glowOpacity: 0.35,
+  },
+  {
+    icon: 'text-series-24',
+    fill: 'fill-series-24',
+    track: 'fill-raised',
+    line: 'stroke-series-24',
+    glow: 'text-series-24',
+    glowOpacity: 0.35,
+  },
 ];
 
 /** The rest added up: grey, so it reads as the remainder and never as one of the named. */
@@ -96,22 +258,51 @@ export function groupName(key: BreakdownKey, by: GroupBy): { name: string; detai
   return { name: shortSessionId(key.sessionId), detail: sessionSourceName(key.source ?? '') };
 }
 
-/** A group of a breakdown, as the charts show it. */
-export function chartGroup(key: BreakdownKey, by: GroupBy, index: number, other = false): ChartGroup {
+/** How many groups the charts ask to draw on their own: every session at once, near enough. */
+export const DRAWN_GROUPS = 48;
+
+/** Where a group's colour falls in the series, from its key alone, so it wears the same one in every view. */
+function colourOf(key: BreakdownKey): number {
+  let hash = 2166136261;
+  for (const char of JSON.stringify(key)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return (hash >>> 0) % SERIES_TONES.length;
+}
+
+/**
+ * Each group's colour, costliest first: its own, or, when one before it
+ * already wears that, the next free one, so no two drawn together look alike
+ * until every colour is taken.
+ */
+function colours(keys: readonly BreakdownKey[]): number[] {
+  const taken = new Set<number>();
+  return keys.map(key => {
+    let colour = colourOf(key);
+    while (taken.has(colour) && taken.size < SERIES_TONES.length) colour = (colour + 1) % SERIES_TONES.length;
+    taken.add(colour);
+    return colour;
+  });
+}
+
+/**
+ * A group of a breakdown, as the charts show it: keyed by its place, coloured
+ * by `colour` (its place, unless given), or the rest added up, in grey.
+ */
+export function chartGroup(key: BreakdownKey, by: GroupBy, index: number, other = false, colour = index): ChartGroup {
   if (other) return { key: 'other', name: 'Other', detail: 'the rest', tone: OTHER_TONE, other: true };
   const { name, detail } = groupName(key, by);
   return {
     key: `group-${index}`,
     name,
     detail,
-    tone: SERIES_TONES[index % SERIES_TONES.length] ?? OTHER_TONE,
+    tone: SERIES_TONES[colour % SERIES_TONES.length] ?? OTHER_TONE,
     session: key.sessionId && key.source ? { source: key.source, sessionId: key.sessionId } : undefined,
   };
 }
 
 /** A breakdown of the request log, as a series by group the charts can draw. */
 export function breakdownSeries(data: Breakdown, by: GroupBy): GroupedSeries {
-  const groups = data.groups.map((group, index) => chartGroup(group.key, by, index, group.other));
+  const hues = colours(data.groups.map(group => group.key));
+  const groups = data.groups.map((group, index) => chartGroup(group.key, by, index, group.other, hues[index]));
   return {
     series: {
       start: data.start,

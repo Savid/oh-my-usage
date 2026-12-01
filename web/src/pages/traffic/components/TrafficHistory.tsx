@@ -59,7 +59,7 @@ function byProvider(traffic: Traffic, range: HistoryRange): { grouped: GroupedSe
 
 /**
  * The traffic over a stretch of time as bars, broken down by session, client
- * or provider, the four costliest each in a colour and the rest in grey, with
+ * or provider, each in a colour of its own (past 48, the rest in grey), with
  * its legend under it as a table of every group in the stretch. Picking a
  * line of the table draws that group alone. Sessions and clients are read
  * from the gateway's request log, which holds the hour by minute, the day by

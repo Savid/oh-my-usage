@@ -8,7 +8,7 @@ passing through. One static binary with the UI built in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/accounts-dark.png" />
-  <img src="docs/screenshots/accounts-light.png" alt="The accounts page: a line of figures for the fleet, a band with a total for each provider beside the gateway's live traffic, and a band for each account drawn over its last seven days, with its other windows drawn in its chart" width="800" />
+  <img src="docs/screenshots/accounts-light.png" alt="The accounts page: each provider's pool beside the gateway's live traffic by session, every session in its own colour, then a lane for each account over its last seven days and the forecast ahead, with when each resets and which are blocked or paused" width="800" />
 </picture>
 
 - **Accounts**: every account the gateway reports on one shared timeline: a
@@ -37,7 +37,7 @@ passing through. One static binary with the UI built in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/traffic-dark.png" />
-  <img src="docs/screenshots/traffic-light.png" alt="The Traffic page: the live traffic with its switch, the last hour, day and week by provider, the last hour by minute, the last week by hour, and the clients" width="800" />
+  <img src="docs/screenshots/traffic-light.png" alt="The Traffic page: the live traffic by session with a moment pinned and every session at it listed, the last hour, day and week, the history by session with its table, and the sessions of the last week" width="800" />
 </picture>
 
 ## Install

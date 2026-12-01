@@ -14,7 +14,7 @@ const numberColumns = ['Requests', 'In', 'Out', 'Cached', 'API value'];
  * its mark, its requests, the tokens it sent and got back, the share the cache
  * served and what it cost against the whole. A group the chart draws on its
  * own can be picked to show it alone, and picked again to show all; one past
- * the top four is part of Other. A session leads to its page.
+ * those drawn is part of Other. A session leads to its page.
  */
 export function TrafficLegend({ rows, noun, isolated, onIsolate }: TrafficLegendProps): JSX.Element {
   if (rows.length === 0) {
@@ -116,9 +116,7 @@ export function TrafficLegend({ rows, noun, isolated, onIsolate }: TrafficLegend
         </table>
       </div>
       <p className="text-micro text-muted">
-        {isolated === undefined
-          ? 'Pick one of the first four to draw it alone; the rest are drawn as Other.'
-          : 'Drawing one alone: pick it again to draw them all.'}
+        {isolated === undefined ? 'Pick one to draw it alone.' : 'Drawing one alone: pick it again to draw them all.'}
       </p>
     </div>
   );

@@ -17,8 +17,12 @@ describe('TrafficSessions', () => {
     ).toEqual(['Session', 'Last', 'Requests', 'Peak context', 'Cache hit', 'Cache write', 'Restarts', 'API value']);
 
     const amp = within(rows[1]!);
-    expect(amp.getByRole('rowheader')).toHaveTextContent('T-01a22ffc-571c… Amp');
-    expect(amp.getByRole('link', { name: 'T-01a22ffc-571c…' })).toHaveAttribute(
+    // Shortened, and whole for a wide screen: the stylesheet shows one, a test without it reads both.
+    const id = amp.getByRole('rowheader');
+    expect(id.querySelector('.xl\\:hidden')).toHaveTextContent(/^T-01a22ffc-571c…$/);
+    expect(id.querySelector('.xl\\:inline')).toHaveTextContent(/^T-01a22ffc-571c-7628-8229-fd8109e1a25f$/);
+    expect(id).toHaveTextContent(/ Amp$/);
+    expect(amp.getByRole('link', { name: /^T-01a22ffc-571c…/ })).toHaveAttribute(
       'href',
       '/sessions/amp/T-01a22ffc-571c-7628-8229-fd8109e1a25f'
     );
@@ -33,7 +37,7 @@ describe('TrafficSessions', () => {
     ]);
 
     // A conversation that never started over says so quietly.
-    expect(within(rows[2]!).getByRole('rowheader')).toHaveTextContent('8f4c2a7e-1b3… Claude Code');
+    expect(within(rows[2]!).getByRole('rowheader')).toHaveTextContent(/^8f4c2a7e-1b3….* Claude Code$/);
     expect(within(rows[2]!).getAllByRole('cell')[5]).toHaveTextContent(/^0$/);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

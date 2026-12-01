@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	// breakdownTop is how many groups a breakdown draws on their own.
+	// breakdownTop is how many groups a breakdown draws on their own, unless
+	// asked for more.
 	breakdownTop = 4
 	// breakdownRows is how many groups a breakdown lists.
-	breakdownRows = 25
+	breakdownRows = 64
 )
 
 // breakdownRanges are the stretches of time a breakdown covers: how long a
@@ -73,7 +74,7 @@ func (a *operations) GetBreakdown(ctx context.Context, params rest.GetBreakdownP
 		return nil, err
 	}
 
-	ranked := requests.Rank(cells, window.steps, breakdownTop, breakdownRows)
+	ranked := requests.Rank(cells, window.steps, params.Top.Or(breakdownTop), breakdownRows)
 
 	for _, g := range ranked.Groups {
 		group := rest.BreakdownGroup{Other: g.Other, Counts: counts(g.Total), Series: breakdownSeries(g.Series)}

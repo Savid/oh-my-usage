@@ -53,7 +53,7 @@ describe('breakdown', () => {
       'other',
     ]);
     expect(grouped.series.providers[0]!.costUsd).toEqual(data.groups[0]!.series.costUsd);
-    expect(toneLookup(grouped.groups)('group-2').icon).toBe('text-series-3');
+    expect(toneLookup(grouped.groups)('group-2').icon).toBe(grouped.groups[2]!.tone.icon);
     // A key it does not know is a provider's.
     expect(toneLookup(grouped.groups)('anthropic').icon).toBe('text-anthropic');
   });
@@ -76,5 +76,21 @@ describe('breakdown', () => {
     expect(alone.groups).toHaveLength(1);
     expect(onlyGroup(grouped, undefined)).toBe(grouped);
     expect(onlyGroup(grouped, 'gone')).toBe(grouped);
+  });
+
+  it('colours a session by who it is, the same in every view, and no two drawn together alike', () => {
+    const colourOf = (data: ReturnType<typeof buildBreakdown>, sessionId: string): string | undefined => {
+      const grouped = breakdownSeries(data, 'session');
+      const index = data.groups.findIndex(group => group.key.sessionId === sessionId);
+      return grouped.groups[index]?.tone.icon;
+    };
+    const live = buildBreakdown('session', 'live', undefined, 48);
+    const week = buildBreakdown('session', 'week', undefined, 48);
+    for (const group of live.groups.filter(entry => entry.key.sessionId)) {
+      expect(colourOf(week, group.key.sessionId!)).toBe(colourOf(live, group.key.sessionId!));
+    }
+
+    const icons = breakdownSeries(live, 'session').groups.map(group => group.tone.icon);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 });
