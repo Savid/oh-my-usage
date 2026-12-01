@@ -72,6 +72,17 @@ function before(x: number, y: number, text: string, gap = 4): Placed {
 }
 
 /**
+ * The readout's parts after its figure, dropped from the end until the whole
+ * line fits `room`. Without a figure, the first part stays whatever its length.
+ */
+function fitting(main: string | undefined, parts: readonly string[], room: number): string[] {
+  const kept = [...parts];
+  const length = (): number => [main, ...kept].filter(Boolean).join(' · ').length * MICRO_CHAR;
+  while (kept.length > (main ? 0 : 1) && length() > room) kept.pop();
+  return kept;
+}
+
+/**
  * Where the pointer's readout goes: beside the crosshair, flipped to its left
  * near the lane's end, above or below the point it reads, whichever has more
  * room, and always inside the lane.
@@ -410,7 +421,13 @@ export function UsageLane({
       ? `${formatPercent(low)}–${formatPercent(high)}`
       : undefined;
   const basisNote = cursorIn !== undefined && cursorIn > now && path && reading !== undefined ? path.basis : undefined;
-  const extras = [range, ...strips, basisNote].filter((part): part is string => part !== undefined);
+  // On a narrow lane the readout sheds what matters least first (the basis, then the other
+  // windows, then the band) until it fits; the figure always stays, and all of it is heard.
+  const extras = fitting(
+    main,
+    [range, ...strips, basisNote].filter((part): part is string => part !== undefined),
+    width - 2 * READOUT_PAD
+  );
   const readoutText = [main, ...extras].filter(Boolean).join(' · ');
   const readout =
     cursorIn === undefined || readoutText === ''
