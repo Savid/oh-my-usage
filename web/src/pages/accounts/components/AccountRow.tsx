@@ -5,7 +5,8 @@ import type { Account } from '@/api';
 import { StatusBadge } from '@/components/Feedback/StatusBadge';
 import type { StatusTone } from '@/components/Feedback/StatusBadge/StatusBadge.types';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
-import { accountTitle, limitSeverity, primaryLimit, resetOutlook, type LimitSeverity } from '@/lib/accounts';
+import { ResetIcon } from '@/components/Data/ResetIcon';
+import { accountTitle, limitSeverity, limitTag, primaryLimit, resetOutlook, type LimitSeverity } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
 import { usePause } from '@/pages/accounts/hooks/usePause';
@@ -150,6 +151,30 @@ export function AccountRow({
   const marked = severityMarks[severity];
   const pausable = controls && account.pausable;
   const view = viewAccount(account, trends, now);
+  // An email reads in two: who on the first line, where on the second, so neither is cut short.
+  const title = accountTitle(account);
+  const at = account.email ? title.indexOf('@') : -1;
+  const [who, where] = at > 0 ? [title.slice(0, at), title.slice(at)] : [title, undefined];
+  // When the main window resets, and any other that is spent now: the one that holds the account back.
+  // A blocked account's state already says when it is let go, so it names no reset.
+  const blocked = !paused && account.blockedUntil !== undefined && Date.parse(account.blockedUntil) > now;
+  const resetIn = (limit: (typeof account.limits)[number]): number | undefined => {
+    const time = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+    return time !== undefined && time > now ? time - now : undefined;
+  };
+  const resets = (
+    blocked
+      ? []
+      : [
+          ...(primary ? [{ limit: primary, hit: (primary.usedFraction ?? 0) >= 1 }] : []),
+          ...account.limits
+            .filter(limit => limit !== primary && (limit.usedFraction ?? 0) >= 1)
+            .map(limit => ({ limit, hit: true })),
+        ]
+  ).flatMap(({ limit, hit }) => {
+    const left = resetIn(limit);
+    return left === undefined ? [] : [{ key: limit.id, tag: limitTag(limit), left, hit }];
+  });
   // The second look, on hover over the name: who it is beyond its name, its saved resets and its pace.
   const details = [
     about(account),
@@ -201,25 +226,46 @@ export function AccountRow({
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2 text-muted">
             <ProviderIcon provider={account.provider} size="md" />
-            <h3 id={headingId} className="min-w-0 truncate text-title font-semibold text-foreground">
+            <h3 id={headingId} className="min-w-0 text-title text-foreground">
               <Link
                 to="/accounts/$accountId"
                 params={{ accountId: account.id }}
                 title={details || undefined}
-                className="underline-offset-4 hover:underline"
+                className="flex min-w-0 flex-col underline-offset-4 hover:underline"
               >
-                {accountTitle(account)}
+                {/* Drawn in two, heard whole: stacked, the parts would be read with a space between. */}
+                <span aria-hidden="true" className="flex min-w-0 flex-col">
+                  <span className="truncate font-semibold">{who}</span>
+                  {where && <span className="truncate text-caption text-muted">{where}</span>}
+                </span>
+                <span className="sr-only">{title}</span>
               </Link>
             </h3>
           </div>
-          {/* Under the name, only what the lane cannot draw: a state other than taking work, and old usage. */}
-          {(stateTone !== 'ok' || old) && (
-            <div className="flex min-w-0 items-center gap-2 pl-7 text-caption text-muted">
+          {/* Under the name, what the lane cannot draw: a state other than taking work, when the main window
+              resets and any spent window with it, and old usage. */}
+          {(stateTone !== 'ok' || old || resets.length > 0) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-7 text-caption text-muted">
               {stateTone !== 'ok' && (
                 <span className="shrink-0">
                   <StatusBadge tone={stateTone}>{label}</StatusBadge>
                 </span>
               )}
+              {resets.map(reset => (
+                <span
+                  key={reset.key}
+                  data-testid="row-reset"
+                  className={clsx(
+                    'flex shrink-0 items-center gap-1 text-micro tabular-nums',
+                    reset.hit && 'font-semibold text-danger'
+                  )}
+                >
+                  {reset.tag}
+                  <ResetIcon />
+                  <span className="sr-only">resets in</span>
+                  {formatShort(reset.left)}
+                </span>
+              ))}
               {old && <span className="truncate">{old}</span>}
             </div>
           )}

@@ -50,12 +50,34 @@ describe('AccountRow', () => {
     expect(within(row).queryByText('active')).not.toBeInTheDocument();
   });
 
-  it('says nothing under the name that its lane draws', () => {
+  it('reads its email in two, and says under it when the main window resets', () => {
     render(<AccountRow {...base} account={seatFixture} />);
 
-    const heading = screen.getByRole('heading', { level: 3 });
-    const gutter = heading.closest('article')!.firstElementChild!;
-    expect(gutter).not.toHaveTextContent(/resets in|7 Day|Fable|left/);
+    // Who, then where, each on a line, so neither is cut short; heard as the whole address.
+    const heading = screen.getByRole('heading', { level: 3, name: 'one@example.com' });
+    expect([...heading.querySelectorAll('[aria-hidden] > span')].map(part => part.textContent)).toEqual([
+      'one',
+      '@example.com',
+    ]);
+    // The week resets in 21h; no other window is spent, so none is named.
+    expect(screen.getAllByTestId('row-reset').map(reset => reset.textContent)).toEqual(['7dresets in21h']);
+    expect(screen.getByTestId('row-reset')).not.toHaveClass('text-danger');
+  });
+
+  it('names no reset when the account is blocked: its state says when it is let go', () => {
+    render(<AccountRow {...base} account={{ ...seatFixture, blockedUntil: at(11 * 3_600_000) }} />);
+
+    expect(screen.getByText(/^Blocked 11h$/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('row-reset')).not.toBeInTheDocument();
+  });
+
+  it('names a spent window beside the main one, with when it resets, in the danger colour', () => {
+    render(<AccountRow {...base} account={pausedSeatFixture} />);
+
+    const resets = screen.getAllByTestId('row-reset');
+    const spent = resets.find(reset => reset.textContent?.startsWith('5h'));
+    expect(spent).toHaveClass('text-danger');
+    expect(spent).toHaveTextContent(/^5hresets in\d/);
   });
 
   it('draws the other windows as strips at the foot of its lane, and says every one', () => {
