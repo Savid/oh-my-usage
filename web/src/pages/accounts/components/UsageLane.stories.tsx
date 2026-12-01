@@ -237,7 +237,7 @@ async function expectClearReadout(canvasElement: HTMLElement): Promise<void> {
 export const CursorOnRunOut: Story = {
   args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 25 * HOUR },
   play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByTestId('readout')).toHaveTextContent(/^100% forecast/);
+    await expect(canvas.getByTestId('readout')).toHaveTextContent(/^100% out/);
     await expectClearReadout(canvasElement);
   },
 };
@@ -251,9 +251,28 @@ export const CursorOnPaused: Story = {
   },
 };
 
-/** At the lane's end, on a narrow lane: the readout flips left and stays inside. */
+/** A week that resets past the lane's end, climbing slowly: a forecast all the way across. */
+const slowWeek: Account = {
+  ...climbing,
+  limits: [{ id: 'codex:7d', label: '7 days', usedFraction: 0.5, resetsAt: at(100 * HOUR), windowSeconds: 7 * 86_400 }],
+};
+const slowForecast = buildForecast({
+  accountId: strayFixture.id,
+  limitId: 'codex:7d',
+  used: 0.5,
+  perHour: 0.004,
+  resetsIn: 100 * HOUR,
+});
+
+/** At the lane's end, on a narrow lane, pinned: the readout flips left and stays inside. */
 export const CursorAtTheEnd: Story = {
-  args: { account: climbing, trends: climbingTrends, forecast: climbingForecast, cursor: NOW_MS + 3.5 * DAY - HOUR },
+  args: {
+    account: slowWeek,
+    trends: climbingTrends,
+    forecast: slowForecast,
+    cursor: NOW_MS + 3.5 * DAY - HOUR,
+    pinned: true,
+  },
   decorators: [
     Story => (
       <div className="w-80">

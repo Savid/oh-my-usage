@@ -42,13 +42,36 @@ describe('UsageLane', () => {
     expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast$/);
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} pinned />);
     expect(readoutLines()).toEqual([
-      expect.stringMatching(/^80% forecast · \d+%–\d+%$/),
-      '5h — · Fable 92%',
+      // Each window with how long from the moment until it resets.
+      expect.stringMatching(/^80% forecast · \d+%–\d+% · ↻ 11h$/),
+      '5h — · Fable 92% ↻ 11h',
       'based on 4 wk',
     ]);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={span.end + HOUR} />);
     expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+  });
+
+  it('reads a window forecast to run out as all of it, out, until it resets', () => {
+    // Half used, two points an hour: out in 25h, 25h before it resets.
+    render(<UsageLane {...base} account={codex} forecast={codexForecast(0.02)} cursor={NOW_MS + 30 * HOUR} />);
+
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^100% out$/);
+  });
+
+  it('knows nothing of another window past its reset, and does not call it empty', () => {
+    const fiveHour = { id: 'codex:5h', label: '5 hours', usedFraction: 0.4, resetsAt: at(2 * HOUR) };
+    const account = { ...codex, limits: [week, fiveHour] };
+    const { rerender } = render(<UsageLane {...base} account={account} cursor={NOW_MS + HOUR} pinned />);
+    expect(readoutLines()).toContain('5h 40% ↻ 60m');
+
+    // With a figure beside it, it is said unknown; with nothing known at all, there is no card.
+    rerender(
+      <UsageLane {...base} account={account} forecast={codexForecast(0.001)} cursor={NOW_MS + 3 * HOUR} pinned />
+    );
+    expect(readoutLines()).toContain('5h —');
+    rerender(<UsageLane {...base} account={account} cursor={NOW_MS + 3 * HOUR} pinned />);
+    expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
   it('says where the window is heading to a screen reader', () => {

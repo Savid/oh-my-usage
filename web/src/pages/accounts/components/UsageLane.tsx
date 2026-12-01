@@ -252,8 +252,9 @@ function saidWindow(limit: Limit, now: number): string {
 /** Another window's share at a moment: recorded before now, where it stands after, nothing after its reset. */
 function stripAt(limit: Limit, points: readonly SparkPoint[], time: number, now: number): number | undefined {
   if (time <= now) return valueAlong(points, time);
+  // Ahead, it stands where it is now until it resets; past that nothing is known of it.
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
-  return resetsAt !== undefined && time >= resetsAt ? 0 : limit.usedFraction;
+  return resetsAt !== undefined && time >= resetsAt ? undefined : limit.usedFraction;
 }
 
 /**
@@ -416,14 +417,19 @@ export function UsageLane({
   const day = bars.filter(bar => bar.time >= now - 86_400_000).reduce((total, bar) => total + bar.requests, 0);
 
   const cursorIn = cursor !== undefined && cursor >= span.start && cursor <= span.end ? cursor : undefined;
+  // From when it is spent (or forecast to be) to its reset, the window reads as all of it, out.
+  const out =
+    cursorIn !== undefined && cursorIn > now && deadFrom !== undefined && cursorIn >= deadFrom && cursorIn < deadTo;
   const reading =
     cursorIn === undefined
       ? undefined
-      : cursorIn <= now
-        ? valueAlong(past, cursorIn)
-        : path
-          ? valueAlong(path.points, cursorIn)
-          : undefined;
+      : out
+        ? 1
+        : cursorIn <= now
+          ? valueAlong(past, cursorIn)
+          : path
+            ? valueAlong(path.points, cursorIn)
+            : undefined;
   const band =
     cursorIn !== undefined && cursorIn > now && path
       ? [valueAlong(path.p10, cursorIn), valueAlong(path.p90, cursorIn)]
@@ -433,7 +439,15 @@ export function UsageLane({
   const main =
     reading === undefined
       ? undefined
-      : `${formatPercent(reading)}${cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+      : `${formatPercent(reading)}${out ? ' out' : cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+  // Ahead of now, how long from the moment read until a window resets: what is known of its
+  // reset is where it is now, so the past has none.
+  const resetFrom = (limit: Limit | undefined): string | undefined => {
+    const resetsAt = limit?.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+    return cursorIn === undefined || cursorIn <= now || resetsAt === undefined || resetsAt <= cursorIn
+      ? undefined
+      : `↻ ${formatShort(resetsAt - cursorIn)}`;
+  };
   // Each other window at the moment, drawn or not; one with nothing recorded then still says
   // so, so an account's windows always read side by side.
   const strips =
@@ -444,6 +458,7 @@ export function UsageLane({
           return {
             known: value !== undefined,
             text: `${shortTag(limit, primary)} ${value === undefined ? '—' : formatPercent(value)}`,
+            reset: resetFrom(limit),
           };
         });
   // Ahead of now: the band and what it rests on, after the figure.
@@ -458,13 +473,18 @@ export function UsageLane({
   // windows side by side; what the forecast rests on. On a narrow lane the windows' line sheds
   // from its end until it fits.
   const room = Math.floor((width - 2 * READOUT_PAD) / MICRO_CHAR);
-  const windowsLine = strips.map(strip => strip.text);
+  const windowsLine = strips.map(strip => (strip.reset ? `${strip.text} ${strip.reset}` : strip.text));
   while (windowsLine.length > 1 && windowsLine.join(' · ').length > room) windowsLine.pop();
   const lines: ReadoutLine[] = (
     pinned
       ? [
-          main === undefined ? undefined : { lead: main, rest: range },
-          windowsLine.length === 0 ? undefined : { rest: windowsLine.join(' · ') },
+          main === undefined
+            ? undefined
+            : { lead: main, rest: [range, resetFrom(primary)].filter(Boolean).join(' · ') || undefined },
+          // Windows all unknown, with no figure beside them, say nothing worth a card.
+          windowsLine.length === 0 || (main === undefined && !strips.some(strip => strip.known))
+            ? undefined
+            : { rest: windowsLine.join(' · ') },
           basisNote === undefined ? undefined : { rest: basisNote },
         ]
       : [main === undefined ? { rest: strips.find(strip => strip.known)?.text } : { lead: main }]

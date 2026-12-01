@@ -73,7 +73,7 @@ export const Showcase: Story = {
   ),
   play: async ({ canvas }) => {
     const every = await canvas.findByRole('region', { name: 'Every account' });
-    await expect(within(every).getAllByRole('article')).toHaveLength(7);
+    await expect(within(every).getAllByRole('article')).toHaveLength(9);
     await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
     // No bar of pages: the traffic leads to its own page, with what it shows.
     await expect(canvas.queryByRole('navigation')).not.toBeInTheDocument();
