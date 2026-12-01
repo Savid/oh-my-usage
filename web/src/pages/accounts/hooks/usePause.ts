@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Account, AccountList } from '@/api';
-import { listAccountsQueryKey, setAccountPausedMutation } from '@/api/@tanstack/react-query.gen';
+import { listAccountsQueryKey, listForecastsQueryKey, setAccountPausedMutation } from '@/api/@tanstack/react-query.gen';
 import { problemDetail } from '@/lib/problem';
 
 /** An account's pause, as its control shows it. */
@@ -21,11 +21,13 @@ export function usePause(account: Account): Pause {
   const pause = useMutation({
     ...setAccountPausedMutation(),
     // The answer is the account as the broker now reports it; the event
-    // stream sends the same after its next poll.
+    // stream sends the same after its next poll. Its forecast, and its pool's,
+    // change with it: read them again.
     onSuccess: updated => {
       queryClient.setQueryData(listAccountsQueryKey(), (list: AccountList | undefined) =>
         list ? { ...list, accounts: list.accounts.map(entry => (entry.id === updated.id ? updated : entry)) } : list
       );
+      void queryClient.invalidateQueries({ queryKey: listForecastsQueryKey() });
     },
   });
 

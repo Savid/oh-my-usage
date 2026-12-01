@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountList } from '@/api';
-import { listAccountsQueryKey } from '@/api/@tanstack/react-query.gen';
+import { listAccountsQueryKey, listForecastsQueryKey } from '@/api/@tanstack/react-query.gen';
 import { fireEvent, render, screen, server, waitFor, within } from '@/test-utils';
 import {
   accountsFixture,
@@ -313,6 +313,16 @@ describe('AccountRow', () => {
       const list = client.getQueryData<AccountList>(listAccountsQueryKey());
       expect(list?.accounts.map(account => account.paused)).toEqual([true, true, false, false]);
     });
+  });
+
+  it('reads the forecasts again once a pause is through', async () => {
+    server.use(pauseHandlers.ok);
+    const { client } = render(<AccountRow {...base} account={seatFixture} />);
+    client.setQueryData(listForecastsQueryKey(), forecastsFixture);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+    await waitFor(() => expect(client.getQueryState(listForecastsQueryKey())?.isInvalidated).toBe(true));
   });
 
   it('disables the control while a change is on its way', async () => {

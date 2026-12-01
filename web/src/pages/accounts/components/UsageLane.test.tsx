@@ -78,6 +78,24 @@ describe('UsageLane', () => {
     expect(reset.getAttribute('y')).not.toBe(runOut.querySelector('text')!.getAttribute('y'));
   });
 
+  it('never draws a climb or a run-out while held, whatever an older forecast says', () => {
+    // A forecast from before the pause, running out in a day.
+    render(<UsageLane {...base} account={codex} forecast={codexForecast(0.02)} paused />);
+
+    expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dead')).not.toBeInTheDocument();
+    // Level from now to the reset.
+    const d = screen.getByTestId('forecast').getAttribute('d')!;
+    const ys = [...d.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map(match => match[1]);
+    expect(new Set(ys).size).toBe(1);
+  });
+
+  it('makes nothing of a run-out already past', () => {
+    render(<UsageLane {...base} account={codex} forecast={{ ...codexForecast(0.008), mayRunOutAt: at(-HOUR) }} />);
+
+    expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
+  });
+
   it('hatches a paused account, and says it holds', () => {
     render(<UsageLane {...base} account={codex} forecast={codexForecast(0)} paused />);
 

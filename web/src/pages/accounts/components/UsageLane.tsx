@@ -180,11 +180,17 @@ function basisWords(forecast: LimitForecast): string {
   return `based on ${Math.round(hours)} h`;
 }
 
-function ahead(forecast: LimitForecast, resetsAt: number | undefined): Ahead {
+/** A moment the forecast names, when it is still to come: a run-out already past is not a forecast. */
+function upcoming(iso: string | undefined, now: number): number | undefined {
+  const time = iso === undefined ? undefined : Date.parse(iso);
+  return time !== undefined && time > now ? time : undefined;
+}
+
+function ahead(forecast: LimitForecast, resetsAt: number | undefined, now: number): Ahead {
   const at = (point: LimitForecast['points'][number]): number => Date.parse(point.at);
   const points = forecast.points.map(point => ({ time: at(point), value: point.p50 }));
   const last = points.at(-1);
-  const spentAt = forecast.runOutAt === undefined ? undefined : Date.parse(forecast.runOutAt);
+  const spentAt = upcoming(forecast.runOutAt, now);
   const resetAt =
     resetsAt !== undefined && last && spentAt === undefined && Math.abs(last.time - resetsAt) <= AT_RESET_MS
       ? resetsAt
@@ -194,10 +200,19 @@ function ahead(forecast: LimitForecast, resetsAt: number | undefined): Ahead {
     p90: forecast.points.map(point => ({ time: at(point), value: point.p90 })),
     p10: forecast.points.map(point => ({ time: at(point), value: point.p10 })),
     spentAt,
-    mayRunOutAt: forecast.mayRunOutAt === undefined ? undefined : Date.parse(forecast.mayRunOutAt),
+    mayRunOutAt: upcoming(forecast.mayRunOutAt, now),
     resetAt,
     basis: basisWords(forecast),
   };
+}
+
+/** A held window's path: level where it stands, to its reset or the lane's end, with no band. */
+function level(used: number, now: number, until: number, forecast: LimitForecast): Ahead {
+  const points = [
+    { time: now, value: used },
+    { time: Math.max(now, until), value: used },
+  ];
+  return { points, p90: points, p10: points, basis: basisWords(forecast) };
 }
 
 /** What a window is heading for, in a sentence for a screen reader. */
@@ -375,7 +390,15 @@ export function UsageLane({
   const past = primary ? recorded(trends, account.id, primary, span, now) : [];
   const blockedUntil = account.blockedUntil === undefined ? undefined : Date.parse(account.blockedUntil);
   const resetsAt = primary?.resetsAt === undefined ? undefined : Date.parse(primary.resetsAt);
-  const path = primary && used !== undefined && forecast ? ahead(forecast, resetsAt) : undefined;
+  // Held (paused, or blocked by omp) it uses nothing: never a climb or a run-out, whatever an
+  // older forecast said, only level to its reset.
+  const held = paused || (blockedUntil !== undefined && blockedUntil > now);
+  const path =
+    primary && used !== undefined && forecast
+      ? held
+        ? level(used, now, Math.min(resetsAt ?? span.end, span.end), forecast)
+        : ahead(forecast, resetsAt, now)
+      : undefined;
   const spent = used !== undefined && used >= 1;
   const deadFrom = spent ? now : path?.spentAt;
   const deadTo = Math.min(resetsAt ?? span.end, span.end);
