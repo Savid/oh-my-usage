@@ -60,6 +60,21 @@ export const Default: Story = {
   },
 };
 
+/** Where each pool is heading: Claude rising, Codex running dry, OpenCode Go idle and so without a forecast. */
+export const WithForecasts: Story = {
+  args: {
+    forecasts: new Map([
+      ['anthropic', { nextReset: NOW_MS + 2 * HOUR, atReset: 0.49 }],
+      ['openai-codex', { nextReset: NOW_MS + 45 * HOUR, atReset: 1, dryAt: NOW_MS + 30 * HOUR }],
+    ]),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('listitem', { name: 'Anthropic 7 Day' })).toHaveTextContent('→ 49%');
+    await expect(canvas.getByRole('listitem', { name: 'OpenAI Codex 7 days' })).toHaveTextContent('▲ dry in 1d 6h');
+    await expect(canvas.getByRole('listitem', { name: 'OpenCode Go Monthly' })).not.toHaveTextContent('→');
+  },
+};
+
 /** No broker: the totals have the band to themselves, and nothing is said about traffic. */
 export const WithoutBroker: Story = {
   args: { traffic: { ...trafficFixture, available: false } },
