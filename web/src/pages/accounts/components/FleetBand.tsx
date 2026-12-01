@@ -8,12 +8,13 @@ import type { FleetBandProps } from './FleetBand.types';
 
 /**
  * The top of the page in one band. On the left, under the product's mark,
- * how much of each provider's main window is used across its accounts;
+ * how much of each provider's main window is used across its accounts and
+ * where it is heading;
  * on the right, with a broker, the traffic through the gateway as it happens.
  * Without a broker the left has the band to itself. A hairline in the mark's
  * gradient runs along its top.
  */
-export function FleetBand({ pools, traffic, trafficStatus, monthlyUsd, now }: FleetBandProps): JSX.Element {
+export function FleetBand({ pools, forecasts, traffic, trafficStatus, monthlyUsd, now }: FleetBandProps): JSX.Element {
   // Without a broker there is no traffic to read, and nothing is said about it.
   const hasTraffic = trafficStatus !== 'success' || traffic?.available === true;
 
@@ -36,7 +37,7 @@ export function FleetBand({ pools, traffic, trafficStatus, monthlyUsd, now }: Fl
               )}
             >
               {pools.map(pool => (
-                <PoolMeter key={pool.provider} pool={pool} now={now} />
+                <PoolMeter key={pool.provider} pool={pool} now={now} forecast={forecasts?.get(pool.provider)} />
               ))}
             </ul>
           )}

@@ -59,4 +59,46 @@ describe('PoolMeter', () => {
 
     expect(screen.getByRole('listitem')).not.toHaveTextContent(/next|in \d/);
   });
+
+  it('runs the meter on to where the pool stands when capacity comes back', () => {
+    render(
+      <ul>
+        <PoolMeter pool={pool} now={NOW_MS} forecast={{ nextReset: NOW_MS + 2 * HOUR, atReset: 0.6 }} />
+      </ul>
+    );
+
+    const ahead = screen.getByTestId('pool-forecast');
+    expect(ahead).toHaveAttribute('x', '42.5');
+    expect(Number(ahead.getAttribute('width'))).toBeCloseTo(17.5);
+    expect(ahead).toHaveClass('fill-anthropic');
+    expect(screen.getByRole('listitem')).toHaveTextContent('→ 60%');
+    expect(screen.getByText('At this pace 60% used when capacity comes back in 2h')).toHaveClass('sr-only');
+  });
+
+  it('says when every seat runs dry before capacity comes back, in a word and a mark as well as colour', () => {
+    render(
+      <ul>
+        <PoolMeter
+          pool={pool}
+          now={NOW_MS}
+          forecast={{ nextReset: NOW_MS + 60 * HOUR, atReset: 1, dryAt: NOW_MS + 49 * HOUR }}
+        />
+      </ul>
+    );
+
+    const ahead = screen.getByTestId('pool-forecast');
+    expect(Number(ahead.getAttribute('width'))).toBeCloseTo(57.5);
+    expect(ahead).toHaveClass('fill-warn');
+    expect(screen.getByRole('listitem')).toHaveTextContent('▲ dry in 2d 1h');
+    expect(screen.getByText(/^At this pace every seat is spent in 2d 1h, before capacity comes back in/)).toHaveClass(
+      'sr-only'
+    );
+  });
+
+  it('makes up no forecast when there is none', () => {
+    renderMeter();
+
+    expect(screen.queryByTestId('pool-forecast')).not.toBeInTheDocument();
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('→');
+  });
 });

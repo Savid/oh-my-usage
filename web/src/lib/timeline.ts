@@ -134,3 +134,46 @@ export function midnights(start: number, end: number): number[] {
   }
   return out;
 }
+
+/** One seat of a pool, as `projectWindow` reads it. */
+export type PoolSeat = Omit<ProjectionInput, 'now' | 'end'>;
+
+/** Where a pool of seats is heading until the first of them resets. */
+export interface PoolProjection {
+  /** When capacity first comes back: the first reset still to come. */
+  nextReset: number;
+  /** The pool's used share just before then, each seat counting as one. */
+  atReset: number;
+  /** When every seat is spent, if that is after now and before `nextReset`. */
+  dryAt?: number;
+}
+
+/**
+ * Where a pool of seats is heading: each seat projected at its own pace
+ * (`projectWindow`, as its lane draws it) up to the first reset, when
+ * capacity comes back, and added up, each seat counting as one. The pool
+ * runs dry when every seat is spent; that matters only before capacity
+ * comes back. Undefined without seats or a reset to come.
+ */
+export function projectPool(seats: readonly PoolSeat[], now: number): PoolProjection | undefined {
+  const resets = seats.flatMap(seat => (seat.resetsAt !== undefined && seat.resetsAt > now ? [seat.resetsAt] : []));
+  if (seats.length === 0 || resets.length === 0) return undefined;
+
+  const nextReset = Math.min(...resets);
+  const projections = seats.map(seat => projectWindow({ ...seat, now, end: nextReset }));
+  // Just before the reset: the seat that resets then still counts what it used.
+  const before = Math.max(now, nextReset - 1);
+  const total = projections.reduce(
+    (sum, projection) => sum + Math.min(1, valueAlong(projection.points, before) ?? projection.points.at(-1)!.value),
+    0
+  );
+
+  const spent = projections.map((projection, index) => (seats[index]!.used >= 1 ? now : projection.spentAt));
+  const dry = spent.every(time => time !== undefined) ? Math.max(...(spent as number[])) : undefined;
+
+  return {
+    nextReset,
+    atReset: total / seats.length,
+    dryAt: dry !== undefined && dry > now && dry < nextReset ? dry : undefined,
+  };
+}

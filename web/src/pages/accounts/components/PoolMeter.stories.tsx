@@ -61,6 +61,28 @@ export const OneSeat: Story = {
   },
 };
 
+/** Its seats filling at their pace: the meter runs on, faint, to where it stands when the first resets. */
+export const Rising: Story = {
+  args: { forecast: { nextReset: NOW_MS + 2 * HOUR, atReset: 0.61 } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('pool-forecast')).toBeInTheDocument();
+    await expect(canvas.getByRole('listitem')).toHaveTextContent('→ 61%');
+    await expect(canvas.getByText('At this pace 61% used when capacity comes back in 2h')).toBeInTheDocument();
+  },
+};
+
+/** Every seat spent before any resets: a word and a mark in the warning colour, the meter run on to its end. */
+export const RunningDry: Story = {
+  args: {
+    pool: { ...meta.args.pool, used: 6.6, usedFraction: 0.82, severity: 'warn', nextReset: at(60 * HOUR) },
+    forecast: { nextReset: NOW_MS + 60 * HOUR, atReset: 1, dryAt: NOW_MS + 49 * HOUR },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('listitem')).toHaveTextContent('▲ dry in 2d 1h');
+    await expect(canvas.getByTestId('pool-forecast')).toHaveClass('fill-warn');
+  },
+};
+
 export const NearLimit: Story = {
   args: { pool: { ...meta.args.pool, used: 7, usedFraction: 0.87, severity: 'warn' } },
   play: async ({ canvas }) => {
@@ -72,6 +94,24 @@ export const Spent: Story = {
   args: { pool: { ...meta.args.pool, used: 8, usedFraction: 1, severity: 'danger' } },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('used, spent')).toBeInTheDocument();
+  },
+};
+
+/** Nothing used lately: no forecast is made up, so the line says what it says without one. */
+export const Idle: Story = {
+  args: { forecast: undefined },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByTestId('pool-forecast')).not.toBeInTheDocument();
+    await expect(canvas.getByRole('listitem')).not.toHaveTextContent('→');
+  },
+};
+
+/** Too little recorded to read a pace from, or the usage is stale: no forecast either. */
+export const NoHistory: Story = {
+  args: { forecast: undefined, pool: { ...meta.args.pool, usedFraction: 0.18, used: 1.4 } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByTestId('pool-forecast')).not.toBeInTheDocument();
+    await expect(canvas.getByRole('listitem')).toHaveTextContent('18%');
   },
 };
 

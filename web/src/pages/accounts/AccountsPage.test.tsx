@@ -28,9 +28,10 @@ describe('AccountsPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
 
     const totals = within(await screen.findByRole('list', { name: 'Totals' }));
-    // Two Claude seats with 76% and 19% of the week used; one Codex seat with 66%.
+    // Two Claude seats with 76% and 19% of the week used; one Codex seat with 66%. The busy seat
+    // fills on at its pace and the paused one holds, so by the first reset the pair stand at 52%.
     expect(totals.getByRole('listitem', { name: 'Anthropic 7 Day' })).toHaveTextContent(
-      'Anthropic7 Day · 2 seats48%usednext 21h'
+      'Anthropic7 Day · 2 seats→ 52%At this pace 52% used when capacity comes back in 21h48%usednext 21h'
     );
     expect(totals.getByRole('listitem', { name: 'OpenAI Codex 7 days' })).toHaveTextContent('66%usedin 4d 14h');
     // The API key reports no usage, so it has no total.

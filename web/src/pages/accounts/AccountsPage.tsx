@@ -7,8 +7,8 @@ import { useTraffic } from '@/hooks/useTraffic';
 import { monthlyCost, orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
 import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
-import { headlinePools, poolLimits } from '@/lib/pools';
-import { timelineSpan } from '@/lib/timeline';
+import { forecastPool, headlinePools, poolLimits } from '@/lib/pools';
+import { timelineSpan, type PoolProjection } from '@/lib/timeline';
 import { AccountRow } from './components/AccountRow';
 import { FleetBand } from './components/FleetBand';
 import { OrderSwitch } from './components/OrderSwitch';
@@ -35,6 +35,14 @@ export function AccountsPage(): JSX.Element {
   const list = accounts.data;
   const [order, setOrder] = useState<AccountOrder>('priority');
   const pools = list ? headlinePools(poolLimits(list.accounts, now)) : [];
+  // Where each pool is heading, as its seats' lanes draw them; none from stale accounts or without a record.
+  const forecasts = new Map<string, PoolProjection>();
+  if (list && !accounts.isError && !charts.failed) {
+    for (const pool of pools) {
+      const projection = forecastPool(pool, list.accounts, charts.trends, now);
+      if (projection) forecasts.set(pool.provider, projection);
+    }
+  }
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
   const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
   // One timeline for every lane: the history's week, now, and on to the furthest reset.
@@ -53,6 +61,7 @@ export function AccountsPage(): JSX.Element {
       <h1 className="sr-only">Accounts</h1>
       <FleetBand
         pools={pools}
+        forecasts={forecasts}
         traffic={traffic.data}
         trafficStatus={traffic.isPending ? 'pending' : traffic.data ? 'success' : 'error'}
         monthlyUsd={list ? monthlyCost(list.accounts) : undefined}
