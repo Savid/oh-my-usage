@@ -97,6 +97,7 @@ export const forecastsFixture: ForecastList = {
       runOutAt: at(57 * HOUR),
     },
   ],
+  skipped: [],
 };
 
 const FORECASTS = '/api/v1/forecasts';
@@ -104,7 +105,7 @@ const FORECASTS = '/api/v1/forecasts';
 /** MSW handlers for GET /api/v1/forecasts. */
 export const forecastsHandlers = {
   ok: http.get(FORECASTS, () => HttpResponse.json(forecastsFixture)),
-  empty: http.get(FORECASTS, () => HttpResponse.json({ forecasts: [], pools: [] } satisfies ForecastList)),
+  empty: http.get(FORECASTS, () => HttpResponse.json({ forecasts: [], pools: [], skipped: [] } satisfies ForecastList)),
   down: http.get(FORECASTS, () => new HttpResponse(null, { status: 502 })),
   pending: http.get(FORECASTS, async () => {
     await delay('infinite');

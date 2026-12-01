@@ -581,6 +581,7 @@ const showcaseForecasts: ForecastList = {
       wasted: { p10: 0, p50: 0.03, p90: 0.09 },
     },
   ],
+  skipped: [],
 };
 
 /** Everything the homepage asks for, answered with the showcase. */

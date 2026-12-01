@@ -161,6 +161,39 @@ export const GatewayUnreachable: Story = {
   },
 };
 
+/** The forecasts cannot be read: a quiet note, and the lanes and totals show what is recorded only. */
+export const ForecastFailed: Story = {
+  parameters: {
+    msw: {
+      handlers: [forecastsHandlers.down, configHandlers.ok, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Could not load the forecast')).toBeInTheDocument();
+    await expect(canvas.queryByTestId('forecast')).not.toBeInTheDocument();
+  },
+};
+
+/** The forecasts not read yet: none shown, and nothing said. */
+export const ForecastLoading: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        forecastsHandlers.pending,
+        configHandlers.ok,
+        accountsHandlers.ok,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('region', { name: 'Every account' })).toBeInTheDocument();
+    await expect(canvas.queryByText('Could not load the forecast')).not.toBeInTheDocument();
+    await expect(canvas.queryByTestId('verdict')).not.toBeInTheDocument();
+  },
+};
+
 export const NoHistory: Story = {
   parameters: {
     msw: {

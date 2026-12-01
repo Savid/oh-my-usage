@@ -77,6 +77,9 @@ export function AccountsPage(): JSX.Element {
           {charts.failed && (
             <Notice title="Could not load the usage history">The rows show current levels only.</Notice>
           )}
+          {forecasts.status === 'error' && (
+            <Notice title="Could not load the forecast">The lanes and totals show what is recorded only.</Notice>
+          )}
 
           {list.accounts.length === 0 ? (
             <p className="px-1 text-caption text-muted">The gateway reports no accounts.</p>
