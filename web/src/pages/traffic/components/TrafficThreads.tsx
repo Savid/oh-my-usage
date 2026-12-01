@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { Link } from '@tanstack/react-router';
 import { formatAge, formatCount, formatUsd } from '@/lib/format';
-import { shortThreadId, threadRestarts, threadSourceName } from '@/lib/threads';
+import { shortThreadId, threadRoutable, threadSourceName } from '@/lib/threads';
 import type { TrafficThreadsProps } from './TrafficThreads.types';
 
 const numberColumns = ['Requests', 'Cache read', 'Cache write', 'Restarts', 'API value'];
@@ -9,9 +9,9 @@ const numberColumns = ['Requests', 'Cache read', 'Cache write', 'Restarts', 'API
 /**
  * The conversations clients named over the last week (Amp threads, Claude
  * Code sessions), the most recent first: what each cost and how often it
- * started over at the provider, which writes its whole history to the cache
- * again. Each leads to its requests. Read from the gateway's request log,
- * which a stock omp gateway does not keep.
+ * started over at the provider, which on Anthropic writes its whole history
+ * to the cache again. Each leads to its requests. Read from the gateway's
+ * request log, which a stock omp gateway does not keep.
  */
 export function TrafficThreads({ list, pending, failed, now }: TrafficThreadsProps): JSX.Element {
   if (pending) {
@@ -73,18 +73,26 @@ export function TrafficThreads({ list, pending, failed, now }: TrafficThreadsPro
             </thead>
             <tbody>
               {list.threads.map(thread => {
-                const restarts = threadRestarts(thread);
+                const { restarts } = thread;
+                const short = shortThreadId(thread.threadId);
                 return (
                   <tr key={`${thread.source} ${thread.threadId}`} className="border-b border-border">
                     <th scope="row" className="py-1 pr-4 font-medium whitespace-nowrap">
-                      <Link
-                        to="/threads/$source/$threadId"
-                        params={{ source: thread.source, threadId: thread.threadId }}
-                        title={thread.threadId}
-                        className="font-mono underline-offset-4 hover:underline"
-                      >
-                        {shortThreadId(thread.threadId)}
-                      </Link>{' '}
+                      {/* An id the daemon cannot address is shown, not linked. */}
+                      {threadRoutable(thread.threadId) ? (
+                        <Link
+                          to="/threads/$source/$threadId"
+                          params={{ source: thread.source, threadId: thread.threadId }}
+                          title={thread.threadId}
+                          className="font-mono underline-offset-4 hover:underline"
+                        >
+                          {short}
+                        </Link>
+                      ) : (
+                        <span title={thread.threadId} className="font-mono">
+                          {short}
+                        </span>
+                      )}{' '}
                       <span className="text-muted">{threadSourceName(thread.source)}</span>
                     </th>
                     <td className="py-1 pr-4 whitespace-nowrap text-muted">{formatAge(thread.lastAt, now)} ago</td>
@@ -94,7 +102,10 @@ export function TrafficThreads({ list, pending, failed, now }: TrafficThreadsPro
                     <td className="py-1 pl-4 text-right tabular-nums">
                       {/* Starting over is the trouble here: say it with a mark as well as the colour. */}
                       {restarts > 0 ? (
-                        <span className="text-warn" title={`Started over ${restarts} times after it began`}>
+                        <span
+                          className="text-warn"
+                          title={`Started over ${restarts === 1 ? 'once' : `${restarts} times`}`}
+                        >
                           <span aria-hidden="true">▲ </span>
                           {restarts}
                         </span>

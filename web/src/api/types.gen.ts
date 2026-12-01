@@ -480,7 +480,7 @@ export type ThreadSummary = {
    */
   threadId: string;
   /**
-   * The application that sent it.
+   * The application that sent it; when that changed, the greatest by name.
    */
   app: string;
   hostname: string;
@@ -497,9 +497,9 @@ export type ThreadSummary = {
    */
   lastAt: string;
   /**
-   * Requests that found none of the gateway's state for the conversation, so started it over at the provider and wrote its whole history to the cache again: its first request, and each time it started over.
+   * Requests counted here that started the conversation over: each `restart` request. On Anthropic a restart writes the whole history to the cache again.
    */
-  newSessions: number;
+  restarts: number;
   counts: TrafficCounts;
 };
 
@@ -544,6 +544,10 @@ export type ThreadRequest = {
   credentialId?: number;
   stopReason: string;
   session: ThreadRequestSession;
+  /**
+   * Whether it started the conversation over: it found none of the gateway's state although an earlier stored request of the conversation went to the same provider and model. The gateway keeps its state per model, so the first request to each model starts one and is no restart.
+   */
+  restart: boolean;
   usage: RequestUsage;
 };
 
@@ -601,7 +605,7 @@ export type AccountId = string;
 export type ThreadSource = string;
 
 /**
- * A thread's `threadId`.
+ * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
  */
 export type ThreadId = string;
 
@@ -838,7 +842,7 @@ export type GetThreadData = {
      */
     source: string;
     /**
-     * A thread's `threadId`.
+     * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
      */
     threadId: string;
   };

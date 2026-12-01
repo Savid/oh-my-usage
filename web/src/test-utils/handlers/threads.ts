@@ -16,7 +16,7 @@ const restartingThread: ThreadSummary = {
   models: ['claude-opus-5'],
   firstAt: at(-2 * HOUR),
   lastAt: at(-40_000),
-  newSessions: 3,
+  restarts: 2,
   counts: {
     requests: 412,
     inputTokens: 4120,
@@ -27,7 +27,7 @@ const restartingThread: ThreadSummary = {
   },
 };
 
-/** A Claude Code session that went on from its key throughout. */
+/** A Claude Code session on two models that went on from its key throughout: starting each model is no restart. */
 const steadyThread: ThreadSummary = {
   source: 'claude-code',
   threadId: '8f4c2a7e-1b3d-4e5f-9a8b-7c6d5e4f3a2b',
@@ -36,7 +36,7 @@ const steadyThread: ThreadSummary = {
   models: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
   firstAt: at(-26 * HOUR),
   lastAt: at(-5 * HOUR),
-  newSessions: 1,
+  restarts: 0,
   counts: {
     requests: 57,
     inputTokens: 570,
@@ -60,7 +60,8 @@ function request(
   startedAt: number,
   found: string,
   appended: number,
-  usage: Partial<ThreadRequest['usage']>
+  usage: Partial<ThreadRequest['usage']>,
+  restart = false
 ): ThreadRequest {
   return {
     requestId: `req-${n}`,
@@ -74,18 +75,19 @@ function request(
     credentialId: 11,
     stopReason: 'toolUse',
     session: { id: found === 'new' ? `session-${n}` : 'session-1', found, appended },
+    restart,
     usage: { inputTokens: 10, outputTokens: 480, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.2, ...usage },
   };
 }
 
-/** The restarting thread's newest requests: it starts, goes on, starts over once, and goes on. */
+/** The restarting thread's newest requests: it starts over, goes on, starts over again, and goes on. */
 export const threadFixture: Thread = {
   summary: restartingThread,
   requests: [
-    request(1, -6 * MINUTE, 'new', 0, { cacheWriteTokens: 452_000, costUsd: 8.5 }),
+    request(1, -6 * MINUTE, 'new', 0, { cacheWriteTokens: 452_000, costUsd: 8.5 }, true),
     request(2, -5 * MINUTE, 'history', 2, { cacheReadTokens: 452_000, cacheWriteTokens: 2100, costUsd: 0.31 }),
     request(3, -4 * MINUTE, 'history', 2, { cacheReadTokens: 454_100, cacheWriteTokens: 1900, costUsd: 0.3 }),
-    request(4, -3 * MINUTE, 'new', 0, { cacheWriteTokens: 468_000, costUsd: 8.8 }),
+    request(4, -3 * MINUTE, 'new', 0, { cacheWriteTokens: 468_000, costUsd: 8.8 }, true),
     {
       ...request(5, -2 * MINUTE, 'history', 2, { cacheReadTokens: 468_000, cacheWriteTokens: 2300, costUsd: 0.33 }),
       stopReason: 'stop',

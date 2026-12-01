@@ -1220,13 +1220,13 @@ func (s *ThreadSummary) Validate() error {
 			MultipleOfSet: false,
 			MultipleOf:    0,
 			Pattern:       nil,
-		}).Validate(int64(s.NewSessions)); err != nil {
+		}).Validate(int64(s.Restarts)); err != nil {
 			return errors.Wrap(err, "int")
 		}
 		return nil
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
-			Name:  "newSessions",
+			Name:  "restarts",
 			Error: err,
 		})
 	}

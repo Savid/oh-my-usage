@@ -3662,12 +3662,16 @@ func (s *ThreadRequest) encodeFields(e *jx.Encoder) {
 		s.Session.Encode(e)
 	}
 	{
+		e.FieldStart("restart")
+		e.Bool(s.Restart)
+	}
+	{
 		e.FieldStart("usage")
 		s.Usage.Encode(e)
 	}
 }
 
-var jsonFieldsNameOfThreadRequest = [12]string{
+var jsonFieldsNameOfThreadRequest = [13]string{
 	0:  "requestId",
 	1:  "startedAt",
 	2:  "finishedAt",
@@ -3679,7 +3683,8 @@ var jsonFieldsNameOfThreadRequest = [12]string{
 	8:  "credentialId",
 	9:  "stopReason",
 	10: "session",
-	11: "usage",
+	11: "restart",
+	12: "usage",
 }
 
 // Decode decodes ThreadRequest from json.
@@ -3819,8 +3824,20 @@ func (s *ThreadRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"session\"")
 			}
-		case "usage":
+		case "restart":
 			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				v, err := d.Bool()
+				s.Restart = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"restart\"")
+			}
+		case "usage":
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.Usage.Decode(d); err != nil {
 					return err
@@ -3840,7 +3857,7 @@ func (s *ThreadRequest) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00001110,
+		0b00011110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -4058,8 +4075,8 @@ func (s *ThreadSummary) encodeFields(e *jx.Encoder) {
 		json.EncodeDateTime(e, s.LastAt)
 	}
 	{
-		e.FieldStart("newSessions")
-		e.Int(s.NewSessions)
+		e.FieldStart("restarts")
+		e.Int(s.Restarts)
 	}
 	{
 		e.FieldStart("counts")
@@ -4075,7 +4092,7 @@ var jsonFieldsNameOfThreadSummary = [9]string{
 	4: "models",
 	5: "firstAt",
 	6: "lastAt",
-	7: "newSessions",
+	7: "restarts",
 	8: "counts",
 }
 
@@ -4180,17 +4197,17 @@ func (s *ThreadSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lastAt\"")
 			}
-		case "newSessions":
+		case "restarts":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Int()
-				s.NewSessions = int(v)
+				s.Restarts = int(v)
 				if err != nil {
 					return err
 				}
 				return nil
 			}(); err != nil {
-				return errors.Wrap(err, "decode field \"newSessions\"")
+				return errors.Wrap(err, "decode field \"restarts\"")
 			}
 		case "counts":
 			requiredBitSet[1] |= 1 << 0

@@ -27,8 +27,9 @@ passing through. One static binary with the UI built in.
 - **Threads** (needs a gateway with the request log): the conversations
   clients name, Amp threads and Claude Code sessions, on the Traffic page,
   each with what it cost and how often it started over at the provider,
-  which writes its whole history to the cache again. Each opens on its
-  requests one by one, the restarts marked.
+  which on Anthropic writes its whole history to the cache again. Each opens
+  on its requests one by one, the restarts marked. The gateway keeps its
+  state per model, so a thread's first request to each model is no restart.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/traffic-dark.png" />
@@ -146,7 +147,9 @@ startup.
   gateway is asked again every ten minutes. The gateway holds its last
   10,000 requests in memory: what passes while oh-my-usage is stopped for
   longer than that takes is in the traffic, not in any thread, and the panel
-  counts it.
+  counts it. What a restarted gateway had not yet been read for is lost
+  without a count. One gateway per oh-my-usage: replicas behind one URL
+  each number their own log.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
   saved Codex reset in omp also clears a pause.

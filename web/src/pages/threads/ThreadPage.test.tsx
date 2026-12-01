@@ -26,15 +26,26 @@ describe('ThreadPage', () => {
     );
     expect(screen.getByText(/^claude-opus-5 · amp on omp-key-proxy · from /)).toHaveTextContent(/last 40 s ago$/);
     expect(
-      screen.getByText('Started over 2 times after it began, writing its whole history to the cache each time.')
+      screen.getByText('Started over 2 times. On Anthropic each restart writes the whole history to the cache again.')
     ).toBeInTheDocument();
 
-    // The fixture holds 5 of the thread's 412 requests: older ones came first, so each of
-    // the five that found no state started the thread over, the first of them too.
+    // The fixture holds 5 of the thread's 412 requests; the daemon flagged the two restarts among them.
     const requests = within(screen.getByRole('region', { name: 'Requests' }));
     expect(requests.getByText('newest 5 of 412')).toBeInTheDocument();
     expect(requests.getAllByText('started over')).toHaveLength(2);
     expect(requests.getAllByText('▲')).toHaveLength(2);
+  });
+
+  it('keeps the thread and says so when oh-my-usage stops answering', async () => {
+    server.use(threadHandlers.ok);
+    const { client } = render(<ThreadPage source="amp" threadId={THREAD} />);
+    expect(await screen.findByText('$96.40')).toBeInTheDocument();
+
+    server.use(threadHandlers.down);
+    await client.refetchQueries();
+
+    expect(await screen.findByText('Lost contact with oh-my-usage')).toBeInTheDocument();
+    expect(screen.getByText('$96.40')).toBeInTheDocument();
   });
 
   it('says plainly when no request of the thread is stored', async () => {

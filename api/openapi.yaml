@@ -230,9 +230,9 @@ paths:
       tags: [threads]
       summary: Read one conversation's requests
       description: >-
-        Every stored request of the conversation added up, and the newest 500
-        one by one, oldest first. A conversation with nothing stored answers
-        404.
+        Every stored request of the conversation added up (unlike the list,
+        which counts the last 7 days), and the newest 500 one by one, oldest
+        first. A conversation with nothing stored answers 404.
       parameters:
         - $ref: '#/components/parameters/ThreadSource'
         - $ref: '#/components/parameters/ThreadId'
@@ -287,10 +287,12 @@ components:
       name: threadId
       in: path
       required: true
-      description: A thread's `threadId`.
+      description: >-
+        A thread's `threadId`. The gateway takes any visible ASCII; one with
+        a `/` cannot be addressed here.
       schema:
         type: string
-        pattern: '^[A-Za-z0-9._:-]{1,128}$'
+        pattern: '^[\x21-\x2e\x30-\x7e]{1,128}$'
   responses:
     Problem:
       description: An error, as an RFC 9457 problem.
@@ -913,7 +915,7 @@ components:
     ThreadSummary:
       type: object
       description: One conversation's requests, added up.
-      required: [source, threadId, app, hostname, models, firstAt, lastAt, newSessions, counts]
+      required: [source, threadId, app, hostname, models, firstAt, lastAt, restarts, counts]
       properties:
         source:
           type: string
@@ -924,7 +926,7 @@ components:
           description: Its name in that client, e.g. Amp's `T-…`.
         app:
           type: string
-          description: The application that sent it.
+          description: The application that sent it; when that changed, the greatest by name.
         hostname:
           type: string
         models:
@@ -940,14 +942,13 @@ components:
           type: string
           format: date-time
           description: When its last request ended.
-        newSessions:
+        restarts:
           type: integer
           minimum: 0
           description: >-
-            Requests that found none of the gateway's state for the
-            conversation, so started it over at the provider and wrote its
-            whole history to the cache again: its first request, and each
-            time it started over.
+            Requests counted here that started the conversation over: each
+            `restart` request. On Anthropic a restart writes the whole
+            history to the cache again.
         counts:
           $ref: '#/components/schemas/TrafficCounts'
     Thread:
@@ -976,6 +977,7 @@ components:
         - model
         - stopReason
         - session
+        - restart
         - usage
       properties:
         requestId:
@@ -1009,6 +1011,14 @@ components:
           examples: [stop, length, toolUse, error, aborted]
         session:
           $ref: '#/components/schemas/ThreadRequestSession'
+        restart:
+          type: boolean
+          description: >-
+            Whether it started the conversation over: it found none of the
+            gateway's state although an earlier stored request of the
+            conversation went to the same provider and model. The gateway
+            keeps its state per model, so the first request to each model
+            starts one and is no restart.
         usage:
           $ref: '#/components/schemas/RequestUsage'
     ThreadRequestSession:

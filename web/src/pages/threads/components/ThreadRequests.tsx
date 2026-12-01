@@ -12,10 +12,10 @@ const ORDINARY_ENDS = new Set(['stop', 'toolUse']);
 /**
  * A conversation's requests one by one, oldest first: when each started, the
  * model that answered, how it went on from the one before, and what it used.
- * A request that started the conversation over is marked: it wrote the whole
- * history to the cache again, and its cache write shows it.
+ * A request that started the conversation over is marked: on Anthropic it
+ * writes the whole history to the cache again, and its cache write shows it.
  */
-export function ThreadRequests({ requests, fromStart }: ThreadRequestsProps): JSX.Element {
+export function ThreadRequests({ requests }: ThreadRequestsProps): JSX.Element {
   if (requests.length === 0) {
     return <p className="text-caption text-muted">No request of this thread is stored.</p>;
   }
@@ -42,8 +42,8 @@ export function ThreadRequests({ requests, fromStart }: ThreadRequestsProps): JS
           </tr>
         </thead>
         <tbody>
-          {requests.map((request, index) => {
-            const continuity = requestContinuity(request, fromStart && index === 0);
+          {requests.map(request => {
+            const continuity = requestContinuity(request);
             const ended = !ORDINARY_ENDS.has(request.stopReason);
             return (
               <tr

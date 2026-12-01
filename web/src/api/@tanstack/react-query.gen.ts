@@ -278,7 +278,7 @@ export const getThreadQueryKey = (options: Options<GetThreadData>) => createQuer
 /**
  * Read one conversation's requests
  *
- * Every stored request of the conversation added up, and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
+ * Every stored request of the conversation added up (unlike the list, which counts the last 7 days), and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
  */
 export const getThreadOptions = (options: Options<GetThreadData>) =>
   queryOptions<GetThreadResponse, GetThreadError, GetThreadResponse, ReturnType<typeof getThreadQueryKey>>({

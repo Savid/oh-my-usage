@@ -37,6 +37,14 @@ describe('TrafficThreads', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('shows an id it cannot address without a link', () => {
+    const odd = { ...threadsFixture.threads[0]!, threadId: 'a/b' };
+    render(<TrafficThreads list={{ ...threadsFixture, threads: [odd] }} pending={false} failed={false} now={NOW_MS} />);
+
+    expect(screen.getByRole('rowheader')).toHaveTextContent('a/b Amp');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('says how old the list is when the gateway stopped answering, and what it dropped', () => {
     render(<TrafficThreads list={staleThreadsFixture} pending={false} failed={false} now={NOW_MS} />);
 

@@ -158,7 +158,7 @@ func decodeGetAccountHistoryParams(args [1]string, argsEscaped bool, r *http.Req
 type GetThreadParams struct {
 	// The client that named the conversation, a thread's `source`.
 	Source string
-	// A thread's `threadId`.
+	// A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
 	ThreadId string
 }
 
@@ -288,7 +288,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 					MaxLengthSet:  false,
 					Email:         false,
 					Hostname:      false,
-					Regex:         regexMap["^[A-Za-z0-9._:-]{1,128}$"],
+					Regex:         regexMap["^[\\x21-\\x2e\\x30-\\x7e]{1,128}$"],
 					MinNumeric:    0,
 					MinNumericSet: false,
 					MaxNumeric:    0,

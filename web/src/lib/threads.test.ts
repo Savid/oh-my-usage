@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadRequest } from '@/api';
 import { threadFixture } from '@/test-utils/handlers';
-import { requestContinuity, shortThreadId, threadLink, threadRestarts, threadSourceName } from './threads';
+import { requestContinuity, shortThreadId, threadLink, threadRoutable, threadSourceName } from './threads';
 
-function withSession(session: ThreadRequest['session']): ThreadRequest {
-  return { ...threadFixture.requests[0]!, session };
+function withSession(session: ThreadRequest['session'], restart = false): ThreadRequest {
+  return { ...threadFixture.requests[0]!, session, restart };
 }
 
 describe('threads', () => {
@@ -20,29 +20,33 @@ describe('threads', () => {
     expect(shortThreadId('s-1')).toBe('s-1');
   });
 
+  it('routes every id but one with a slash, or a step up the path', () => {
+    expect(threadRoutable('T-1')).toBe(true);
+    expect(threadRoutable('a+b@c')).toBe(true);
+    expect(threadRoutable('...')).toBe(true);
+    expect(threadRoutable('a/b')).toBe(false);
+    expect(threadRoutable('.')).toBe(false);
+    expect(threadRoutable('..')).toBe(false);
+  });
+
   it('links an Amp thread to its page, and nothing else', () => {
     expect(threadLink({ source: 'amp', threadId: 'T-1' })).toBe('https://ampcode.com/threads/T-1');
+    expect(threadLink({ source: 'amp', threadId: '../x?y' })).toBe('https://ampcode.com/threads/..%2Fx%3Fy');
     expect(threadLink({ source: 'claude-code', threadId: 's-1' })).toBeUndefined();
   });
 
-  it('counts restarts after the first request', () => {
-    expect(threadRestarts({ newSessions: 0 })).toBe(0);
-    expect(threadRestarts({ newSessions: 1 })).toBe(0);
-    expect(threadRestarts({ newSessions: 4 })).toBe(3);
-  });
-
-  it('says how a request went on, and marks a restart', () => {
-    expect(requestContinuity(withSession({ id: 's', found: 'new', appended: 0 }), true)).toEqual({
+  it('says how a request went on, and marks the restarts the daemon found', () => {
+    expect(requestContinuity(withSession({ id: 's', found: 'new', appended: 0 }))).toEqual({
       label: 'started',
       restart: false,
     });
-    expect(requestContinuity(withSession({ id: 's', found: 'new', appended: 0 }), false)).toEqual({
+    expect(requestContinuity(withSession({ id: 's', found: 'new', appended: 0 }, true))).toEqual({
       label: 'started over',
       restart: true,
     });
-    expect(requestContinuity(withSession({ id: 's', found: 'history', appended: 2 }), false).label).toBe('+2 messages');
-    expect(requestContinuity(withSession({ id: 's', found: 'history', appended: 1 }), false).label).toBe('+1 message');
-    expect(requestContinuity(withSession({ id: 's', found: 'client-key', appended: 0 }), false).label).toBe('by key');
-    expect(requestContinuity(withSession({ id: 's', found: 'brand-new', appended: 0 }), false).label).toBe('brand-new');
+    expect(requestContinuity(withSession({ id: 's', found: 'history', appended: 2 })).label).toBe('+2 messages');
+    expect(requestContinuity(withSession({ id: 's', found: 'history', appended: 1 })).label).toBe('+1 message');
+    expect(requestContinuity(withSession({ id: 's', found: 'client-key', appended: 0 })).label).toBe('by key');
+    expect(requestContinuity(withSession({ id: 's', found: 'brand-new', appended: 0 })).label).toBe('brand-new');
   });
 });

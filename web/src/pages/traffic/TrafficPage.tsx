@@ -11,6 +11,9 @@ import { LiveTraffic } from '@/components/Data/LiveTraffic';
 import { TrafficClients } from './components/TrafficClients';
 import { TrafficThreads } from './components/TrafficThreads';
 import { useThreads } from './hooks/useThreads';
+
+/** How many threads the daemon lists at most. */
+const THREAD_LIST_LIMIT = 200;
 import { TrafficWindowTile } from './components/TrafficWindowTile';
 import type { TrafficPageProps } from './TrafficPage.types';
 
@@ -35,7 +38,12 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
     <Panel
       title="Threads"
       count={threads.data?.available ? threads.data.threads.length : undefined}
-      aside="last 7 days"
+      // The daemon answers at most 200; a list that long is cut, and says so.
+      aside={
+        threads.data && threads.data.threads.length >= THREAD_LIST_LIMIT
+          ? 'most recent 200, last 7 days'
+          : 'last 7 days'
+      }
       label="Threads, last 7 days"
     >
       <div className="px-4 py-3">

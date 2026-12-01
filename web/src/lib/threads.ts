@@ -17,18 +17,18 @@ export function shortThreadId(id: string): string {
   return id.length > 14 ? `${id.slice(0, 12)}…` : id;
 }
 
+/**
+ * Whether a conversation has a page here. The gateway takes any visible
+ * ASCII for an id; one with a slash cannot be addressed, and `.` or `..`
+ * would be read as a step up the path.
+ */
+export function threadRoutable(id: string): boolean {
+  return !id.includes('/') && id !== '.' && id !== '..';
+}
+
 /** Where the client shows the conversation, when it has a page for it: Amp's thread. */
 export function threadLink(thread: Pick<ThreadSummary, 'source' | 'threadId'>): string | undefined {
   return thread.source === 'amp' ? `https://ampcode.com/threads/${encodeURIComponent(thread.threadId)}` : undefined;
-}
-
-/**
- * How many times a conversation started over at the provider after it began:
- * each request that found none of the gateway's state but the first. Every
- * restart writes the whole history to the cache again.
- */
-export function threadRestarts(thread: Pick<ThreadSummary, 'newSessions'>): number {
-  return Math.max(0, thread.newSessions - 1);
 }
 
 /** How a request went on from the one before, in a few words, and whether that is trouble. */
@@ -39,13 +39,14 @@ export interface RequestContinuity {
 
 /**
  * How a request found the gateway's state for its conversation: going on with
- * what it held (`+2 messages`), by the client's key, or starting over. The
- * first request of a conversation always starts; any later one that does is
- * a restart.
+ * what it held (`+2 messages`), by the client's key, or starting. The gateway
+ * keeps its state per model, so the first request to each model starts; one
+ * the daemon judged a restart started the conversation over.
  */
-export function requestContinuity(request: ThreadRequest, first: boolean): RequestContinuity {
+export function requestContinuity(request: ThreadRequest): RequestContinuity {
   const { found, appended } = request.session;
-  if (found === 'new') return first ? { label: 'started', restart: false } : { label: 'started over', restart: true };
+  if (request.restart) return { label: 'started over', restart: true };
+  if (found === 'new') return { label: 'started', restart: false };
   if (found === 'history') return { label: appended === 1 ? '+1 message' : `+${appended} messages`, restart: false };
   if (found === 'client-key') return { label: 'by key', restart: false };
   return { label: found, restart: false };

@@ -34,7 +34,7 @@ type ThreadRecord interface {
 	// requests, oldest first; found is false when none is stored.
 	Thread(
 		ctx context.Context, thread requests.Thread, limit int,
-	) (summary store.ThreadSummary, list []requests.Request, found bool, err error)
+	) (summary store.ThreadSummary, list []store.ThreadRequest, found bool, err error)
 }
 
 func (a *operations) ListThreads(ctx context.Context, params rest.ListThreadsParams) (*rest.ThreadList, error) {
@@ -103,6 +103,7 @@ func (a *operations) GetThread(ctx context.Context, params rest.GetThreadParams)
 			Session: rest.ThreadRequestSession{
 				ID: r.SessionID, Found: string(r.SessionFound), Appended: int(r.SessionAppended),
 			},
+			Restart: r.Restart,
 			Usage: rest.RequestUsage{
 				InputTokens:      int(r.Tokens.Input),
 				OutputTokens:     int(r.Tokens.Output),
@@ -124,14 +125,14 @@ func (a *operations) GetThread(ctx context.Context, params rest.GetThreadParams)
 
 func threadSummary(t store.ThreadSummary) rest.ThreadSummary {
 	return rest.ThreadSummary{
-		Source:      t.Source,
-		ThreadId:    t.ID,
-		App:         t.App,
-		Hostname:    t.Hostname,
-		Models:      t.Models,
-		FirstAt:     t.FirstAt.UTC(),
-		LastAt:      t.LastAt.UTC(),
-		NewSessions: int(t.NewSessions),
+		Source:   t.Source,
+		ThreadId: t.ID,
+		App:      t.App,
+		Hostname: t.Hostname,
+		Models:   t.Models,
+		FirstAt:  t.FirstAt.UTC(),
+		LastAt:   t.LastAt.UTC(),
+		Restarts: int(t.Restarts),
 		Counts: rest.TrafficCounts{
 			Requests:         int(t.Requests),
 			InputTokens:      int(t.Tokens.Input),

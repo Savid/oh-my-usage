@@ -3,10 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/savid/oh-my-usage/pkg/requests"
@@ -83,7 +83,8 @@ func (s *Store) AddRequests(ctx context.Context, batch []requests.Request, curso
 // ThreadSummary is one conversation's requests added up.
 type ThreadSummary struct {
 	requests.Thread
-	// App and Hostname are who sent it: the last seen, when it changed.
+	// App and Hostname are who sent it; when that changed, the greatest by
+	// name of what it was.
 	App      string
 	Hostname string
 	// Models are the models that answered it, in name order.
@@ -94,53 +95,108 @@ type ThreadSummary struct {
 	Requests int64
 	Tokens   requests.Tokens
 	CostUSD  float64
-	// NewSessions counts requests that found no session state, so started
-	// the conversation over at the provider: its first, and every restart.
-	NewSessions int64
+	// Restarts counts the requests that started the conversation over: see
+	// ThreadRequest.Restart.
+	Restarts int64
 }
 
-// threadSums adds up a thread's requests.
-const threadSums = `thread_source, thread_id, MAX(app), MAX(hostname), GROUP_CONCAT(DISTINCT model),
+// ThreadRequest is one request of a conversation.
+type ThreadRequest struct {
+	requests.Request
+	// Restart is whether the request found none of the gateway's state
+	// although an earlier request of the conversation, to the same provider
+	// and model, is stored: the gateway keeps its state per model, so the
+	// first request to each model starts one, and only a later one that
+	// finds none started the conversation over.
+	Restart bool
+}
+
+// flaggedRequests is a conversation's stored requests, each flagged when it
+// restarted the conversation; its one parameter-free condition narrows which
+// conversations it reads.
+const flaggedRequests = `
+	SELECT requests.*,
+		session_found = 'new' AND ROW_NUMBER() OVER (
+			PARTITION BY thread_source, thread_id, provider, model ORDER BY started_at, request_id
+		) > 1 AS restart
+	FROM requests`
+
+// threadSums adds up the flagged requests of a conversation.
+const threadSums = `thread_source, thread_id, MAX(app), MAX(hostname), json_group_array(DISTINCT model),
 	MIN(started_at), MAX(finished_at), COUNT(*),
 	SUM(input_tokens), SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens), SUM(cost_usd),
-	SUM(session_found = 'new')`
+	SUM(restart)`
+
+// threadsQuery adds up the conversations with a request that ended at or
+// after its first and second parameters, at most its third. The recent ones
+// are found by when their requests ended, so only the window is read; each
+// one's requests are then read whole, so a restart is judged against all of
+// them.
+const threadsQuery = `
+	WITH recent AS (
+		-- By when they ended: without statistics SQLite would rather walk
+		-- every conversation ever stored for the DISTINCT.
+		SELECT DISTINCT thread_source, thread_id FROM requests INDEXED BY requests_thread_recent
+		WHERE finished_at >= ? AND thread_id <> ''
+	), flagged AS (` + flaggedRequests + `
+		WHERE thread_id <> '' AND (thread_source, thread_id) IN (SELECT thread_source, thread_id FROM recent)
+	)
+	SELECT ` + threadSums + `
+	FROM flagged
+	WHERE finished_at >= ?
+	GROUP BY thread_source, thread_id
+	ORDER BY MAX(finished_at) DESC, thread_source, thread_id
+	LIMIT ?`
+
+// threadFlagged is one conversation's flagged requests, by source and id.
+const threadFlagged = `WITH flagged AS (` + flaggedRequests + `
+	WHERE thread_id <> '' AND thread_source = ? AND thread_id = ?
+)`
+
+// threadQuery adds up one conversation, by source and id.
+const threadQuery = threadFlagged + `
+	SELECT ` + threadSums + ` FROM flagged GROUP BY thread_source, thread_id`
+
+// threadRequestsQuery lists one conversation's newest requests, by source,
+// id and how many, oldest first.
+const threadRequestsQuery = threadFlagged + `
+	SELECT * FROM (
+		SELECT ` + requestColumns + `, restart FROM flagged
+		ORDER BY started_at DESC, finished_at DESC, request_id
+		LIMIT ?
+	) ORDER BY started_at, finished_at, request_id`
 
 func scanThread(rows interface{ Scan(dest ...any) error }) (ThreadSummary, error) {
 	var (
 		t               ThreadSummary
-		models          sql.NullString
+		models          string
 		firstAt, lastAt int64
 	)
 
 	if err := rows.Scan(&t.Source, &t.ID, &t.App, &t.Hostname, &models, &firstAt, &lastAt, &t.Requests,
 		&t.Tokens.Input, &t.Tokens.Output, &t.Tokens.CacheRead, &t.Tokens.CacheWrite, &t.CostUSD,
-		&t.NewSessions); err != nil {
+		&t.Restarts); err != nil {
 		return ThreadSummary{}, fmt.Errorf("scan thread: %w", err)
 	}
 
 	t.FirstAt = time.UnixMilli(firstAt).UTC()
 	t.LastAt = time.UnixMilli(lastAt).UTC()
-	t.Models = []string{}
 
-	if models.Valid && models.String != "" {
-		t.Models = strings.Split(models.String, ",")
-		slices.Sort(t.Models)
+	if err := json.Unmarshal([]byte(models), &t.Models); err != nil {
+		return ThreadSummary{}, fmt.Errorf("scan thread models: %w", err)
 	}
+
+	slices.Sort(t.Models)
 
 	return t, nil
 }
 
 // Threads returns the conversations with a request that ended at or after
 // since, the most recent first, at most limit of them. Only their requests
-// from since on are added up.
+// from since on are added up; whether each restarted the conversation is
+// judged against all of its stored requests.
 func (s *Store) Threads(ctx context.Context, since time.Time, limit int) ([]ThreadSummary, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+threadSums+`
-		FROM requests
-		WHERE thread_id <> '' AND finished_at >= ?
-		GROUP BY thread_source, thread_id
-		ORDER BY MAX(finished_at) DESC, thread_source, thread_id
-		LIMIT ?`, since.UnixMilli(), limit)
+	rows, err := s.db.QueryContext(ctx, threadsQuery, since.UnixMilli(), since.UnixMilli(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("query threads: %w", err)
 	}
@@ -165,16 +221,17 @@ func (s *Store) Threads(ctx context.Context, since time.Time, limit int) ([]Thre
 	return out, nil
 }
 
-// Thread returns one conversation's requests, all of them added up, and the
-// newest limit of them, oldest first. found is false when none is stored.
+// Thread returns one conversation's stored requests, all of them added up,
+// and the newest limit of them, oldest first. found is false when none is
+// stored.
 func (s *Store) Thread(
 	ctx context.Context, thread requests.Thread, limit int,
-) (summary ThreadSummary, list []requests.Request, found bool, err error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT `+threadSums+`
-		FROM requests
-		WHERE thread_source = ? AND thread_id = ? AND thread_id <> ''
-		GROUP BY thread_source, thread_id`, thread.Source, thread.ID)
+) (summary ThreadSummary, list []ThreadRequest, found bool, err error) {
+	if thread.ID == "" {
+		return ThreadSummary{}, nil, false, nil
+	}
+
+	row := s.db.QueryRowContext(ctx, threadQuery, thread.Source, thread.ID)
 
 	if summary, err = scanThread(row); errors.Is(err, sql.ErrNoRows) {
 		return ThreadSummary{}, nil, false, nil
@@ -184,25 +241,18 @@ func (s *Store) Thread(
 		return ThreadSummary{}, nil, false, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT * FROM (
-			SELECT `+requestColumns+`
-			FROM requests
-			WHERE thread_source = ? AND thread_id = ?
-			ORDER BY started_at DESC, finished_at DESC, request_id
-			LIMIT ?
-		) ORDER BY started_at, finished_at, request_id`, thread.Source, thread.ID, limit)
+	rows, err := s.db.QueryContext(ctx, threadRequestsQuery, thread.Source, thread.ID, limit)
 	if err != nil {
 		return ThreadSummary{}, nil, false, fmt.Errorf("query thread requests: %w", err)
 	}
 
 	defer func() { _ = rows.Close() }()
 
-	list = []requests.Request{}
+	list = []ThreadRequest{}
 
 	for rows.Next() {
 		var (
-			r                     requests.Request
+			r                     ThreadRequest
 			startedAt, finishedAt int64
 			sessionFound          string
 		)
@@ -210,7 +260,7 @@ func (s *Store) Thread(
 		if err = rows.Scan(&r.RequestID, &startedAt, &finishedAt, &r.Format, &r.Stream, &r.InstallID, &r.Hostname,
 			&r.App, &r.ScopedClient, &r.RequestedModel, &r.Provider, &r.Model, &r.CredentialID, &r.StopReason,
 			&r.Tokens.Input, &r.Tokens.Output, &r.Tokens.CacheRead, &r.Tokens.CacheWrite, &r.CostUSD,
-			&r.SessionID, &sessionFound, &r.SessionAppended, &r.Thread.Source, &r.Thread.ID); err != nil {
+			&r.SessionID, &sessionFound, &r.SessionAppended, &r.Thread.Source, &r.Thread.ID, &r.Restart); err != nil {
 			return ThreadSummary{}, nil, false, fmt.Errorf("scan thread request: %w", err)
 		}
 

@@ -138,7 +138,9 @@ func (r *Reader) Collect(ctx context.Context) {
 	defer cancel()
 
 	missed, err := r.collect(ctx)
-	unsupported := errors.Is(err, requests.ErrUnsupported)
+	// Only a gateway not yet seen serving the log is judged by a 404: once
+	// it has, a 404 is a proxy answering for it while it restarts, say.
+	unsupported := errors.Is(err, requests.ErrUnsupported) && !previous.Supported
 
 	r.mu.Lock()
 
@@ -169,7 +171,7 @@ func (r *Reader) report(ctx context.Context, previous, current Status, missed in
 	switch {
 	case current.Checked && !current.Supported && (!previous.Checked || previous.Supported):
 		r.log.InfoContext(ctx, "the gateway serves no request log; threads are off")
-	case err != nil && !errors.Is(err, requests.ErrUnsupported) && previous.Err != err.Error():
+	case err != nil && (!current.Checked || current.Supported) && previous.Err != err.Error():
 		r.log.WarnContext(ctx, "requests not read", "error", err)
 	case err == nil && previous.Err != "":
 		r.log.InfoContext(ctx, "reading requests again")
@@ -212,7 +214,10 @@ func (r *Reader) collect(ctx context.Context) (int64, error) {
 			return lost, fmt.Errorf("store requests: %w", err)
 		}
 
-		lost += missed
+		// Before the first read, what the gateway dropped was never ours to miss.
+		if cursor.BootID != "" {
+			lost += missed
+		}
 		cursor = next
 
 		if requests.Caught(cursor, page) || len(page.Requests) == 0 {

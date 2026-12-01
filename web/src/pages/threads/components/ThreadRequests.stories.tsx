@@ -7,7 +7,7 @@ const meta = {
   title: 'Pages/Threads/Components/ThreadRequests',
   component: ThreadRequests,
   parameters: { layout: 'padded' },
-  args: { requests: threadFixture.requests, fromStart: true },
+  args: { requests: threadFixture.requests },
   decorators: [
     Story => (
       <div className="rounded-md border border-border bg-surface p-3">
@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 /** A thread that started over once: that request's cache write is the whole history again. */
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('started over')).toBeInTheDocument();
+    await expect(canvas.getAllByText('started over')).toHaveLength(2);
   },
 };
 

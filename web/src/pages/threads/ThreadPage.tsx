@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { getThreadOptions } from '@/api/@tanstack/react-query.gen';
 import { Notice } from '@/components/Feedback/Notice';
@@ -8,13 +8,27 @@ import { Panel } from '@/components/Layout/Panel';
 import { useNow } from '@/hooks/useNow';
 import { formatAge, formatCount, formatDateTime, formatUsd } from '@/lib/format';
 import { problemDetail } from '@/lib/problem';
-import { threadLink, threadRestarts, threadSourceName } from '@/lib/threads';
+import { threadLink, threadSourceName } from '@/lib/threads';
 import { zProblem } from '@/api/zod.gen';
 import { ThreadRequests } from './components/ThreadRequests';
 import type { ThreadPageProps } from './ThreadPage.types';
 
 /** How often the thread is refetched: the daemon reads the gateway's log every few seconds. */
 const REFRESH_MS = 15_000;
+
+/**
+ * Whether to ask again after a failed read: never when the daemon said it has
+ * no such thread, since it will not by asking again at once; otherwise as
+ * the query client does.
+ */
+function retryUnlessMissing(client: QueryClient): (failures: number, error: unknown) => boolean {
+  const fallback = client.getDefaultOptions().queries?.retry ?? 3;
+  return (failures, error) => {
+    if (isMissing(error)) return false;
+    if (typeof fallback === 'function') return fallback(failures, error as Error);
+    return typeof fallback === 'number' ? failures < fallback : fallback;
+  };
+}
 
 /** Whether a failed read was the daemon saying it has no such thread. */
 function isMissing(error: unknown): boolean {
@@ -24,13 +38,19 @@ function isMissing(error: unknown): boolean {
 
 /**
  * One conversation a client named, opening on a band as every page does:
- * which it is and where the client shows it, what it cost at API prices, and
- * whether it started over at the provider, which writes the whole history to
- * the cache again. Under it, its requests one by one, the restarts marked.
+ * which it is and where the client shows it, what every stored request of it
+ * cost at API prices, and whether it started over at the provider, which on
+ * Anthropic writes the whole history to the cache again. Under it, its
+ * requests one by one, the restarts marked.
  */
 export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
   const now = useNow();
-  const thread = useQuery({ ...getThreadOptions({ path: { source, threadId } }), refetchInterval: REFRESH_MS });
+  const client = useQueryClient();
+  const thread = useQuery({
+    ...getThreadOptions({ path: { source, threadId } }),
+    refetchInterval: REFRESH_MS,
+    retry: retryUnlessMissing(client),
+  });
   const data = thread.data;
   const missing = !data && thread.isError && isMissing(thread.error);
 
@@ -65,7 +85,7 @@ export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
   }
 
   const { summary, requests } = data;
-  const restarts = threadRestarts(summary);
+  const { restarts } = summary;
   const link = threadLink(summary);
   const partial = summary.counts.requests > requests.length;
 
@@ -121,8 +141,8 @@ export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
           {restarts > 0 ? (
             <p className="text-caption text-warn">
               <span aria-hidden="true">▲ </span>
-              Started over {restarts === 1 ? 'once' : `${restarts} times`} after it began, writing its whole history to
-              the cache each time.
+              Started over {restarts === 1 ? 'once' : `${restarts} times`}. On Anthropic each restart writes the whole
+              history to the cache again.
             </p>
           ) : (
             <p className="text-caption text-muted">Went on from its first request without starting over.</p>
@@ -140,7 +160,7 @@ export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
         }
       >
         <div className="px-4 py-3">
-          <ThreadRequests requests={requests} fromStart={!partial} />
+          <ThreadRequests requests={requests} />
         </div>
       </Panel>
     </section>

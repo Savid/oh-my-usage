@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,15 +63,18 @@ func TestThreads(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
 
+	// The thread began two days ago, before the window asked for.
 	old := chat("r0", ampThread, t0.Add(-48*time.Hour), requests.SessionNew, 9000)
+	// Its first request in the window found nothing although r0 is stored: a restart.
 	first := chat("r1", ampThread, t0, requests.SessionNew, 500)
 	next := chat("r2", ampThread, t0.Add(time.Minute), requests.SessionByHistory, 20)
-	restart := chat("r3", ampThread, t0.Add(2*time.Minute), requests.SessionNew, 400000)
-	restart.Model = "claude-haiku-5-5"
+	// The first request to another model starts that model's state: no restart.
+	haiku := chat("r3", ampThread, t0.Add(2*time.Minute), requests.SessionNew, 400000)
+	haiku.Model = "claude-haiku-5-5"
 	code := chat("r4", codeThread, t0.Add(30*time.Second), requests.SessionByClientKey, 0)
 	loose := chat("r5", requests.Thread{}, t0.Add(3*time.Minute), requests.SessionNew, 0)
 
-	batch := []requests.Request{old, first, next, restart, code, loose}
+	batch := []requests.Request{old, first, next, haiku, code, loose}
 	if err := s.AddRequests(ctx, batch, requests.Cursor{BootID: "a", Seq: 6}); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +89,7 @@ func TestThreads(t *testing.T) {
 			Thread: ampThread, App: "amp", Hostname: "proxy", Models: []string{"claude-haiku-5-5", "claude-opus-5"},
 			FirstAt: t0, LastAt: t0.Add(2*time.Minute + time.Second), Requests: 3,
 			Tokens:  requests.Tokens{Input: 3, Output: 30, CacheRead: 300, CacheWrite: 400520},
-			CostUSD: 1.5, NewSessions: 2,
+			CostUSD: 1.5, Restarts: 1,
 		},
 		{
 			Thread: codeThread, App: "amp", Hostname: "proxy", Models: []string{"claude-opus-5"},
@@ -104,18 +108,19 @@ func TestThreads(t *testing.T) {
 		t.Errorf("Threads(limit 1) = %+v, %v", limited, limitErr)
 	}
 
-	summary, list, found, err := s.Thread(ctx, ampThread, 2)
+	summary, list, found, err := s.Thread(ctx, ampThread, 3)
 	if err != nil || !found {
 		t.Fatalf("Thread() found %t, %v", found, err)
 	}
 
-	// The thread itself counts every request, the old one too; the list is the newest two, oldest first.
-	if summary.Requests != 4 || summary.NewSessions != 3 || !summary.FirstAt.Equal(old.StartedAt) {
+	// The thread itself counts every stored request; the list is the newest three, oldest first.
+	if summary.Requests != 4 || summary.Restarts != 1 || !summary.FirstAt.Equal(old.StartedAt) {
 		t.Errorf("summary = %+v", summary)
 	}
 
-	if !reflect.DeepEqual(list, []requests.Request{next, restart}) {
-		t.Errorf("Thread() list =\n%+v\nwant\n%+v", list, []requests.Request{next, restart})
+	wantList := []store.ThreadRequest{{Request: first, Restart: true}, {Request: next}, {Request: haiku}}
+	if !reflect.DeepEqual(list, wantList) {
+		t.Errorf("Thread() list =\n%+v\nwant\n%+v", list, wantList)
 	}
 
 	if _, _, found, err = s.Thread(ctx, requests.Thread{Source: "amp", ID: "T-none"}, 10); err != nil || found {
@@ -125,6 +130,46 @@ func TestThreads(t *testing.T) {
 	// A request without a thread is no thread, whatever is asked for.
 	if _, _, found, err = s.Thread(ctx, requests.Thread{}, 10); err != nil || found {
 		t.Errorf("the empty thread: found %t, %v", found, err)
+	}
+}
+
+// A model name with a comma in it stays one model.
+func TestThreadModelsKeepCommas(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "usage.db"))
+
+	odd := chat("r1", ampThread, t0, requests.SessionNew, 0)
+	odd.Model = "vendor/model,v2"
+
+	if err := s.AddRequests(ctx, []requests.Request{odd}, requests.Cursor{BootID: "a", Seq: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	summary, _, _, err := s.Thread(ctx, ampThread, 10)
+	if err != nil || !reflect.DeepEqual(summary.Models, []string{"vendor/model,v2"}) {
+		t.Errorf("models = %q, %v", summary.Models, err)
+	}
+}
+
+// The thread queries read through the indexes, not the whole table: the
+// detail page and the panel refetch every few seconds on one connection.
+func TestThreadQueriesUseIndexes(t *testing.T) {
+	t.Parallel()
+
+	plans, err := store.ExplainThreadQueries(context.Background(), open(t, filepath.Join(t.TempDir(), "usage.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A SCAN of requests, even through an index, reads every row it holds.
+	for name, plan := range plans {
+		for step := range strings.SplitSeq(plan, "\n") {
+			if strings.HasPrefix(step, "SCAN requests") {
+				t.Errorf("%s reads all of requests (%s):\n%s", name, step, plan)
+			}
+		}
 	}
 }
 

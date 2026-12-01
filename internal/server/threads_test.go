@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +46,8 @@ func TestListThreads(t *testing.T) {
 
 	for _, want := range []string{
 		`"updatedAt":"2026-09-26T11:59:55Z"`, `"firstAt":"2026-09-26T11:50:00Z"`, `"lastAt":"2026-09-26T11:52:00Z"`,
-		`"source":"amp"`, `"threadId":"T-01a22ffc-571c-7628-8229-fd8109e1a25f"`, `"newSessions":2`,
-		`"models":["claude-opus-5"]`, `"cacheWriteTokens":480000`, `"costUsd":3.5`,
+		`"source":"amp"`, `"threadId":"T-01a22ffc-571c-7628-8229-fd8109e1a25f"`,
+		`"restarts":1`, `"models":["claude-opus-5"]`, `"cacheWriteTokens":480000`, `"costUsd":3.5`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)
@@ -114,11 +115,12 @@ func TestGetThread(t *testing.T) {
 
 	first, restart := got.Requests[0], got.Requests[1]
 	if first.Session.Found != "history" || first.Session.Appended != 2 || first.CredentialId.Or(0) != 11 ||
-		first.Usage.CacheReadTokens != 470000 {
+		first.Usage.CacheReadTokens != 470000 || first.Restart {
 		t.Errorf("first request = %+v", first)
 	}
 
-	if restart.Session.Found != "new" || restart.CredentialId.Set || restart.Usage.CacheWriteTokens != 478000 {
+	if restart.Session.Found != "new" || !restart.Restart || restart.CredentialId.Set ||
+		restart.Usage.CacheWriteTokens != 478000 {
 		t.Errorf("restart = %+v", restart)
 	}
 
@@ -139,6 +141,8 @@ func TestGetThreadErrors(t *testing.T) {
 		{"/api/v1/threads/amp/T-unknown", http.StatusNotFound},
 		{"/api/v1/threads/Amp!/T-1", http.StatusBadRequest},
 		{"/api/v1/threads/amp/" + strings.Repeat("x", 129), http.StatusBadRequest},
+		// Not a slash: a thread can be addressed by any id but one with a slash in it.
+		{"/api/v1/threads/amp/a%2Fb", http.StatusBadRequest},
 	}
 
 	for _, tc := range cases {
@@ -152,5 +156,21 @@ func TestGetThreadErrors(t *testing.T) {
 
 	if rec := get(t, srv.Handler(), http.MethodGet, "/api/v1/threads"); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failing store: status %d", rec.Code)
+	}
+}
+
+// The gateway takes any visible ASCII for a thread id; every one but a slash
+// reaches the store decoded.
+func TestGetThreadOddIDs(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{"a+b", "T~1@x", "q?=&#%", "..."} {
+		srv := newTestServer(t)
+		srv.threads.summary.ID = id
+
+		rec := get(t, srv.Handler(), http.MethodGet, "/api/v1/threads/amp/"+url.PathEscape(id))
+		if rec.Code != http.StatusOK {
+			t.Errorf("%q: status %d: %s", id, rec.Code, rec.Body)
+		}
 	}
 }

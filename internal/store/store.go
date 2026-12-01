@@ -101,6 +101,7 @@ CREATE TABLE requests (
 ) WITHOUT ROWID;
 CREATE INDEX requests_finished_at ON requests (finished_at);
 CREATE INDEX requests_thread ON requests (thread_source, thread_id, started_at) WHERE thread_id <> '';
+CREATE INDEX requests_thread_recent ON requests (finished_at, thread_source, thread_id) WHERE thread_id <> '';
 CREATE TABLE request_cursor (
 	id      INTEGER PRIMARY KEY CHECK (id = 1),
 	boot_id TEXT    NOT NULL,

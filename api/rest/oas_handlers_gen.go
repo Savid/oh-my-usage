@@ -208,8 +208,8 @@ func (s *Server) handleGetConfigRequest(args [0]string, argsEscaped bool, w http
 
 // handleGetThreadRequest handles getThread operation.
 //
-// Every stored request of the conversation added up, and the newest 500 one by one, oldest first. A
-// conversation with nothing stored answers 404.
+// Every stored request of the conversation added up (unlike the list, which counts the last 7 days),
+// and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
 //
 // GET /api/v1/threads/{source}/{threadId}
 func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

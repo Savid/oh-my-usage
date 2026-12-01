@@ -286,3 +286,52 @@ func TestReaderPrunes(t *testing.T) {
 		t.Errorf("stored %d after pruning, want 1", got)
 	}
 }
+
+// Once the gateway has served its log, a 404 is something in front of it
+// answering while it restarts: an error, not a gateway without the log.
+func TestReaderKeepsThreadsOnALater404(t *testing.T) {
+	t.Parallel()
+
+	now := t0
+	g := newGateway(10)
+	g.add(1, t0)
+	r, _ := newReader(t, g, &now)
+	r.Collect(context.Background())
+
+	g.fail(fmt.Errorf("%w: GET /v1/usage/requests: HTTP 404", requests.ErrUnsupported))
+
+	now = t0.Add(5 * time.Second)
+	r.Collect(context.Background())
+
+	if status := r.Status(); !status.Supported || status.Err == "" || !status.UpdatedAt.Equal(t0) {
+		t.Errorf("status = %+v, want still supported, failing", status)
+	}
+
+	// And it is asked again at once, not after the recheck.
+	now = t0.Add(10 * time.Second)
+	r.Collect(context.Background())
+
+	if g.asked != 3 {
+		t.Errorf("asked %d times, want 3", g.asked)
+	}
+}
+
+// What a gateway dropped before oh-my-usage first read its log was never
+// there to miss.
+func TestReaderMissesNothingOnItsFirstRead(t *testing.T) {
+	t.Parallel()
+
+	now := t0
+	g := newGateway(5)
+	g.add(25, t0)
+	r, s := newReader(t, g, &now)
+	r.Collect(context.Background())
+
+	if status := r.Status(); status.Missed != 0 {
+		t.Errorf("missed %d on the first read, want 0", status.Missed)
+	}
+
+	if got := storedRequests(t, s); got != 5 {
+		t.Errorf("stored %d, want 5", got)
+	}
+}

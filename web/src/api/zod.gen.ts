@@ -276,7 +276,7 @@ export const zThreadSummary = z.object({
   models: z.array(z.string()),
   firstAt: z.iso.datetime(),
   lastAt: z.iso.datetime(),
-  newSessions: z.int().check(z.gte(0)),
+  restarts: z.int().check(z.gte(0)),
   counts: zTrafficCounts,
 });
 
@@ -326,6 +326,7 @@ export const zThreadRequest = z.object({
   credentialId: z.optional(z.int()),
   stopReason: z.string(),
   session: zThreadRequestSession,
+  restart: z.boolean(),
   usage: zRequestUsage,
 });
 
@@ -359,9 +360,9 @@ export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
 export const zThreadSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
 
 /**
- * A thread's `threadId`.
+ * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
  */
-export const zThreadId = z.string().check(z.regex(/^[A-Za-z0-9._:-]{1,128}$/));
+export const zThreadId = z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/));
 
 /**
  * The public configuration.
@@ -427,7 +428,7 @@ export const zListThreadsResponse = zThreadList;
 
 export const zGetThreadPath = z.object({
   source: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/)),
-  threadId: z.string().check(z.regex(/^[A-Za-z0-9._:-]{1,128}$/)),
+  threadId: z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/)),
 });
 
 /**

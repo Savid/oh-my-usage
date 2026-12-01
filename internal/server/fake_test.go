@@ -276,7 +276,7 @@ func (l *fakeRequestLog) set(status requestlog.Status) {
 // fakeThreads holds one conversation: a request, then one that started it over.
 type fakeThreads struct {
 	summary store.ThreadSummary
-	list    []requests.Request
+	list    []store.ThreadRequest
 	// since is what Threads was last asked for.
 	since time.Time
 	err   error
@@ -290,9 +290,9 @@ func newFakeThreads() *fakeThreads {
 			Thread: ampThread, App: "amp", Hostname: "omp-key-proxy", Models: []string{"claude-opus-5"},
 			FirstAt: start, LastAt: start.Add(2 * time.Minute), Requests: 2,
 			Tokens:  requests.Tokens{Input: 20, Output: 900, CacheRead: 470000, CacheWrite: 480000},
-			CostUSD: 3.5, NewSessions: 2,
+			CostUSD: 3.5, Restarts: 1,
 		},
-		list: []requests.Request{
+		list: []store.ThreadRequest{
 			{
 				RequestID: "r-1", StartedAt: start, FinishedAt: start.Add(time.Minute), Format: "anthropic-messages",
 				Stream: true, RequestedModel: "claude-opus-5", Provider: "anthropic", Model: "claude-opus-5",
@@ -304,7 +304,7 @@ func newFakeThreads() *fakeThreads {
 				RequestID: "r-2", StartedAt: start.Add(time.Minute), FinishedAt: start.Add(2 * time.Minute),
 				Format: "anthropic-messages", Stream: true, RequestedModel: "claude-opus-5", Provider: "anthropic",
 				Model: "claude-opus-5", StopReason: "stop", SessionID: "s-2", SessionFound: requests.SessionNew,
-				Tokens: requests.Tokens{Input: 10, Output: 500, CacheWrite: 478000}, CostUSD: 3, Thread: ampThread,
+				Tokens: requests.Tokens{Input: 10, Output: 500, CacheWrite: 478000}, CostUSD: 3, Thread: ampThread, Restart: true,
 			},
 		},
 	}
@@ -322,12 +322,12 @@ func (f *fakeThreads) Threads(_ context.Context, since time.Time, _ int) ([]stor
 
 func (f *fakeThreads) Thread(
 	_ context.Context, thread requests.Thread, _ int,
-) (store.ThreadSummary, []requests.Request, bool, error) {
+) (store.ThreadSummary, []store.ThreadRequest, bool, error) {
 	if f.err != nil {
 		return store.ThreadSummary{}, nil, false, f.err
 	}
 
-	if thread != ampThread {
+	if thread != f.summary.Thread {
 		return store.ThreadSummary{}, nil, false, nil
 	}
 

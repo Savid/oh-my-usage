@@ -1820,7 +1820,11 @@ type ThreadRequest struct {
 	CredentialId OptInt               `json:"credentialId"`
 	StopReason   string               `json:"stopReason"`
 	Session      ThreadRequestSession `json:"session"`
-	Usage        RequestUsage         `json:"usage"`
+	// Whether it started the conversation over: it found none of the gateway's state although an earlier
+	// stored request of the conversation went to the same provider and model. The gateway keeps its state
+	// per model, so the first request to each model starts one and is no restart.
+	Restart bool         `json:"restart"`
+	Usage   RequestUsage `json:"usage"`
 }
 
 // GetRequestId returns the value of RequestId.
@@ -1876,6 +1880,11 @@ func (s *ThreadRequest) GetStopReason() string {
 // GetSession returns the value of Session.
 func (s *ThreadRequest) GetSession() ThreadRequestSession {
 	return s.Session
+}
+
+// GetRestart returns the value of Restart.
+func (s *ThreadRequest) GetRestart() bool {
+	return s.Restart
 }
 
 // GetUsage returns the value of Usage.
@@ -1938,6 +1947,11 @@ func (s *ThreadRequest) SetSession(val ThreadRequestSession) {
 	s.Session = val
 }
 
+// SetRestart sets the value of Restart.
+func (s *ThreadRequest) SetRestart(val bool) {
+	s.Restart = val
+}
+
 // SetUsage sets the value of Usage.
 func (s *ThreadRequest) SetUsage(val RequestUsage) {
 	s.Usage = val
@@ -1992,7 +2006,7 @@ type ThreadSummary struct {
 	Source string `json:"source"`
 	// Its name in that client, e.g. Amp's `T-…`.
 	ThreadId string `json:"threadId"`
-	// The application that sent it.
+	// The application that sent it; when that changed, the greatest by name.
 	App      string `json:"app"`
 	Hostname string `json:"hostname"`
 	// The models that answered it, in name order.
@@ -2001,11 +2015,10 @@ type ThreadSummary struct {
 	FirstAt time.Time `json:"firstAt"`
 	// When its last request ended.
 	LastAt time.Time `json:"lastAt"`
-	// Requests that found none of the gateway's state for the conversation, so started it over at the
-	// provider and wrote its whole history to the cache again: its first request, and each time it started
-	// over.
-	NewSessions int           `json:"newSessions"`
-	Counts      TrafficCounts `json:"counts"`
+	// Requests counted here that started the conversation over: each `restart` request. On Anthropic a
+	// restart writes the whole history to the cache again.
+	Restarts int           `json:"restarts"`
+	Counts   TrafficCounts `json:"counts"`
 }
 
 // GetSource returns the value of Source.
@@ -2043,9 +2056,9 @@ func (s *ThreadSummary) GetLastAt() time.Time {
 	return s.LastAt
 }
 
-// GetNewSessions returns the value of NewSessions.
-func (s *ThreadSummary) GetNewSessions() int {
-	return s.NewSessions
+// GetRestarts returns the value of Restarts.
+func (s *ThreadSummary) GetRestarts() int {
+	return s.Restarts
 }
 
 // GetCounts returns the value of Counts.
@@ -2088,9 +2101,9 @@ func (s *ThreadSummary) SetLastAt(val time.Time) {
 	s.LastAt = val
 }
 
-// SetNewSessions sets the value of NewSessions.
-func (s *ThreadSummary) SetNewSessions(val int) {
-	s.NewSessions = val
+// SetRestarts sets the value of Restarts.
+func (s *ThreadSummary) SetRestarts(val int) {
+	s.Restarts = val
 }
 
 // SetCounts sets the value of Counts.
