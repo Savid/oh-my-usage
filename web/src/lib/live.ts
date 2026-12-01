@@ -25,6 +25,27 @@ function amountsAt(entry: SeriesEntry, index: number): Amounts {
 /** How many seconds a rate's figure counts: tokens a second, cost an hour, requests a minute. */
 const PER: Record<Metric, number> = { output: 1, input: 1, cache: 1, cost: 3600, requests: 60 };
 
+/**
+ * Some traffic over `seconds`, read for a metric as a point of the live chart
+ * reads it: a rate a second, a minute or an hour, or for the cache its share
+ * of all that was sent; nothing for a share of nothing.
+ */
+export function rateOf(amounts: Amounts, metric: Metric, seconds: number): number | undefined {
+  if (isShare(metric)) {
+    const whole = sentTokens(amounts);
+    return whole > 0 ? amountOf(amounts, metric) / whole : undefined;
+  }
+  return seconds > 0 ? (amountOf(amounts, metric) / seconds) * PER[metric] : 0;
+}
+
+/** The stretch of time a point of a live view reads: the `ROLLING_MS` before it, or as much as the series holds. */
+export function pointSpan(view: LiveView, index: number): { from: number; to: number } | undefined {
+  const to = view.times[index];
+  if (to === undefined) return undefined;
+  const reach = Math.max(1, Math.round(ROLLING_MS / view.stepMs));
+  return { from: to - Math.min(index + 1, reach) * view.stepMs, to };
+}
+
 /** One provider's layer of the live chart. */
 interface LiveLayer {
   provider: string;
@@ -177,6 +198,14 @@ export function monotoneCurve(points: readonly ChartPoint[]): string {
 
 function round(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/** How far across a live chart its newest point is: a little short of the right edge, so its ping has room to spread. */
+export const LIVE_HEAD = 0.985;
+
+/** How far across a live chart, from 0 to 1, a time is drawn, the newest point at `LIVE_HEAD`. */
+export function liveFraction(time: number, end: number, span: number): number {
+  return LIVE_HEAD - (end - time) / span;
 }
 
 /** Where a live chart sits: its size in its own units, the stretch of time across it, and where it ends. */

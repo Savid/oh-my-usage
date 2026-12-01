@@ -4,10 +4,10 @@ import { TrafficBars } from '@/components/Data/TrafficBars';
 import { useBreakdown } from '@/hooks/useBreakdown';
 import {
   breakdownSeries,
-  chartGroup,
   lastSteps,
   onlyGroup,
   providerSeries,
+  rowGroups,
   type GroupBy,
   type GroupedSeries,
 } from '@/lib/breakdown';
@@ -64,17 +64,7 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
     ({ grouped, rows } = byProvider(traffic, range));
   } else if (breakdown.data?.available) {
     grouped = breakdownSeries(breakdown.data, by);
-    // A row is drawn on its own when it is one of the groups the chart names.
-    // Other has no key of its own, like the requests that named no session, so it never matches a row.
-    const drawnKeys = breakdown.data.groups.map(group => (group.other ? undefined : JSON.stringify(group.key)));
-    rows = breakdown.data.rows.map(row => {
-      const index = drawnKeys.indexOf(JSON.stringify(row.key));
-      return {
-        group: index === -1 ? { ...chartGroup(row.key, by, 0), key: JSON.stringify(row.key) } : grouped.groups[index]!,
-        counts: row.counts,
-        drawn: index !== -1,
-      };
-    });
+    rows = rowGroups(breakdown.data.rows, breakdown.data, grouped, by);
   } else {
     return (
       <p role={breakdown.isError ? 'alert' : 'status'} className="flex min-h-52 items-center text-caption text-muted">

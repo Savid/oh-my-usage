@@ -232,6 +232,111 @@ func (s *Server) handleGetBreakdownRequest(args [0]string, argsEscaped bool, w h
 	}
 }
 
+// handleGetBreakdownSpanRequest handles getBreakdownSpan operation.
+//
+// Every group in the gateway's request log whose requests ended from `from` up to `to`, by session or
+// by client, with its totals, costliest first, up to 200. A chart reads it for the moment it is pinned
+// at. The stretch is at most eight days. Without the log `available` is false and `rows` is empty.
+//
+// GET /api/v1/breakdown/span
+func (s *Server) handleGetBreakdownSpanRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetBreakdownSpanOperation,
+			ID:   "getBreakdownSpan",
+		}
+	)
+	params, err := decodeGetBreakdownSpanParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *BreakdownSpan
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetBreakdownSpanOperation,
+			OperationSummary: "Read every session or client in a stretch of time",
+			OperationID:      "getBreakdownSpan",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "by",
+					In:   "query",
+				}: params.By,
+				{
+					Name: "from",
+					In:   "query",
+				}: params.From,
+				{
+					Name: "to",
+					In:   "query",
+				}: params.To,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetBreakdownSpanParams
+			Response = *BreakdownSpan
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetBreakdownSpanParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetBreakdownSpan(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetBreakdownSpan(ctx, params)
+	}
+	if err != nil {
+		if errRes, ok := errors.Into[*ProblemStatusCode](err); ok {
+			if err := encodeErrorResponse(errRes, w); err != nil {
+				defer recordError("Internal", err)
+			}
+			return
+		}
+		if errors.Is(err, ht.ErrNotImplemented) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+		if err := encodeErrorResponse(s.h.NewError(ctx, err), w); err != nil {
+			defer recordError("Internal", err)
+		}
+		return
+	}
+
+	if err := encodeGetBreakdownSpanResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetConfigRequest handles getConfig operation.
 //
 // What the UI needs before it can render: the daemon's name and build, and whether accounts can be

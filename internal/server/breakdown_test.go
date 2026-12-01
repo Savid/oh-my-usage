@@ -104,3 +104,70 @@ func TestGetBreakdownOnAStockGateway(t *testing.T) {
 		t.Errorf("breakdown = %+v", got)
 	}
 }
+
+func TestGetBreakdownSpan(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+
+	rec := get(t, srv.Handler(), http.MethodGet,
+		"/api/v1/breakdown/span?by=session&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:30Z")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+
+	var got rest.BreakdownSpan
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	// The whole span is one step, every group in it listed, costliest first.
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if srv.threads.cellsSteps != 1 || srv.threads.cellsStep != 30*time.Second || !srv.threads.cellsStart.Equal(from) {
+		t.Errorf("asked the store for %+v", srv.threads)
+	}
+
+	// The fake's second session ended a step before, outside it.
+	if !got.Available || !got.From.Equal(from) || len(got.Rows) != 2 {
+		t.Fatalf("span = %+v", got)
+	}
+
+	if first := got.Rows[0]; first.Key.SessionId.Or("") != ampThread.ID || first.Counts.CostUsd != 1.5 {
+		t.Errorf("first row = %+v", first)
+	}
+}
+
+func TestGetBreakdownSpanRefusesABadStretch(t *testing.T) {
+	t.Parallel()
+
+	h := newTestServer(t).Handler()
+
+	for _, query := range []string{
+		"?by=session&from=2026-01-01T00:00:30Z&to=2026-01-01T00:00:00Z",
+		"?by=session&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z",
+		"?by=session&from=2026-01-01T00:00:00Z&to=2026-01-10T00:00:00Z",
+	} {
+		if rec := get(t, h, http.MethodGet, "/api/v1/breakdown/span"+query); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d", query, rec.Code)
+		}
+	}
+}
+
+func TestGetBreakdownSpanOnAStockGateway(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	srv.requestLog.set(requestlog.Status{Checked: true})
+
+	rec := get(t, srv.Handler(), http.MethodGet,
+		"/api/v1/breakdown/span?by=client&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:30Z")
+
+	var got rest.BreakdownSpan
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Available || len(got.Rows) != 0 {
+		t.Errorf("span = %+v", got)
+	}
+}

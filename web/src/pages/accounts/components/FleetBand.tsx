@@ -14,7 +14,7 @@ import type { FleetBandProps } from './FleetBand.types';
  * Without a broker the left has the band to itself. A hairline in the mark's
  * gradient runs along its top.
  */
-export function FleetBand({ pools, forecasts, traffic, trafficStatus, monthlyUsd, now }: FleetBandProps): JSX.Element {
+export function FleetBand({ pools, forecasts, traffic, trafficStatus, now }: FleetBandProps): JSX.Element {
   // Without a broker there is no traffic to read, and nothing is said about it.
   const hasTraffic = trafficStatus !== 'success' || traffic?.available === true;
 
@@ -52,7 +52,7 @@ export function FleetBand({ pools, forecasts, traffic, trafficStatus, monthlyUsd
             Could not load the traffic.
           </p>
         ) : (
-          traffic?.available && <LiveTraffic traffic={traffic} monthlyUsd={monthlyUsd} now={now} />
+          traffic?.available && <LiveTraffic traffic={traffic} now={now} />
         )}
       </div>
     </Panel>

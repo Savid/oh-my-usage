@@ -1,13 +1,7 @@
-import type { TrafficCounts } from '@/api';
-import type { ChartGroup } from '@/lib/breakdown';
+import type { RowGroup } from '@/lib/breakdown';
 
-/** One line of the legend: a group and what it came to. */
-export interface LegendRow {
-  group: ChartGroup;
-  counts: TrafficCounts;
-  /** Whether the chart draws it on its own, so it can be shown alone; past the top it is part of Other. */
-  drawn: boolean;
-}
+/** One line of the legend: a group, what it came to, and whether it is drawn on its own. */
+export type LegendRow = RowGroup;
 
 export interface TrafficLegendProps {
   /** The groups, costliest first. */

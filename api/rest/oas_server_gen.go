@@ -26,6 +26,14 @@ type Handler interface {
 	//
 	// GET /api/v1/breakdown
 	GetBreakdown(ctx context.Context, params GetBreakdownParams) (*Breakdown, error)
+	// GetBreakdownSpan implements getBreakdownSpan operation.
+	//
+	// Every group in the gateway's request log whose requests ended from `from` up to `to`, by session or
+	// by client, with its totals, costliest first, up to 200. A chart reads it for the moment it is pinned
+	// at. The stretch is at most eight days. Without the log `available` is false and `rows` is empty.
+	//
+	// GET /api/v1/breakdown/span
+	GetBreakdownSpan(ctx context.Context, params GetBreakdownSpanParams) (*BreakdownSpan, error)
 	// GetConfig implements getConfig operation.
 	//
 	// What the UI needs before it can render: the daemon's name and build, and whether accounts can be

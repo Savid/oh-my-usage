@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent } from 'storybook/test';
+import { expect, fireEvent, within } from 'storybook/test';
 import type { Traffic, TrafficSeries } from '@/api';
 import {
   breakdownHandlers,
@@ -57,7 +57,7 @@ function Streaming(): JSX.Element {
     return () => clearInterval(timer);
   }, []);
 
-  return <LiveTraffic traffic={streamed(tick)} monthlyUsd={780} now={NOW_MS + tick * STEP} />;
+  return <LiveTraffic traffic={streamed(tick)} now={NOW_MS + tick * STEP} />;
 }
 
 const many: Traffic = {
@@ -76,10 +76,18 @@ const many: Traffic = {
   },
 };
 
+/** Clicks the chart a fraction of the way across it. */
+function pinAt(canvasElement: HTMLElement, fraction: number): void {
+  const chart = canvasElement.querySelector<HTMLElement>('[data-chart]');
+  if (!chart) throw new Error('no chart');
+  const box = chart.getBoundingClientRect();
+  fireEvent.click(chart, { clientX: box.left + box.width * fraction, clientY: box.top + box.height / 2 });
+}
+
 const meta = {
   title: 'Components/Data/LiveTraffic',
   component: LiveTraffic,
-  args: { traffic: trafficFixture, monthlyUsd: 780, now: NOW_MS },
+  args: { traffic: trafficFixture, now: NOW_MS },
   // A gateway without its request log: the stories below are by provider, as the broker counts it.
   parameters: { msw: { handlers: [breakdownHandlers.unavailable] } },
   decorators: [
@@ -98,7 +106,6 @@ export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole('region', { name: 'Traffic' })).toBeVisible();
     await expect(canvas.getByText('Live')).toBeVisible();
-    await expect(canvas.getByText(/the subscriptions/)).toBeVisible();
     await expect(canvasElement.querySelector('[data-chart]')).toHaveAttribute('data-chart', 'live');
   },
 };
@@ -108,14 +115,6 @@ export const Live: Story = {
   render: () => <Streaming />,
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-chart]')).toHaveAttribute('data-chart', 'live');
-  },
-};
-
-/** No account has a price, so the cache is shown in place of the value. */
-export const Unpriced: Story = {
-  args: { monthlyUsd: undefined },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/cached/)).toBeVisible();
   },
 };
 
@@ -136,8 +135,7 @@ export const Waiting: Story = {
 
 export const Quiet: Story = {
   args: { traffic: quietTrafficFixture },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByText(/last hour · 24h/)).toHaveTextContent('$0 last hour · 24h $0 · 7d $0');
+  play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-testid="baseline"]')).toBeInTheDocument();
   },
 };
@@ -157,11 +155,14 @@ export const BrokerUnreachable: Story = {
   },
 };
 
-/** More providers than the legend names: the rest are added up. */
-export const ManyProviders: Story = {
+/** Pinned with five providers passing: every one listed, highest first, none added up. */
+export const PinnedManyProviders: Story = {
   args: { traffic: many },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/\+2 more/)).toBeVisible();
+  play: async ({ canvas, canvasElement }) => {
+    pinAt(canvasElement, 0.3);
+    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    await expect(list).toBeVisible();
+    await expect(list).toHaveTextContent(/5 providers/);
   },
 };
 
@@ -192,25 +193,33 @@ export const ScrubInteraction: Story = {
   },
 };
 
-/** A gateway that keeps its request log: by session, the busiest named on their chips, with the switch below. */
+/** A gateway that keeps its request log: by session, its switch beside the heading. */
 export const BySession: Story = {
   parameters: { msw: { handlers: [breakdownHandlers.ok] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('list', { name: 'By session' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(await canvas.findByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
   },
 };
 
-/** Clicked at a moment: pinned there, every session named, each chip leading to its page. */
+/** Clicked at a moment on the right: every session at it listed on the left, each leading to its page. */
 export const PinnedBySession: Story = {
   parameters: { msw: { handlers: [breakdownHandlers.ok] } },
   play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole('list', { name: 'By session' });
-    const chart = canvasElement.querySelector<HTMLElement>('[data-chart]');
-    if (!chart) throw new Error('no chart');
-    const box = chart.getBoundingClientRect();
-    fireEvent.click(chart, { clientX: box.left + box.width * 0.55, clientY: box.top + box.height / 2 });
-    await expect(await canvas.findByText('Pinned')).toBeVisible();
-    await expect(canvas.getAllByRole('link', { name: /^Open session/ }).length).toBeGreaterThan(0);
+    await canvas.findByRole('button', { name: 'Sessions' });
+    pinAt(canvasElement, 0.7);
+    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    await expect((await within(list).findAllByRole('link', { name: /^Open session/ })).length).toBeGreaterThan(4);
+  },
+};
+
+/** Clicked at a moment on the left, on the Traffic page's taller band: the list stands on the right. */
+export const PinnedOnThePage: Story = {
+  args: { variant: 'page' },
+  parameters: { msw: { handlers: [breakdownHandlers.ok] } },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('button', { name: 'Sessions' });
+    pinAt(canvasElement, 0.3);
+    const list = await canvas.findByRole('region', { name: /^Pinned at / });
+    await expect((await within(list).findAllByRole('link')).length).toBeGreaterThan(4);
   },
 };

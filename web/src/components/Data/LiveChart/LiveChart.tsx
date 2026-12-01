@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
-import { drawLive, nearestPoint } from '@/lib/live';
+import { drawLive, LIVE_HEAD, nearestPoint } from '@/lib/live';
 import { providerTone } from '@/lib/providerTones';
 import type { LiveChartProps } from './LiveChart.types';
 
@@ -9,7 +9,7 @@ import type { LiveChartProps } from './LiveChart.types';
 // little short of the right edge, so its ping has room to spread.
 const WIDTH = 1000;
 const HEIGHT = 100;
-const RIGHT = 985;
+const RIGHT = WIDTH * LIVE_HEAD;
 /** How far the newest point's dot stays from the top and bottom edges, so it is never cut in half. */
 const INSET = 3;
 

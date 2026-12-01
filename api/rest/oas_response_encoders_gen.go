@@ -36,6 +36,19 @@ func encodeGetBreakdownResponse(response *Breakdown, w http.ResponseWriter) erro
 	return nil
 }
 
+func encodeGetBreakdownSpanResponse(response *BreakdownSpan, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeGetConfigResponse(response *Config, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)

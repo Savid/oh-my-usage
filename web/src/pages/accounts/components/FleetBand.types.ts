@@ -14,9 +14,6 @@ export interface FleetBandProps {
   /** Where reading the traffic stands: `pending` before the first answer, `error` when there is none. */
   trafficStatus: 'pending' | 'error' | 'success';
 
-  /** What the priced accounts cost a month together, to weigh the week's traffic against. */
-  monthlyUsd?: number;
-
   /** The current time in milliseconds, for resets and the reading's age. */
   now: number;
 }

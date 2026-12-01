@@ -131,12 +131,3 @@ export function orderAccounts(
     (a, b) => providers.indexOf(a.account.provider) - providers.indexOf(b.account.provider) || place(a) - place(b)
   );
 }
-
-/** What the priced accounts cost a month together; undefined when none has a price. */
-export function monthlyCost(accounts: readonly Account[]): number | undefined {
-  const priced = accounts.flatMap(account => (account.monthlyUsd === undefined ? [] : [account.monthlyUsd]));
-  return priced.length === 0 ? undefined : priced.reduce((total, price) => total + price, 0);
-}
-
-/** Weeks in a month, on average: what turns a monthly price into a week's. */
-export const WEEKS_PER_MONTH = 52 / 12;

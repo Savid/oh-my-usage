@@ -16,6 +16,9 @@ import type {
   GetBreakdownData,
   GetBreakdownErrors,
   GetBreakdownResponses,
+  GetBreakdownSpanData,
+  GetBreakdownSpanErrors,
+  GetBreakdownSpanResponses,
   GetConfigData,
   GetConfigErrors,
   GetConfigResponses,
@@ -48,6 +51,7 @@ import type {
 import {
   zGetAccountHistoryResponse,
   zGetBreakdownResponse,
+  zGetBreakdownSpanResponse,
   zGetConfigResponse,
   zGetSessionResponse,
   zGetTrafficResponse,
@@ -218,6 +222,20 @@ export const getBreakdown = <ThrowOnError extends boolean = false>(
   (options.client ?? client).get<GetBreakdownResponses, GetBreakdownErrors, ThrowOnError>({
     responseValidator: async data => await zGetBreakdownResponse.parseAsync(data),
     url: '/api/v1/breakdown',
+    ...options,
+  });
+
+/**
+ * Read every session or client in a stretch of time
+ *
+ * Every group in the gateway's request log whose requests ended from `from` up to `to`, by session or by client, with its totals, costliest first, up to 200. A chart reads it for the moment it is pinned at. The stretch is at most eight days. Without the log `available` is false and `rows` is empty.
+ */
+export const getBreakdownSpan = <ThrowOnError extends boolean = false>(
+  options: Options<GetBreakdownSpanData, ThrowOnError>
+): RequestResult<GetBreakdownSpanResponses, GetBreakdownSpanErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetBreakdownSpanResponses, GetBreakdownSpanErrors, ThrowOnError>({
+    responseValidator: async data => await zGetBreakdownSpanResponse.parseAsync(data),
+    url: '/api/v1/breakdown/span',
     ...options,
   });
 

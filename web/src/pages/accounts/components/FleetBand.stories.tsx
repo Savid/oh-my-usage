@@ -46,7 +46,7 @@ const pools: Pool[] = [
 const meta = {
   title: 'Pages/Accounts/Components/FleetBand',
   component: FleetBand,
-  args: { pools, traffic: trafficFixture, trafficStatus: 'success', monthlyUsd: 780, now: NOW_MS },
+  args: { pools, traffic: trafficFixture, trafficStatus: 'success', now: NOW_MS },
   parameters: { layout: 'padded', msw: { handlers: [breakdownHandlers.ok] } },
 } satisfies Meta<typeof FleetBand>;
 

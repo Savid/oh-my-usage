@@ -89,9 +89,8 @@ describe('AccountsPage', () => {
 
     const traffic = within(await screen.findByRole('region', { name: 'Traffic' }));
     expect(traffic.getByText('tokens out a second')).toBeInTheDocument();
-    expect(traffic.getByText('$249').parentElement).toHaveTextContent('$249 last hour');
-    // One seat is priced, so the week is set against what it costs.
-    expect(traffic.getByText(/the subscriptions/)).toBeInTheDocument();
+    // What it came to at API prices is the Traffic page's to say.
+    expect(traffic.queryByText(/at API prices/)).not.toBeInTheDocument();
   });
 
   it("opens on the band under the product's mark, with no line of fleet totals", async () => {

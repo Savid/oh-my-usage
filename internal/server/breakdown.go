@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/savid/oh-my-usage/api/rest"
@@ -123,4 +124,46 @@ func breakdownSeries(steps []traffic.Counts) rest.BreakdownSeries {
 	}
 
 	return out
+}
+
+const (
+	// spanRows is how many groups a span lists at most.
+	spanRows = 200
+	// spanMax is the longest span read.
+	spanMax = 8 * 24 * time.Hour
+)
+
+func (a *operations) GetBreakdownSpan(
+	ctx context.Context, params rest.GetBreakdownSpanParams,
+) (*rest.BreakdownSpan, error) {
+	from, to := params.From.UTC(), params.To.UTC()
+	if !to.After(from) || to.Sub(from) > spanMax {
+		return nil, problem(http.StatusBadRequest, "to must be after from, and at most eight days after it")
+	}
+
+	out := &rest.BreakdownSpan{From: from, To: to, Rows: []rest.BreakdownRow{}}
+
+	status := a.requestLog.Status()
+	if status.Checked && !status.Supported {
+		return out, nil
+	}
+
+	out.Available = true
+
+	by := store.BySession
+	if params.By == rest.GetBreakdownSpanByClient {
+		by = store.ByClient
+	}
+
+	// One step, the whole span: every group in it, added up.
+	cells, err := a.breakdownRecord.RequestCells(ctx, by, from, to.Sub(from), 1)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range requests.Rank(cells, 1, 0, spanRows).Rows {
+		out.Rows = append(out.Rows, rest.BreakdownRow{Key: breakdownKey(by, r.Key, r.Hostname), Counts: counts(r.Total)})
+	}
+
+	return out, nil
 }

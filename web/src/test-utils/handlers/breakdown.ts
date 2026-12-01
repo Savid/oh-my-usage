@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw';
-import type { Breakdown, BreakdownKey, BreakdownSeries, TrafficCounts } from '@/api';
+import type { Breakdown, BreakdownKey, BreakdownSeries, BreakdownSpan, TrafficCounts } from '@/api';
 import { at as atNow } from '@/test-utils/time';
 
 type By = 'session' | 'client';
@@ -29,13 +29,18 @@ const CLIENTS: readonly { key: BreakdownKey; weight: number; phase: number }[] =
   { key: { installId: 'install-3', app: 'codex', hostname: 'workstation' }, weight: 0.16, phase: 31 },
 ];
 
-/** A group's wave of traffic over the steps: a swell with bursts, quiet now and then, fading on the last (filling) step. */
+/** A group's traffic in one step of its wave: a swell with bursts, quiet now and then. */
+function waveAt(step: number, weight: number, phase: number): number {
+  if ((step + phase) % 9 === 0) return 0;
+  const swell = 0.55 + 0.45 * Math.sin((step + phase) / 7) + 0.2 * Math.sin((step + phase) / 2.1);
+  const burst = (step + phase) % 13 === 0 ? 2.4 : 1;
+  return Math.max(0, weight * swell * burst);
+}
+
+/** A group's wave of traffic over the steps, fading on the last (filling) step. */
 function wave(steps: number, weight: number, phase: number): number[] {
   return Array.from({ length: steps }, (_, step) => {
-    if ((step + phase) % 9 === 0) return 0;
-    const swell = 0.55 + 0.45 * Math.sin((step + phase) / 7) + 0.2 * Math.sin((step + phase) / 2.1);
-    const burst = (step + phase) % 13 === 0 ? 2.4 : 1;
-    const value = Math.max(0, weight * swell * burst);
+    const value = waveAt(step, weight, phase);
     return step === steps - 1 ? value * 0.2 : value;
   });
 }
@@ -97,35 +102,71 @@ export function buildBreakdown(by: By, range: Range, at: (ms: number) => string 
   };
 }
 
-const BREAKDOWN = '/api/v1/breakdown';
-
-function query(request: Request): { by: By; range: Range } {
-  const params = new URL(request.url).searchParams;
-  return { by: params.get('by') === 'client' ? 'client' : 'session', range: (params.get('range') as Range) ?? 'live' };
+/**
+ * Every group over a stretch, as the daemon answers it for a pinned moment:
+ * each at a level of its own weight, swelling with its wave at the stretch's
+ * end, costliest first.
+ */
+function buildBreakdownSpan(by: By, from: string, to: string): BreakdownSpan {
+  const seconds = Math.max(1, (Date.parse(to) - Date.parse(from)) / 1000);
+  // Which minute it is moves each group along its wave, so two moments differ.
+  const step = Math.floor(Date.parse(to) / 60_000);
+  const rows = (by === 'session' ? SESSIONS : CLIENTS)
+    .map(group => ({
+      key: group.key,
+      counts: seriesOf([waveAt(step, group.weight, group.phase)], seconds / 60).counts,
+    }))
+    .filter(row => row.counts.requests > 0 || row.counts.outputTokens > 0)
+    .sort((one, other) => other.counts.costUsd - one.counts.costUsd);
+  return { available: true, from, to, rows };
 }
 
-/** MSW handlers for GET /api/v1/breakdown. */
+// The breakdown and the groups of a stretch of it, at /breakdown/span, answered alike.
+const BREAKDOWN = '/api/v1/breakdown*';
+
+function query(request: Request): { by: By; range: Range; span?: { from: string; to: string } } {
+  const url = new URL(request.url);
+  const params = url.searchParams;
+  return {
+    by: params.get('by') === 'client' ? 'client' : 'session',
+    range: (params.get('range') as Range | null) ?? 'live',
+    span: url.pathname.endsWith('/span')
+      ? { from: params.get('from') ?? atNow(0), to: params.get('to') ?? atNow(0) }
+      : undefined,
+  };
+}
+
+/** MSW handlers for GET /api/v1/breakdown and /api/v1/breakdown/span. */
 export const breakdownHandlers = {
   ok: http.get(BREAKDOWN, ({ request }) => {
-    const { by, range } = query(request);
-    return HttpResponse.json(buildBreakdown(by, range));
+    const { by, range, span } = query(request);
+    return HttpResponse.json(span ? buildBreakdownSpan(by, span.from, span.to) : buildBreakdown(by, range));
   }),
   /** A stock gateway: no request log. */
   unavailable: http.get(BREAKDOWN, ({ request }) => {
-    const { range } = query(request);
-    return HttpResponse.json({ ...buildBreakdown('session', range), available: false, groups: [], rows: [] });
+    const { range, span } = query(request);
+    return HttpResponse.json(
+      span
+        ? { available: false, from: span.from, to: span.to, rows: [] }
+        : { ...buildBreakdown('session', range), available: false, groups: [], rows: [] }
+    );
   }),
   down: http.get(BREAKDOWN, () => new HttpResponse(null, { status: 502 })),
   pending: http.get(BREAKDOWN, async () => {
     await delay('infinite');
     return HttpResponse.json(buildBreakdown('session', 'live'));
   }),
+  /** The breakdown answers; the groups of a pinned moment do not. */
+  spanDown: http.get(BREAKDOWN, ({ request }) => {
+    const { by, range, span } = query(request);
+    return span ? new HttpResponse(null, { status: 502 }) : HttpResponse.json(buildBreakdown(by, range));
+  }),
 };
 
 /** Handlers for a showcase, against the real clock. */
 export function showcaseBreakdownHandler(at: (ms: number) => string): ReturnType<typeof http.get> {
   return http.get(BREAKDOWN, ({ request }) => {
-    const { by, range } = query(request);
-    return HttpResponse.json(buildBreakdown(by, range, at));
+    const { by, range, span } = query(request);
+    return HttpResponse.json(span ? buildBreakdownSpan(by, span.from, span.to) : buildBreakdown(by, range, at));
   });
 }

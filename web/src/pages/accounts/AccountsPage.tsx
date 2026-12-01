@@ -4,7 +4,7 @@ import { Panel } from '@/components/Layout/Panel';
 import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
-import { monthlyCost, orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
+import { orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
 import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
 import type { PoolForecast } from '@/api';
@@ -59,7 +59,6 @@ export function AccountsPage(): JSX.Element {
         forecasts={poolForecasts}
         traffic={traffic.data}
         trafficStatus={traffic.isPending ? 'pending' : traffic.data ? 'success' : 'error'}
-        monthlyUsd={list ? monthlyCost(list.accounts) : undefined}
         now={now}
       />
 

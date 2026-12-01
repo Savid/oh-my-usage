@@ -642,6 +642,22 @@ export type BreakdownRow = {
 };
 
 /**
+ * Every group in a stretch of time, with its totals.
+ */
+export type BreakdownSpan = {
+  /**
+   * Whether the gateway serves its request log. Without it `rows` is empty.
+   */
+  available: boolean;
+  from: string;
+  to: string;
+  /**
+   * Every group, costliest first, up to 200.
+   */
+  rows: Array<BreakdownRow>;
+};
+
+/**
  * What one request used.
  */
 export type RequestUsage = {
@@ -973,6 +989,44 @@ export type GetBreakdownResponses = {
 };
 
 export type GetBreakdownResponse = GetBreakdownResponses[keyof GetBreakdownResponses];
+
+export type GetBreakdownSpanData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * What to group by.
+     */
+    by: 'session' | 'client';
+    /**
+     * When the stretch begins.
+     */
+    from: string;
+    /**
+     * When the stretch ends, after `from`.
+     */
+    to: string;
+  };
+  url: '/api/v1/breakdown/span';
+};
+
+export type GetBreakdownSpanErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetBreakdownSpanError = GetBreakdownSpanErrors[keyof GetBreakdownSpanErrors];
+
+export type GetBreakdownSpanResponses = {
+  /**
+   * The groups.
+   */
+  200: BreakdownSpan;
+};
+
+export type GetBreakdownSpanResponse = GetBreakdownSpanResponses[keyof GetBreakdownSpanResponses];
 
 export type StreamEventsData = {
   body?: never;

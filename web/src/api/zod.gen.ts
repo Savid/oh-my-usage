@@ -355,6 +355,16 @@ export const zBreakdown = z.object({
 });
 
 /**
+ * Every group in a stretch of time, with its totals.
+ */
+export const zBreakdownSpan = z.object({
+  available: z.boolean(),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  rows: z.array(zBreakdownRow),
+});
+
+/**
  * What one request used.
  */
 export const zRequestUsage = z.object({
@@ -499,6 +509,17 @@ export const zGetBreakdownQuery = z.object({
  * The breakdown.
  */
 export const zGetBreakdownResponse = zBreakdown;
+
+export const zGetBreakdownSpanQuery = z.object({
+  by: z.enum(['session', 'client']),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+});
+
+/**
+ * The groups.
+ */
+export const zGetBreakdownSpanResponse = zBreakdownSpan;
 
 /**
  * Server-sent `accounts` and `traffic` events.
