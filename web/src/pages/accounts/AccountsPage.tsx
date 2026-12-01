@@ -91,38 +91,8 @@ export function AccountsPage(): JSX.Element {
               aside={<OrderSwitch order={order} onOrder={setOrder} />}
             >
               <div className="flex border-b border-border">
-                <p className="hidden items-center gap-3 px-4 text-micro text-muted lg:flex lg:w-96 lg:shrink-0 lg:border-r lg:border-border">
-                  <span className="w-20 shrink-0 text-right tracking-caps uppercase">Used</span>
-                  {/* The lanes' key: their marks, drawn as the lanes draw them. */}
-                  <span aria-hidden="true" className="flex items-center gap-x-2.5 whitespace-nowrap">
-                    <span className="flex items-center gap-1">
-                      <svg viewBox="0 0 16 2" className="h-0.5 w-3 text-foreground">
-                        <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" stroke="currentColor" />
-                      </svg>
-                      recorded
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <svg viewBox="0 0 16 2" className="h-0.5 w-3 text-foreground">
-                        <line
-                          x1="0"
-                          x2="16"
-                          y1="1"
-                          y2="1"
-                          strokeWidth="2"
-                          strokeDasharray="4 3"
-                          stroke="currentColor"
-                        />
-                      </svg>
-                      forecast
-                    </span>
-                    <span>
-                      <span className="text-foreground">↻</span> reset
-                    </span>
-                    <span>
-                      <span className="text-danger">■</span> runs out
-                    </span>
-                  </span>
-                </p>
+                {/* Over the rows' gutters, so the axis lines up with the lanes. */}
+                <div aria-hidden="true" className="hidden lg:block lg:w-96 lg:shrink-0 lg:border-r lg:border-border" />
                 <div className="min-w-0 flex-1 px-4 lg:px-0">
                   <TimelineAxis span={span} now={now} cursor={cursor} />
                 </div>
