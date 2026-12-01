@@ -17,6 +17,7 @@ const restartingThread: ThreadSummary = {
   firstAt: at(-2 * HOUR),
   lastAt: at(-40_000),
   restarts: 2,
+  peakContextTokens: 470_510,
   counts: {
     requests: 412,
     inputTokens: 4120,
@@ -37,6 +38,7 @@ const steadyThread: ThreadSummary = {
   firstAt: at(-26 * HOUR),
   lastAt: at(-5 * HOUR),
   restarts: 0,
+  peakContextTokens: 168_000,
   counts: {
     requests: 57,
     inputTokens: 570,
@@ -95,6 +97,110 @@ export const threadFixture: Thread = {
   ],
 };
 
+/** Opus 5 at API prices, per token: what the long thread's requests cost. */
+const OPUS = { input: 5e-6, cacheRead: 0.5e-6, cacheWrite: 6.25e-6, output: 25e-6 };
+
+/**
+ * An Amp thread at work for two hours, as the gateway logs it: its context
+ * grows by a few thousand tokens a turn, read from the cache and the new turn
+ * written to it. On the way it starts over twice (each restart writes the
+ * whole context again), makes a short side call to Haiku (that model's own
+ * start, no restart), and once rewrites a third of its context although it
+ * went on (a changed system prompt, say). Built against `at`, so a showcase
+ * can count from the real clock.
+ */
+export function buildLongThread(at: (ms: number) => string, threadId = AMP_THREAD): Thread {
+  const count = 140;
+  const span = 2 * HOUR;
+  const requests: ThreadRequest[] = [];
+  let context = 38_000;
+
+  for (let n = 1; n <= count; n++) {
+    const start = -span + Math.round(((n - 1) / (count - 1)) * (span - 40_000));
+    const turn = 2200 + ((n * 7919) % 2600);
+    const output = 300 + ((n * 104_729) % 1400);
+    let read = context;
+    let write = turn;
+    let found = 'history';
+    let restart = false;
+    let model = 'claude-opus-5';
+
+    if (n === 1) {
+      read = 0;
+      write = context;
+      found = 'new';
+    } else if (n === 48 || n === 121) {
+      read = 0;
+      write = context + turn;
+      found = 'new';
+      restart = true;
+    } else if (n === 63) {
+      model = 'claude-haiku-5-5';
+      read = 0;
+      write = 11_400;
+      found = 'new';
+    } else if (n === 96) {
+      read = Math.round(context * 0.62);
+      write = context - read + turn;
+    }
+
+    if (model === 'claude-opus-5') context += turn;
+    const input = 6 + (n % 9);
+    const costUsd = input * OPUS.input + read * OPUS.cacheRead + write * OPUS.cacheWrite + output * OPUS.output;
+    requests.push({
+      requestId: `req-${String(n).padStart(3, '0')}`,
+      startedAt: at(start),
+      finishedAt: at(start + 9000 + ((n * 31) % 20) * 1000),
+      format: 'anthropic-messages',
+      stream: true,
+      requestedModel: model,
+      provider: 'anthropic',
+      model,
+      credentialId: n < 80 ? 11 : 14,
+      stopReason: n === count ? 'stop' : 'toolUse',
+      session: { id: `session-${restart || n === 1 ? n : 1}`, found, appended: found === 'history' ? 2 : 0 },
+      restart,
+      usage: {
+        inputTokens: input,
+        outputTokens: output,
+        cacheReadTokens: read,
+        cacheWriteTokens: write,
+        costUsd: Math.round(costUsd * 10_000) / 10_000,
+      },
+    });
+  }
+
+  const sum = (pick: (request: ThreadRequest) => number): number =>
+    requests.reduce((total, request) => total + pick(request), 0);
+  return {
+    summary: {
+      source: 'amp',
+      threadId,
+      app: 'amp',
+      hostname: 'omp-key-proxy',
+      models: ['claude-haiku-5-5', 'claude-opus-5'],
+      firstAt: requests[0]!.startedAt,
+      lastAt: requests[count - 1]!.finishedAt,
+      restarts: 2,
+      peakContextTokens: Math.max(
+        ...requests.map(r => r.usage.inputTokens + r.usage.cacheReadTokens + r.usage.cacheWriteTokens)
+      ),
+      counts: {
+        requests: count,
+        inputTokens: sum(r => r.usage.inputTokens),
+        outputTokens: sum(r => r.usage.outputTokens),
+        cacheReadTokens: sum(r => r.usage.cacheReadTokens),
+        cacheWriteTokens: sum(r => r.usage.cacheWriteTokens),
+        costUsd: Math.round(sum(r => r.usage.costUsd) * 100) / 100,
+      },
+    },
+    requests,
+  };
+}
+
+/** The long thread, against NOW_MS. */
+export const longThreadFixture: Thread = buildLongThread(at);
+
 /** A stock gateway: it serves no request log. */
 const unavailableThreadsFixture: ThreadList = { available: false, missedRequests: 0, threads: [] };
 
@@ -125,6 +231,7 @@ export const threadsHandlers = {
 /** MSW handlers for GET /api/v1/threads/{source}/{threadId}. */
 export const threadHandlers = {
   ok: http.get(THREAD, () => HttpResponse.json(threadFixture)),
+  long: http.get(THREAD, () => HttpResponse.json(longThreadFixture)),
   missing: http.get(THREAD, () =>
     HttpResponse.json(
       { title: 'Not Found', status: 404, detail: 'no such thread' },

@@ -12,6 +12,7 @@ import type {
   UsageTrendList,
 } from '@/api';
 import { configFixture } from './config';
+import { buildLongThread } from './threads';
 import { buildForecast } from './forecasts';
 
 // A gateway in full use, for looking at rather than testing against: two
@@ -615,6 +616,7 @@ const showcaseThreads: ThreadList = {
     firstAt: at(-(last as number) - (span as number)),
     lastAt: at(-(last as number)),
     restarts: restarts as number,
+    peakContextTokens: 160_000 + (requests as number) * 900,
     counts: {
       requests: requests as number,
       inputTokens: (requests as number) * 10,
@@ -629,6 +631,9 @@ const showcaseThreads: ThreadList = {
 export const showcaseHandlers = [
   http.get('/api/v1/config', () => HttpResponse.json(configFixture)),
   http.get('/api/v1/threads', () => HttpResponse.json(showcaseThreads)),
+  http.get('/api/v1/threads/:source/:threadId', ({ params }) =>
+    HttpResponse.json(buildLongThread(at, String(params.threadId)))
+  ),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),
   http.get('/api/v1/traffic', () => HttpResponse.json(showcaseTraffic)),

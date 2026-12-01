@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadRequest } from '@/api';
 import { threadFixture } from '@/test-utils/handlers';
-import { requestContinuity, shortThreadId, threadLink, threadRoutable, threadSourceName } from './threads';
+import {
+  anthropicInputCostShares,
+  cacheHitRate,
+  contextTokens,
+  isCacheMiss,
+  requestContinuity,
+  shortThreadId,
+  threadLink,
+  threadRoutable,
+  threadSourceName,
+} from './threads';
 
 function withSession(session: ThreadRequest['session'], restart = false): ThreadRequest {
   return { ...threadFixture.requests[0]!, session, restart };
@@ -48,5 +58,43 @@ describe('threads', () => {
     expect(requestContinuity(withSession({ id: 's', found: 'history', appended: 1 })).label).toBe('+1 message');
     expect(requestContinuity(withSession({ id: 's', found: 'client-key', appended: 0 })).label).toBe('by key');
     expect(requestContinuity(withSession({ id: 's', found: 'brand-new', appended: 0 })).label).toBe('brand-new');
+  });
+});
+
+describe('thread cache figures', () => {
+  const usage = { inputTokens: 100, cacheReadTokens: 8800, cacheWriteTokens: 1100 };
+
+  it('adds up the context and the share read from the cache', () => {
+    expect(contextTokens(usage)).toBe(10_000);
+    expect(cacheHitRate(usage)).toBeCloseTo(0.88);
+    expect(cacheHitRate({ inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeUndefined();
+  });
+
+  it('divides input cost at Anthropic rates: a few writes cost more than many reads', () => {
+    const shares = anthropicInputCostShares(usage)!;
+    // 100 + 880 + 1375 units.
+    expect(shares.cacheWrite).toBeCloseTo(1375 / 2355);
+    expect(shares.cacheRead).toBeCloseTo(880 / 2355);
+    expect(shares.input + shares.cacheRead + shares.cacheWrite).toBeCloseTo(1);
+    expect(anthropicInputCostShares({ inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeUndefined();
+  });
+
+  it('calls a restart a miss, and a large write that went on from held state', () => {
+    const base = threadFixture.requests[1]!;
+    expect(isCacheMiss({ ...base, restart: true })).toBe(true);
+    expect(isCacheMiss(base)).toBe(false);
+    const rewrote = { ...base, usage: { ...base.usage, cacheReadTokens: 200_000, cacheWriteTokens: 120_000 } };
+    expect(isCacheMiss(rewrote)).toBe(true);
+    // A small write, or a model's first request, is no miss.
+    expect(isCacheMiss({ ...base, usage: { ...base.usage, cacheWriteTokens: 19_000, cacheReadTokens: 0 } })).toBe(
+      false
+    );
+    expect(
+      isCacheMiss({
+        ...base,
+        session: { ...base.session, found: 'new' },
+        usage: { ...base.usage, cacheWriteTokens: 50_000, cacheReadTokens: 0 },
+      })
+    ).toBe(false);
   });
 });

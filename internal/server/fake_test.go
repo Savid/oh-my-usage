@@ -290,7 +290,7 @@ func newFakeThreads() *fakeThreads {
 			Thread: ampThread, App: "amp", Hostname: "omp-key-proxy", Models: []string{"claude-opus-5"},
 			FirstAt: start, LastAt: start.Add(2 * time.Minute), Requests: 2,
 			Tokens:  requests.Tokens{Input: 20, Output: 900, CacheRead: 470000, CacheWrite: 480000},
-			CostUSD: 3.5, Restarts: 1,
+			CostUSD: 3.5, Restarts: 1, PeakContext: 472000,
 		},
 		list: []store.ThreadRequest{
 			{

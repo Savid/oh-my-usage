@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useQueryClient } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { expect, within } from 'storybook/test';
-import { configHandlers, threadFixture, threadHandlers } from '@/test-utils/handlers';
+import { configHandlers, longThreadFixture, threadHandlers } from '@/test-utils/handlers';
 import { freezeClock } from '@/test-utils/time';
 import { ThreadPage } from './ThreadPage';
 
@@ -11,7 +11,7 @@ const meta = {
   title: 'Pages/Threads/ThreadPage',
   component: ThreadPage,
   tags: ['!autodocs'],
-  parameters: { layout: 'fullscreen', msw: { handlers: [configHandlers.ok, threadHandlers.ok] } },
+  parameters: { layout: 'fullscreen', msw: { handlers: [configHandlers.ok, threadHandlers.long] } },
   args: { source: 'amp', threadId: 'T-01a22ffc-571c-7628-8229-fd8109e1a25f' },
   decorators: [
     Story => (
@@ -27,12 +27,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** An Amp thread that started over twice, each restart writing its history to the cache again. */
+/** Two hours of an Amp thread: its context grows to 518K, it starts over twice and misses the cache once. */
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('$96.40')).toBeInTheDocument();
-    const requests = canvas.getByRole('region', { name: 'Requests' });
-    await expect(within(requests).getAllByText('started over')).toHaveLength(2);
+    await expect(await canvas.findAllByText('$30.36')).toHaveLength(2);
+    const misses = canvas.getByRole('region', { name: 'Biggest misses' });
+    await expect(within(misses).getAllByRole('listitem')).toHaveLength(3);
   },
 };
 
@@ -55,7 +55,7 @@ export const Stale: Story = {
       handlers: [
         configHandlers.ok,
         http.get('/api/v1/threads/:source/:threadId', () =>
-          answered++ === 0 ? HttpResponse.json(threadFixture) : new HttpResponse(null, { status: 502 })
+          answered++ === 0 ? HttpResponse.json(longThreadFixture) : new HttpResponse(null, { status: 502 })
         ),
       ],
     },
@@ -71,7 +71,7 @@ export const Stale: Story = {
     answered = 0;
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('$96.40')).toBeInTheDocument();
+    await expect(await canvas.findAllByText('$30.36')).toHaveLength(2);
     await expect(await canvas.findByText('Lost contact with oh-my-usage', {}, { timeout: 3000 })).toBeInTheDocument();
   },
 };

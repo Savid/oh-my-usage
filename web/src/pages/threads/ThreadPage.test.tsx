@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, server, within } from '@/test-utils';
+import { fireEvent, render, screen, server, within } from '@/test-utils';
 import { threadHandlers } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { ThreadPage } from './ThreadPage';
@@ -11,29 +11,52 @@ describe('ThreadPage', () => {
     vi.useRealTimers();
   });
 
-  it('opens on the thread, what it cost and how often it started over, then its requests', async () => {
+  it('opens on the thread, what it cost and how large it grew, beside its requests drawn', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
-    server.use(threadHandlers.ok);
+    server.use(threadHandlers.long);
     render(<ThreadPage source="amp" threadId={THREAD} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Thread' })).toBeInTheDocument();
-    expect(await screen.findByText('$96.40')).toBeInTheDocument();
-    expect(screen.getByText(THREAD)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open in Amp' })).toHaveAttribute(
+    // The figure, and the chip that draws the cost so far.
+    expect(await screen.findAllByText('$30.36')).toHaveLength(2);
+    expect(screen.getByRole('heading', { level: 2, name: THREAD })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open in Amp/ })).toHaveAttribute(
       'href',
       `https://ampcode.com/threads/${THREAD}`
     );
-    expect(screen.getByText(/^claude-opus-5 · amp on omp-key-proxy · from /)).toHaveTextContent(/last 40 s ago$/);
     expect(
       screen.getByText('Started over 2 times. On Anthropic each restart writes the whole history to the cache again.')
     ).toBeInTheDocument();
 
-    // The fixture holds 5 of the thread's 412 requests; the daemon flagged the two restarts among them.
-    const requests = within(screen.getByRole('region', { name: 'Requests' }));
-    expect(requests.getByText('newest 5 of 412')).toBeInTheDocument();
-    expect(requests.getAllByText('started over')).toHaveLength(2);
-    expect(requests.getAllByText('▲')).toHaveLength(2);
+    const usage = within(screen.getByRole('region', { name: 'Usage · per request' }));
+    expect(usage.getByRole('img', { name: /^Context of each request/ })).toBeInTheDocument();
+    fireEvent.click(usage.getByRole('button', { name: /^Spent/ }));
+    expect(usage.getByRole('img', { name: 'Cost so far at API prices' })).toBeInTheDocument();
+
+    expect(within(screen.getByRole('region', { name: 'Cache' })).getByText('97%')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Biggest misses' })).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('lists the newest requests first, all on request, or only the misses', async () => {
+    server.use(threadHandlers.long);
+    render(<ThreadPage source="amp" threadId={THREAD} />);
+
+    const requests = within(await screen.findByRole('region', { name: 'Requests, newest first' }));
+    // A header and the newest thirty.
+    expect(requests.getAllByRole('row')).toHaveLength(31);
+    expect(requests.getAllByRole('row')[1]).toHaveAttribute('title', 'req-140');
+
+    fireEvent.click(requests.getByRole('button', { name: 'Show all 140' }));
+    expect(requests.getAllByRole('row')).toHaveLength(141);
+
+    fireEvent.click(requests.getByRole('button', { name: 'Misses 3' }));
+    expect(
+      requests
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.getAttribute('title'))
+    ).toEqual(['req-121', 'req-096', 'req-048']);
   });
 
   it('keeps the thread and says so when oh-my-usage stops answering', async () => {

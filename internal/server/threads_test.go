@@ -47,7 +47,7 @@ func TestListThreads(t *testing.T) {
 	for _, want := range []string{
 		`"updatedAt":"2026-09-26T11:59:55Z"`, `"firstAt":"2026-09-26T11:50:00Z"`, `"lastAt":"2026-09-26T11:52:00Z"`,
 		`"source":"amp"`, `"threadId":"T-01a22ffc-571c-7628-8229-fd8109e1a25f"`,
-		`"restarts":1`, `"models":["claude-opus-5"]`, `"cacheWriteTokens":480000`, `"costUsd":3.5`,
+		`"restarts":1`, `"peakContextTokens":472000`, `"models":["claude-opus-5"]`, `"cacheWriteTokens":480000`, `"costUsd":3.5`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)

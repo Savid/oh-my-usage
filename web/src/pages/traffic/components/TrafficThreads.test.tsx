@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@/test-utils';
+import { fireEvent, render, screen, within } from '@/test-utils';
 import { staleThreadsFixture, threadsFixture } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { TrafficThreads } from './TrafficThreads';
@@ -14,7 +14,7 @@ describe('TrafficThreads', () => {
       within(rows[0]!)
         .getAllByRole('columnheader')
         .map(cell => cell.textContent)
-    ).toEqual(['Thread', 'Last', 'Requests', 'Cache read', 'Cache write', 'Restarts', 'API value']);
+    ).toEqual(['Thread', 'Last', 'Requests', 'Peak context', 'Cache hit', 'Cache write', 'Restarts', 'API value']);
 
     const amp = within(rows[1]!);
     expect(amp.getByRole('rowheader')).toHaveTextContent('T-01a22ffc-571c… Amp');
@@ -25,7 +25,8 @@ describe('TrafficThreads', () => {
     expect(amp.getAllByRole('cell').map(cell => cell.textContent)).toEqual([
       '40 s ago',
       '412',
-      '152M',
+      '471K',
+      '99%',
       '1.91M',
       '▲ 2',
       '$96.40',
@@ -33,8 +34,39 @@ describe('TrafficThreads', () => {
 
     // A conversation that never started over says so quietly.
     expect(within(rows[2]!).getByRole('rowheader')).toHaveTextContent('8f4c2a7e-1b3… Claude Code');
-    expect(within(rows[2]!).getAllByRole('cell')[4]).toHaveTextContent(/^0$/);
+    expect(within(rows[2]!).getAllByRole('cell')[5]).toHaveTextContent(/^0$/);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('sorts to find the costly, the large and those that miss the cache', () => {
+    const big = { ...threadsFixture.threads[1]!, threadId: 'big', peakContextTokens: 900_000 };
+    const list = { ...threadsFixture, threads: [...threadsFixture.threads, big] };
+    render(<TrafficThreads list={list} pending={false} failed={false} now={NOW_MS} />);
+
+    const order = (): string[] =>
+      within(screen.getByRole('table'))
+        .getAllByRole('rowheader')
+        .map(cell => cell.textContent ?? '');
+    expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-pressed', 'true');
+    expect(order()[2]).toMatch(/^big/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Largest' }));
+    expect(order()[0]).toMatch(/^big/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Most restarts' }));
+    expect(order()[0]).toMatch(/^T-01a22ffc/);
+  });
+
+  it('marks a thread the cache serves poorly', () => {
+    const poor = {
+      ...threadsFixture.threads[0]!,
+      counts: { ...threadsFixture.threads[0]!.counts, cacheReadTokens: 600, cacheWriteTokens: 400, inputTokens: 0 },
+    };
+    render(
+      <TrafficThreads list={{ ...threadsFixture, threads: [poor] }} pending={false} failed={false} now={NOW_MS} />
+    );
+
+    expect(screen.getAllByRole('cell')[3]).toHaveTextContent('▲ 60%');
   });
 
   it('shows an id it cannot address without a link', () => {

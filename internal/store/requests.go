@@ -98,6 +98,9 @@ type ThreadSummary struct {
 	// Restarts counts the requests that started the conversation over: see
 	// ThreadRequest.Restart.
 	Restarts int64
+	// PeakContext is the most context one request sent: its input, cache
+	// read and cache write tokens.
+	PeakContext int64
 }
 
 // ThreadRequest is one request of a conversation.
@@ -125,7 +128,7 @@ const flaggedRequests = `
 const threadSums = `thread_source, thread_id, MAX(app), MAX(hostname), json_group_array(DISTINCT model),
 	MIN(started_at), MAX(finished_at), COUNT(*),
 	SUM(input_tokens), SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens), SUM(cost_usd),
-	SUM(restart)`
+	SUM(restart), MAX(input_tokens + cache_read_tokens + cache_write_tokens)`
 
 // threadsQuery adds up the conversations with a request that ended at or
 // after its first and second parameters, at most its third. The recent ones
@@ -175,7 +178,7 @@ func scanThread(rows interface{ Scan(dest ...any) error }) (ThreadSummary, error
 
 	if err := rows.Scan(&t.Source, &t.ID, &t.App, &t.Hostname, &models, &firstAt, &lastAt, &t.Requests,
 		&t.Tokens.Input, &t.Tokens.Output, &t.Tokens.CacheRead, &t.Tokens.CacheWrite, &t.CostUSD,
-		&t.Restarts); err != nil {
+		&t.Restarts, &t.PeakContext); err != nil {
 		return ThreadSummary{}, fmt.Errorf("scan thread: %w", err)
 	}
 

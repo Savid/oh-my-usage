@@ -125,14 +125,15 @@ func (a *operations) GetThread(ctx context.Context, params rest.GetThreadParams)
 
 func threadSummary(t store.ThreadSummary) rest.ThreadSummary {
 	return rest.ThreadSummary{
-		Source:   t.Source,
-		ThreadId: t.ID,
-		App:      t.App,
-		Hostname: t.Hostname,
-		Models:   t.Models,
-		FirstAt:  t.FirstAt.UTC(),
-		LastAt:   t.LastAt.UTC(),
-		Restarts: int(t.Restarts),
+		Source:            t.Source,
+		ThreadId:          t.ID,
+		App:               t.App,
+		Hostname:          t.Hostname,
+		Models:            t.Models,
+		FirstAt:           t.FirstAt.UTC(),
+		LastAt:            t.LastAt.UTC(),
+		Restarts:          int(t.Restarts),
+		PeakContextTokens: int(t.PeakContext),
 		Counts: rest.TrafficCounts{
 			Requests:         int(t.Requests),
 			InputTokens:      int(t.Tokens.Input),

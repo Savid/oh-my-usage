@@ -24,4 +24,11 @@ export {
   trafficHandlers,
   warmingTrafficFixture,
 } from './traffic';
-export { staleThreadsFixture, threadFixture, threadHandlers, threadsFixture, threadsHandlers } from './threads';
+export {
+  longThreadFixture,
+  staleThreadsFixture,
+  threadFixture,
+  threadHandlers,
+  threadsFixture,
+  threadsHandlers,
+} from './threads';

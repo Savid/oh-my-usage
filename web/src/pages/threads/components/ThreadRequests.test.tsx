@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@/test-utils';
-import { threadFixture } from '@/test-utils/handlers';
+import { longThreadFixture, threadFixture } from '@/test-utils/handlers';
 import { ThreadRequests } from './ThreadRequests';
 
 describe('ThreadRequests', () => {
-  it('lists the requests oldest first, marking those that started over', () => {
+  it('lists the requests in the order given, marking those that started over', () => {
     render(<ThreadRequests requests={threadFixture.requests} />);
 
     const rows = within(screen.getByRole('table')).getAllByRole('row');
@@ -13,7 +13,7 @@ describe('ThreadRequests', () => {
       within(rows[0]!)
         .getAllByRole('columnheader')
         .map(cell => cell.textContent)
-    ).toEqual(['Started', 'Model', 'Went on', 'Input', 'Output', 'Cache read', 'Cache write', 'API value']);
+    ).toEqual(['Started', 'Model', 'Went on', 'Context', 'Cache read', 'Cache write', 'Output', 'API value']);
 
     const went = rows.slice(1).map(row => within(row).getAllByRole('cell')[1]!.textContent);
     expect(went).toEqual(['▲ started over', '+2 messages', '+2 messages', '▲ started over', '+2 messages']);
@@ -21,8 +21,15 @@ describe('ThreadRequests', () => {
       within(rows[4]!)
         .getAllByRole('cell')
         .map(cell => cell.textContent)
-    ).toEqual(['claude-opus-5', '▲ started over', '10', '480', '0', '468K', '$8.80']);
+    ).toEqual(['claude-opus-5', '▲ started over', '468K', '0', '468K', '480', '$8.80']);
     expect(rows[4]).toHaveAttribute('title', 'req-4');
+  });
+
+  it('marks a request that went on yet wrote much of its context again', () => {
+    const missed = longThreadFixture.requests[95]!;
+    render(<ThreadRequests requests={[missed]} />);
+
+    expect(within(screen.getAllByRole('row')[1]!).getAllByRole('cell')[1]).toHaveTextContent('▲ cache miss');
   });
 
   it('starts a model quietly: the gateway keeps its state per model', () => {

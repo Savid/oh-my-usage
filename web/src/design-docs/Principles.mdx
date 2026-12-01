@@ -143,11 +143,21 @@ work, what it read and wrote to the cache, what it cost, and how often it starte
 warning colour, the one trouble a thread has; `0` stays quiet. The first request to a model starts that model's state
 and is no restart.
 
-**A thread's page** opens on the thread: its id, where its client shows it, its models and who sent it, what every stored
-request of it cost as the large figure with its tokens beside it, and in a sentence whether it started over, under the
-mark when it did.
-Then its requests, oldest first: when each started, the model, how it went on (`+2 messages`, `by key`, `started`) and
-what it used; a request that started over is marked on a tinted line, its cache write in the warning colour.
+**A thread's page** is read to find what a conversation cost and where its cache missed. Its band opens, on the left,
+on which thread it is: the client's name for it on a chip, the id, and a way to open it in the client (`Open in Amp ↗`);
+what every stored request cost as the large figure; then six tiles: requests and over how long, the peak context, the
+share read from the cache (`▲` under four fifths), cache writes, output, and restarts (`▲` when any). On the right,
+filling the band, the requests one bar each, oldest on the left: by context, stacked as the cache saw it (read in the
+data colour at the foot, uncached, written in the warning colour on top), so the run grows in sliver-topped steps and a
+miss stands out as a bar written whole; `▲` above each restart. A switch, each choice with its figure, redraws it by cost
+or as the cost so far, a line with a dot at each miss. Under the band, side by side: the cache, the share served as the
+figure over a bar of tokens by kind and, on Anthropic, of what each kind cost at its rates (writes a few percent of the
+tokens can be a third of the cost, and the page says so); and the biggest misses, the largest write first. Then the
+requests, newest first, thirty until all are asked for or only the misses, each with its context as a bar against the
+largest, a miss on a tinted line.
+
+On the Traffic page the threads can be sorted to find the costly, the largest, or those writing most to the cache or
+starting over most; a thread the cache serves under four fifths of its context is marked `▲`.
 
 ## Before you change a page
 

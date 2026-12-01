@@ -2017,8 +2017,11 @@ type ThreadSummary struct {
 	LastAt time.Time `json:"lastAt"`
 	// Requests counted here that started the conversation over: each `restart` request. On Anthropic a
 	// restart writes the whole history to the cache again.
-	Restarts int           `json:"restarts"`
-	Counts   TrafficCounts `json:"counts"`
+	Restarts int `json:"restarts"`
+	// The most context one request counted here sent: its input, cache read and cache write tokens. How
+	// large the conversation grew.
+	PeakContextTokens int           `json:"peakContextTokens"`
+	Counts            TrafficCounts `json:"counts"`
 }
 
 // GetSource returns the value of Source.
@@ -2059,6 +2062,11 @@ func (s *ThreadSummary) GetLastAt() time.Time {
 // GetRestarts returns the value of Restarts.
 func (s *ThreadSummary) GetRestarts() int {
 	return s.Restarts
+}
+
+// GetPeakContextTokens returns the value of PeakContextTokens.
+func (s *ThreadSummary) GetPeakContextTokens() int {
+	return s.PeakContextTokens
 }
 
 // GetCounts returns the value of Counts.
@@ -2104,6 +2112,11 @@ func (s *ThreadSummary) SetLastAt(val time.Time) {
 // SetRestarts sets the value of Restarts.
 func (s *ThreadSummary) SetRestarts(val int) {
 	s.Restarts = val
+}
+
+// SetPeakContextTokens sets the value of PeakContextTokens.
+func (s *ThreadSummary) SetPeakContextTokens(val int) {
+	s.PeakContextTokens = val
 }
 
 // SetCounts sets the value of Counts.

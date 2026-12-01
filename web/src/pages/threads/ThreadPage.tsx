@@ -1,20 +1,37 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { getThreadOptions } from '@/api/@tanstack/react-query.gen';
+import { zProblem } from '@/api/zod.gen';
+import { ChipSwitch } from '@/components/Data/ChipSwitch';
 import { Notice } from '@/components/Feedback/Notice';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Panel } from '@/components/Layout/Panel';
 import { useNow } from '@/hooks/useNow';
-import { formatAge, formatCount, formatDateTime, formatUsd } from '@/lib/format';
+import { formatCount, formatUsd } from '@/lib/format';
 import { problemDetail } from '@/lib/problem';
-import { threadLink, threadSourceName } from '@/lib/threads';
-import { zProblem } from '@/api/zod.gen';
+import { isCacheMiss } from '@/lib/threads';
+import { ThreadCache } from './components/ThreadCache';
+import { ThreadChart } from './components/ThreadChart';
+import type { ThreadChartMetric } from './components/ThreadChart.types';
+import { ThreadMisses } from './components/ThreadMisses';
+import { ThreadOverview } from './components/ThreadOverview';
 import { ThreadRequests } from './components/ThreadRequests';
 import type { ThreadPageProps } from './ThreadPage.types';
 
 /** How often the thread is refetched: the daemon reads the gateway's log every few seconds. */
 const REFRESH_MS = 15_000;
+
+type RequestFilter = 'all' | 'misses';
+
+/** How many requests the table lists until all are asked for, the newest first. */
+const LISTED = 30;
+
+/** Whether a failed read was the daemon saying it has no such thread. */
+function isMissing(error: unknown): boolean {
+  const parsed = zProblem.safeParse(error);
+  return parsed.success && parsed.data.status === 404;
+}
 
 /**
  * Whether to ask again after a failed read: never when the daemon said it has
@@ -30,22 +47,27 @@ function retryUnlessMissing(client: QueryClient): (failures: number, error: unkn
   };
 }
 
-/** Whether a failed read was the daemon saying it has no such thread. */
-function isMissing(error: unknown): boolean {
-  const parsed = zProblem.safeParse(error);
-  return parsed.success && parsed.data.status === 404;
-}
+const CHART_LABELS: Record<ThreadChartMetric, string> = {
+  context: 'Context of each request, by cache read, uncached and cache write',
+  cost: 'Cost of each request at API prices',
+  spent: 'Cost so far at API prices',
+};
 
 /**
- * One conversation a client named, opening on a band as every page does:
- * which it is and where the client shows it, what every stored request of it
- * cost at API prices, and whether it started over at the provider, which on
- * Anthropic writes the whole history to the cache again. Under it, its
- * requests one by one, the restarts marked.
+ * One conversation a client named, read to find what it cost and where its
+ * cache missed. It opens on a band as every page does: on the left which
+ * thread it is, a way to open it in its client, what it cost and how large it
+ * grew; on the right its requests drawn one bar each, by context (read from
+ * the cache, uncached, written to it), by cost, or the cost so far, so a
+ * restart or a miss stands out of the run. Under the band, where its context
+ * went and the largest misses side by side, then every request.
  */
 export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
   const now = useNow();
   const client = useQueryClient();
+  const [metric, setMetric] = useState<ThreadChartMetric>('context');
+  const [filter, setFilter] = useState<RequestFilter>('all');
+  const [expanded, setExpanded] = useState(false);
   const thread = useQuery({
     ...getThreadOptions({ path: { source, threadId } }),
     refetchInterval: REFRESH_MS,
@@ -85,82 +107,98 @@ export function ThreadPage({ source, threadId }: ThreadPageProps): JSX.Element {
   }
 
   const { summary, requests } = data;
-  const { restarts } = summary;
-  const link = threadLink(summary);
   const partial = summary.counts.requests > requests.length;
+  const misses = requests.filter(isCacheMiss);
+  const shown = (filter === 'misses' ? misses : requests).toReversed();
+  const listed = expanded ? shown : shown.slice(0, LISTED);
+  const anthropic = requests.length > 0 && requests.every(request => request.provider === 'anthropic');
+  const listedCost = requests.reduce((total, request) => total + request.usage.costUsd, 0);
+  const latest = requests[requests.length - 1];
 
   return (
     <section className="flex flex-col gap-2">
       <Panel hairline="strong">
-        <div className="flex flex-col gap-3 px-4 pt-1.5 pb-4">
-          <PageHeader title="Thread" />
-
-          <div className="flex flex-col gap-1">
-            <p className="flex flex-wrap items-baseline gap-x-3">
-              <span className="font-mono text-body font-semibold break-all">{summary.threadId}</span>
-              <span className="text-caption text-muted">{threadSourceName(summary.source)}</span>
-              {link && (
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-caption text-accent underline-offset-4 hover:underline"
-                >
-                  Open in {threadSourceName(summary.source)}
-                </a>
-              )}
-            </p>
-            <p className="text-caption text-muted">
-              {summary.models.join(', ')} · {summary.app || 'unnamed'}
-              {summary.hostname ? ` on ${summary.hostname}` : ''} · from {formatDateTime(Date.parse(summary.firstAt))},
-              last {formatAge(summary.lastAt, now)} ago
-            </p>
+        <div className="flex flex-col lg:flex-row">
+          <div className="flex flex-col gap-3 border-b border-border px-4 pt-1.5 pb-4 lg:w-120 lg:shrink-0 lg:border-r lg:border-b-0">
+            <PageHeader title="Thread" />
+            <ThreadOverview summary={summary} now={now} />
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-            <p className="flex items-baseline gap-2">
-              <span className="text-display font-semibold tabular-nums">{formatUsd(summary.counts.costUsd)}</span>
-              <span className="text-caption text-muted">at API prices</span>
-            </p>
-            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-caption">
-              {[
-                ['Requests', summary.counts.requests],
-                ['Cache read', summary.counts.cacheReadTokens],
-                ['Cache write', summary.counts.cacheWriteTokens],
-                ['Output', summary.counts.outputTokens],
-              ].map(([term, value]) => (
-                <div key={term} className="flex items-baseline gap-1.5">
-                  <dt className="text-muted">{term}</dt>
-                  <dd className="font-semibold tabular-nums">{formatCount(value as number)}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          {/* Starting over is the one trouble a thread has: said in words, under its mark. */}
-          {restarts > 0 ? (
-            <p className="text-caption text-warn">
-              <span aria-hidden="true">▲ </span>
-              Started over {restarts === 1 ? 'once' : `${restarts} times`}. On Anthropic each restart writes the whole
-              history to the cache again.
-            </p>
-          ) : (
-            <p className="text-caption text-muted">Went on from its first request without starting over.</p>
-          )}
+          <section aria-labelledby="usage-heading" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="usage-heading" className="text-body font-semibold tracking-caps uppercase">
+                Usage · per request
+              </h2>
+              <ChipSwitch
+                label="Draw each request's"
+                value={metric}
+                onChange={setMetric}
+                options={[
+                  { id: 'context', name: 'Context', figure: formatCount(summary.peakContextTokens) },
+                  { id: 'cost', name: 'Cost', figure: latest ? formatUsd(latest.usage.costUsd) : undefined },
+                  { id: 'spent', name: 'Spent', figure: formatUsd(listedCost) },
+                ]}
+              />
+            </div>
+            <ThreadChart requests={requests} metric={metric} label={CHART_LABELS[metric]} />
+            {partial && (
+              <p className="text-micro text-muted">
+                The newest {formatCount(requests.length)} of {formatCount(summary.counts.requests)} requests; the
+                figures on the left count them all.
+              </p>
+            )}
+          </section>
         </div>
       </Panel>
 
       {thread.isError && <Notice title="Lost contact with oh-my-usage">Showing the last of the thread it sent.</Notice>}
 
+      <div className="grid items-start gap-2 lg:grid-cols-2">
+        <Panel title="Cache" aside="every stored request">
+          <div className="px-4 py-3">
+            <ThreadCache counts={summary.counts} anthropic={anthropic} />
+          </div>
+        </Panel>
+        <Panel title="Biggest misses" count={misses.length} aside="largest write first">
+          <div className="px-4 py-2">
+            <ThreadMisses requests={requests} />
+          </div>
+        </Panel>
+      </div>
+
       <Panel
         title="Requests"
-        count={requests.length}
+        count={shown.length}
+        label="Requests, newest first"
         aside={
-          partial ? `newest ${formatCount(requests.length)} of ${formatCount(summary.counts.requests)}` : undefined
+          <ChipSwitch
+            label="Show requests"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: 'all', name: 'All', figure: formatCount(requests.length) },
+              { id: 'misses', name: 'Misses', figure: formatCount(misses.length) },
+            ]}
+          />
         }
       >
         <div className="px-4 py-3">
-          <ThreadRequests requests={requests} />
+          {filter === 'misses' && misses.length === 0 ? (
+            <p className="text-caption text-muted">No request missed the cache.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <ThreadRequests requests={listed} />
+              {shown.length > LISTED && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(!expanded)}
+                  className="self-start text-caption text-accent underline-offset-4 hover:underline"
+                >
+                  {expanded ? `Show the newest ${LISTED}` : `Show all ${formatCount(shown.length)}`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </Panel>
     </section>

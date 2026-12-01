@@ -915,7 +915,7 @@ components:
     ThreadSummary:
       type: object
       description: One conversation's requests, added up.
-      required: [source, threadId, app, hostname, models, firstAt, lastAt, restarts, counts]
+      required: [source, threadId, app, hostname, models, firstAt, lastAt, restarts, peakContextTokens, counts]
       properties:
         source:
           type: string
@@ -949,6 +949,12 @@ components:
             Requests counted here that started the conversation over: each
             `restart` request. On Anthropic a restart writes the whole
             history to the cache again.
+        peakContextTokens:
+          type: integer
+          minimum: 0
+          description: >-
+            The most context one request counted here sent: its input, cache
+            read and cache write tokens. How large the conversation grew.
         counts:
           $ref: '#/components/schemas/TrafficCounts'
     Thread:

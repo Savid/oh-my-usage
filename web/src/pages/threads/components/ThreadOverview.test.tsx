@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@/test-utils';
+import { longThreadFixture, threadsFixture } from '@/test-utils/handlers';
+import { NOW_MS } from '@/test-utils/time';
+import { ThreadOverview } from './ThreadOverview';
+
+const { summary } = longThreadFixture;
+
+describe('ThreadOverview', () => {
+  it('says which thread, where to open it, what it cost and what it came to', () => {
+    render(<ThreadOverview summary={summary} now={NOW_MS} />);
+
+    expect(screen.getByRole('heading', { name: summary.threadId })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open in Amp/ })).toHaveAttribute(
+      'href',
+      `https://ampcode.com/threads/${summary.threadId}`
+    );
+    expect(screen.getByText('$30.36')).toBeInTheDocument();
+
+    const tiles = Object.fromEntries(
+      screen.getAllByRole('term').map(term => [term.textContent, term.nextElementSibling?.textContent])
+    );
+    expect(tiles).toEqual({
+      Requests: '140',
+      'Peak context': '518K',
+      'Cache hit': '97%',
+      'Cache write': '1.31M',
+      Output: '142K',
+      Restarts: '▲ 2',
+    });
+    expect(screen.getByText(/^Started over 2 times\./)).toBeInTheDocument();
+  });
+
+  it('marks a thread the cache serves poorly, and links only a client that has a page', () => {
+    const code = threadsFixture.threads[1]!;
+    const poor = { ...code, counts: { ...code.counts, cacheReadTokens: 100, cacheWriteTokens: 900, inputTokens: 0 } };
+    render(<ThreadOverview summary={poor} now={NOW_MS} />);
+
+    expect(screen.getByText('Cache hit').nextElementSibling).toHaveTextContent('▲ 10%');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Started over/)).not.toBeInTheDocument();
+  });
+});

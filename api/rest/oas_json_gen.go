@@ -4079,12 +4079,16 @@ func (s *ThreadSummary) encodeFields(e *jx.Encoder) {
 		e.Int(s.Restarts)
 	}
 	{
+		e.FieldStart("peakContextTokens")
+		e.Int(s.PeakContextTokens)
+	}
+	{
 		e.FieldStart("counts")
 		s.Counts.Encode(e)
 	}
 }
 
-var jsonFieldsNameOfThreadSummary = [9]string{
+var jsonFieldsNameOfThreadSummary = [10]string{
 	0: "source",
 	1: "threadId",
 	2: "app",
@@ -4093,7 +4097,8 @@ var jsonFieldsNameOfThreadSummary = [9]string{
 	5: "firstAt",
 	6: "lastAt",
 	7: "restarts",
-	8: "counts",
+	8: "peakContextTokens",
+	9: "counts",
 }
 
 // Decode decodes ThreadSummary from json.
@@ -4209,8 +4214,20 @@ func (s *ThreadSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"restarts\"")
 			}
-		case "counts":
+		case "peakContextTokens":
 			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.PeakContextTokens = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"peakContextTokens\"")
+			}
+		case "counts":
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				if err := s.Counts.Decode(d); err != nil {
 					return err
@@ -4230,7 +4247,7 @@ func (s *ThreadSummary) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000001,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

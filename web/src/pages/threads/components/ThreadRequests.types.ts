@@ -1,6 +1,6 @@
 import type { ThreadRequest } from '@/api';
 
 export interface ThreadRequestsProps {
-  /** The conversation's newest requests, oldest first. */
+  /** The requests to list, in the order to list them. */
   requests: readonly ThreadRequest[];
 }

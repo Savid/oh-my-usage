@@ -89,13 +89,13 @@ func TestThreads(t *testing.T) {
 			Thread: ampThread, App: "amp", Hostname: "proxy", Models: []string{"claude-haiku-5-5", "claude-opus-5"},
 			FirstAt: t0, LastAt: t0.Add(2*time.Minute + time.Second), Requests: 3,
 			Tokens:  requests.Tokens{Input: 3, Output: 30, CacheRead: 300, CacheWrite: 400520},
-			CostUSD: 1.5, Restarts: 1,
+			CostUSD: 1.5, Restarts: 1, PeakContext: 400101,
 		},
 		{
 			Thread: codeThread, App: "amp", Hostname: "proxy", Models: []string{"claude-opus-5"},
 			FirstAt: t0.Add(30 * time.Second), LastAt: t0.Add(31 * time.Second), Requests: 1,
 			Tokens:  requests.Tokens{Input: 1, Output: 10, CacheRead: 100},
-			CostUSD: 0.5,
+			CostUSD: 0.5, PeakContext: 101,
 		},
 	}
 

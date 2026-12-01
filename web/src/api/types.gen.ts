@@ -500,6 +500,10 @@ export type ThreadSummary = {
    * Requests counted here that started the conversation over: each `restart` request. On Anthropic a restart writes the whole history to the cache again.
    */
   restarts: number;
+  /**
+   * The most context one request counted here sent: its input, cache read and cache write tokens. How large the conversation grew.
+   */
+  peakContextTokens: number;
   counts: TrafficCounts;
 };
 

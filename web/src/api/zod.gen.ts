@@ -277,6 +277,7 @@ export const zThreadSummary = z.object({
   firstAt: z.iso.datetime(),
   lastAt: z.iso.datetime(),
   restarts: z.int().check(z.gte(0)),
+  peakContextTokens: z.int().check(z.gte(0)),
   counts: zTrafficCounts,
 });
 
