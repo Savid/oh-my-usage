@@ -93,20 +93,36 @@ export function AccountsPage(): JSX.Element {
               aside={<OrderSwitch order={order} onOrder={setOrder} />}
             >
               <div className="flex border-b border-border">
-                <p className="hidden items-center gap-3 px-4 text-micro text-muted lg:flex lg:w-136 lg:shrink-0 lg:border-r lg:border-border">
-                  <span className="w-24 text-right tracking-caps uppercase">Used</span>
+                <p className="hidden items-center gap-3 px-4 text-micro text-muted lg:flex lg:w-96 lg:shrink-0 lg:border-r lg:border-border">
+                  <span className="w-20 shrink-0 text-right tracking-caps uppercase">Used</span>
                   {/* The lanes' key: their marks, drawn as the lanes draw them. */}
-                  <span aria-hidden="true" className="flex items-center gap-1.5 whitespace-nowrap">
-                    <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
-                      <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" stroke="currentColor" />
-                    </svg>
-                    recorded
-                    <svg viewBox="0 0 16 2" className="ml-2 h-0.5 w-4 text-foreground">
-                      <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" strokeDasharray="4 3" stroke="currentColor" />
-                    </svg>
-                    forecast
-                    <span className="ml-2 text-foreground">↻</span> reset
-                    <span className="ml-2 text-danger">■</span> runs out
+                  <span aria-hidden="true" className="flex flex-wrap items-center gap-x-3 whitespace-nowrap">
+                    <span className="flex items-center gap-1.5">
+                      <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
+                        <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" stroke="currentColor" />
+                      </svg>
+                      recorded
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
+                        <line
+                          x1="0"
+                          x2="16"
+                          y1="1"
+                          y2="1"
+                          strokeWidth="2"
+                          strokeDasharray="4 3"
+                          stroke="currentColor"
+                        />
+                      </svg>
+                      forecast
+                    </span>
+                    <span>
+                      <span className="text-foreground">↻</span> reset
+                    </span>
+                    <span>
+                      <span className="text-danger">■</span> runs out
+                    </span>
                   </span>
                 </p>
                 <div className="min-w-0 flex-1 px-4 lg:px-0">
@@ -122,7 +138,6 @@ export function AccountsPage(): JSX.Element {
                     span={span}
                     now={now}
                     controls={controls}
-                    priority={priorities.get(view.account.id)}
                     cursor={cursor}
                     onCursor={setCursor}
                     traffic={traffic.data?.hours}

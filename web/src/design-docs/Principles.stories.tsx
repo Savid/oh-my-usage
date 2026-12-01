@@ -42,7 +42,7 @@ function Rows({ accounts }: { accounts: Account[] }): JSX.Element {
       aria-label="Example rows"
       className="divide-y divide-border overflow-hidden rounded-md border border-border bg-surface"
     >
-      <div className="px-4 lg:pl-136">
+      <div className="px-4 lg:pl-96">
         <TimelineAxis span={SPAN} now={NOW_MS} />
       </div>
       {accounts.map(account => (

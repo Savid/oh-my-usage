@@ -1,24 +1,15 @@
 import type { JSX } from 'react';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
-import type { Account, Limit } from '@/api';
+import type { Account } from '@/api';
 import { StatusBadge } from '@/components/Feedback/StatusBadge';
 import type { StatusTone } from '@/components/Feedback/StatusBadge/StatusBadge.types';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
-import {
-  accountTitle,
-  limitSeverity,
-  limitTag,
-  primaryLimit,
-  resetOutlook,
-  shortLimitLabel,
-  type LimitSeverity,
-} from '@/lib/accounts';
+import { accountTitle, limitSeverity, primaryLimit, resetOutlook, type LimitSeverity } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
 import { usePause } from '@/pages/accounts/hooks/usePause';
 import type { AccountRowProps } from './AccountRow.types';
-import { PriorityPill } from './PriorityPill';
 import { UsageLane } from './UsageLane';
 
 /** Usage older than this is called out: the provider has not answered for a while. */
@@ -46,48 +37,21 @@ function state(account: Account, now: number): { tone: StatusTone; label: string
   return { tone: 'ok', label: 'active' };
 }
 
-/** A wait for a chip: whole days once it is two or more, which is close enough at a glance. */
-function roughly(ms: number): string {
-  const days = Math.floor(ms / 86_400_000);
-  return days >= 2 ? `${days}d` : formatShort(ms);
-}
-
-/** The saved resets as a chip: short on the row, the whole sentence on hover and to a screen reader. */
-interface ResetsChip {
-  short: string;
-  full: string;
-  /** One must be spent before its window resets, or be lost. */
-  lapsing: boolean;
-}
-
 /**
- * The saved resets in a chip: how many can be spent of how many are held, and
- * when the first that can be spent lapses (`↻ 1/3 · 109d`). One that has to be
- * spent before its window resets, or be lost, is trouble: `▲ spend 1 in 12h`.
+ * The saved resets in a sentence, for the second look: how many are held and
+ * usable, and when the first lapses. One about to lapse is drawn on the lane
+ * instead, where its deadline falls.
  */
-function savedResets(account: Account, now: number): ResetsChip | undefined {
+function savedResets(account: Account, now: number): string | undefined {
   const resets = account.resets;
   if (!resets || resets.available === 0) return undefined;
 
+  const outlook = resetOutlook(account, now);
+  if (outlook.lapsingAt !== undefined) return undefined;
   const held = `${resets.available} saved ${resets.available === 1 ? 'reset' : 'resets'}`;
   const usable = resets.usable === undefined ? '' : `, ${resets.usable} usable now`;
-  const outlook = resetOutlook(account, now);
-  if (outlook.lapsingAt !== undefined) {
-    const within = formatShort(outlook.lapsingAt - now);
-    return {
-      short: `spend ${outlook.lapsing} in ${roughly(outlook.lapsingAt - now)}`,
-      full: `${held}${usable}: spend ${outlook.lapsing === 1 ? 'one' : outlook.lapsing} within ${within}, before its window resets, or lose it`,
-      lapsing: true,
-    };
-  }
-
-  const count = resets.usable === undefined ? `${resets.available}` : `${resets.usable}/${resets.available}`;
-  const lapses = outlook.nextAt === undefined ? undefined : formatShort(outlook.nextAt - now);
-  return {
-    short: outlook.nextAt === undefined ? count : `${count} · ${roughly(outlook.nextAt - now)}`,
-    full: `${held}${usable}${lapses === undefined ? '' : `; the first lapses in ${lapses}`}`,
-    lapsing: false,
-  };
+  const lapses = outlook.nextAt === undefined ? '' : `; the first lapses in ${formatShort(outlook.nextAt - now)}`;
+  return `${held}${usable}${lapses}`;
 }
 
 /** Who the account is beyond its name: organisation, plan and price. */
@@ -108,66 +72,11 @@ function staleness(account: Account, now: number): string | undefined {
   return `usage ${formatShort(now - Date.parse(account.fetchedAt))} old`;
 }
 
-function resetIn(limit: Limit, now: number): string | undefined {
-  return limit.resetsAt ? formatShort(Date.parse(limit.resetsAt) - now) : undefined;
-}
-
-/** Another of the account's windows, ready to draw and to say. */
-interface OtherWindow {
-  limit: Limit;
-  /** Its name in a few letters; the length is left off when the main window's is the same. */
-  tag: string;
-  share?: number;
-  severity: LimitSeverity;
-  /** When it resets, when that is not when the main window does. */
-  reset?: string;
-  /** What a screen reader hears. */
-  said: string;
-}
-
-/** The share, marked when it is in trouble, in the colour of its state. */
-function WindowShare({ window: other }: { window: OtherWindow }): JSX.Element {
-  const mark = severityMarks[other.severity]?.mark;
-  return (
-    <span
-      className={clsx(
-        'font-semibold tabular-nums',
-        other.share === undefined ? 'text-muted' : figureClasses[other.severity]
-      )}
-    >
-      {mark && <span>{mark} </span>}
-      {other.share === undefined ? '–' : formatPercent(other.share)}
-    </span>
-  );
-}
-
-/** A window with nothing used, or nothing reported, says nothing worth showing; it is still heard. */
-function quiet(other: OtherWindow): boolean {
-  return other.share === undefined || other.share === 0;
-}
-
-/**
- * Another of the account's windows on the line under the name, after a dot:
- * its tag and its share, marked when in trouble. When it resets is heard, and
- * on the account's page.
- */
-function WindowLine({ window: other }: { window: OtherWindow }): JSX.Element {
-  return (
-    <li className={clsx('inline whitespace-nowrap', quiet(other) && 'sr-only')}>
-      <span className="sr-only">{other.said}</span>
-      <span aria-hidden="true">
-        {' · '}
-        {other.tag} <WindowShare window={other} />
-      </span>
-    </li>
-  );
-}
-
 /**
  * Pauses the account or resumes it: a small round button at the end of the
- * row's gutter, beside the name. With a mouse it shows when the row is
- * pointed at; a paused account keeps it, lit, as a way back. It shows the change
- * it makes: two bars to pause, a triangle to resume.
+ * row's gutter. With a mouse it shows when the row is pointed at; a paused
+ * account keeps it, lit, as a way back. It shows the change it makes: two
+ * bars to pause, a triangle to resume.
  */
 function PauseButton({
   paused,
@@ -207,13 +116,14 @@ function PauseButton({
 }
 
 /**
- * One account as a band across the page, in two parts. In the gutter on the
- * left: the big figure for its main usage window (the one that resets last),
- * who it is, when that window resets and its other windows in words, and
- * with a broker a small button to pause or resume it. Then its lane on the
- * timeline every row shares (`UsageLane`): what it used, now, and where it
- * is heading. On a narrow screen the lane runs under the gutter, the whole
- * row wide. Its state shows only when it is not taking work.
+ * One account as a band across the page, in two parts. A narrow gutter on
+ * the left says only what its lane cannot: the big figure for its main usage
+ * window (the one that resets last), who it is, whether it is paused or
+ * blocked, how old its usage is when old, and with a broker a small button to
+ * pause or resume it. Where the gateway picks it is the list's own order. Everything else is on its lane
+ * on the timeline every row shares (`UsageLane`): what it used, when its
+ * windows reset, its other windows, and where it is heading. On a narrow
+ * screen the lane runs under the gutter, the whole row wide.
  */
 export function AccountRow({
   account,
@@ -221,7 +131,6 @@ export function AccountRow({
   span,
   now,
   controls,
-  priority,
   cursor,
   onCursor,
   traffic,
@@ -231,20 +140,17 @@ export function AccountRow({
   const { paused } = pause;
   const { tone: stateTone, label } = state({ ...account, paused }, now);
   const old = staleness(account, now);
-  const resets = savedResets(account, now);
 
   const primary = primaryLimit(account.limits);
   const used = primary?.usedFraction;
   const severity = primary ? limitSeverity(primary) : 'normal';
   const marked = severityMarks[severity];
-  const reset = primary ? resetIn(primary, now) : undefined;
   const pausable = controls && account.pausable;
-  // Each window with its pace, and whether the account is idle.
   const view = viewAccount(account, trends, now);
   // The second look, on hover over the name: who it is beyond its name, its saved resets and its pace.
   const details = [
     about(account),
-    resets && !resets.lapsing ? resets.full : undefined,
+    savedResets(account, now),
     view.burn !== undefined && view.burn > 0 ? `+${formatPace(view.burn)}` : undefined,
   ]
     .filter(Boolean)
@@ -257,34 +163,6 @@ export function AccountRow({
           ?.points.some(point => Date.parse(point.at) >= span.start && Date.parse(point.at) <= now) ?? false)
       : undefined;
 
-  const primaryTag = primary ? limitTag(primary) : undefined;
-  const others: OtherWindow[] = view.limits
-    .filter(entry => entry.limit !== primary)
-    .map(({ limit }) => {
-      const share = limit.usedFraction;
-      const severity = limitSeverity(limit);
-      const full = resetIn(limit, now);
-      // A window that resets with the main one says nothing new by saying when.
-      const together =
-        primary?.resetsAt !== undefined &&
-        limit.resetsAt !== undefined &&
-        Math.abs(Date.parse(limit.resetsAt) - Date.parse(primary.resetsAt)) < 3_600_000;
-      const length = primaryTag?.split(' ')[0];
-      const tag = limitTag(limit);
-      const name = shortLimitLabel(limit);
-      return {
-        limit,
-        tag: length && tag.startsWith(`${length} `) ? tag.slice(length.length + 1) : tag,
-        share,
-        severity,
-        reset: together ? undefined : full,
-        said:
-          share === undefined
-            ? `${name}: not reported`
-            : `${name}: ${formatPercent(share)} used${severityMarks[severity]?.word ?? ''}${full ? `, resets in ${full}` : ''}`,
-      };
-    });
-
   return (
     <article
       aria-labelledby={headingId}
@@ -292,34 +170,33 @@ export function AccountRow({
       data-chart={history === undefined ? 'none' : history ? 'history' : 'level'}
       className="group relative flex flex-col lg:flex-row"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 lg:w-136 lg:shrink-0 lg:flex-nowrap lg:gap-x-4 lg:border-r lg:border-border lg:py-3">
-        {primary && used !== undefined ? (
-          <p className="w-16 shrink-0 text-right lg:w-24">
-            <span
-              className={clsx('block text-heading font-semibold tabular-nums lg:text-display', figureClasses[severity])}
-            >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 lg:w-96 lg:shrink-0 lg:flex-nowrap lg:border-r lg:border-border lg:py-3">
+        <p
+          className={clsx(
+            'flex w-16 shrink-0 items-baseline justify-end text-heading font-semibold tabular-nums lg:w-20 lg:text-display',
+            primary && used !== undefined ? figureClasses[severity] : 'text-muted'
+          )}
+        >
+          {primary && used !== undefined ? (
+            <>
               {marked && (
                 <span aria-hidden="true" className="mr-1 text-body">
                   {marked.mark}
                 </span>
               )}
               {formatPercent(used)}
-            </span>
-            <span
-              className={clsx(
-                'block text-micro tracking-caps uppercase',
-                severity === 'normal' ? 'text-muted' : figureClasses[severity]
-              )}
-            >
-              used{marked && <span className="sr-only">{marked.word}</span>}
-            </span>
-          </p>
-        ) : (
-          <p className="w-16 shrink-0 text-right text-micro text-muted lg:w-24">no usage reported</p>
-        )}
+              <span className="sr-only"> used{marked?.word}</span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true">–</span>
+              <span className="sr-only">no usage reported</span>
+            </>
+          )}
+        </p>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 text-muted">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2 text-muted">
             <ProviderIcon provider={account.provider} size="md" />
             <h3 id={headingId} className="min-w-0 truncate text-title font-semibold text-foreground">
               <Link
@@ -331,50 +208,16 @@ export function AccountRow({
                 {accountTitle(account)}
               </Link>
             </h3>
-            {/* Taking work is the normal state and says nothing; anything else is named. */}
-            {stateTone !== 'ok' && (
-              <span className="shrink-0">
-                <StatusBadge tone={stateTone}>{label}</StatusBadge>
-              </span>
-            )}
-            {/* A badge already says why an account is held back. On a narrow row only the place
-                shows, so the name keeps its room; the reason is still heard. */}
-            {priority && (
-              <PriorityPill
-                priority={priority}
-                reason={priority.standing === 'last' && stateTone !== 'ok' ? 'never' : 'wide'}
-              />
-            )}
           </div>
-          {/* One line under the name: the main window and when it resets, the other windows in
-              use, and only when there is trouble, a saved reset to spend or old usage. */}
-          {(primary || others.length > 0 || resets?.lapsing || old) && (
-            <div className="truncate text-caption text-muted">
-              {primary && (
-                <span>
-                  {shortLimitLabel(primary)}
-                  {reset && (
-                    <>
-                      {' · resets in '}
-                      <span className="font-semibold text-foreground tabular-nums">{reset}</span>
-                    </>
-                  )}
+          {/* Under the name, only what the lane cannot draw: a state other than taking work, and old usage. */}
+          {(stateTone !== 'ok' || old) && (
+            <div className="flex min-w-0 items-center gap-2 pl-7 text-caption text-muted">
+              {stateTone !== 'ok' && (
+                <span className="shrink-0">
+                  <StatusBadge tone={stateTone}>{label}</StatusBadge>
                 </span>
               )}
-              {others.length > 0 && (
-                <ul aria-label="Other windows" className="inline">
-                  {others.map(other => (
-                    <WindowLine key={other.limit.id} window={other} />
-                  ))}
-                </ul>
-              )}
-              {resets?.lapsing && (
-                <span data-testid="resets" title={resets.full} className="text-warn">
-                  <span aria-hidden="true"> · ▲ {resets.short}</span>
-                  <span className="sr-only">{resets.full}</span>
-                </span>
-              )}
-              {old && <span> · {old}</span>}
+              {old && <span className="truncate">{old}</span>}
             </div>
           )}
         </div>

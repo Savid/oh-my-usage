@@ -1,5 +1,4 @@
 import type { Account, TrafficSeries, UsageTrend } from '@/api';
-import type { Priority } from '@/lib/priority';
 import type { Span } from '@/lib/timeline';
 
 export interface AccountRowProps {
@@ -17,9 +16,6 @@ export interface AccountRowProps {
 
   /** Whether a broker is configured, so the account can be paused. */
   controls: boolean;
-
-  /** Where the gateway would pick it, and why; absent for an account it does not pick. */
-  priority?: Priority;
 
   /** The moment under the pointer on any row's lane, read on this one too. */
   cursor?: number;

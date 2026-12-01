@@ -21,20 +21,24 @@ Anything else (other windows, price, saved resets, burn rate) is there for a sec
 ## Rules for a glance
 
 **The biggest thing is the most important thing.** One display-size figure per account: the used share of its main
-window. Nothing else on the row competes with it.
+window, with no caption: its window is named on the lane. Nothing else on the row competes with it.
+
+**Say it once.** The gutter on the left says only what the lane cannot draw: the provider's mark, the name, the big
+figure, paused or blocked in a word and a mark, how old the usage is when it is old, and the button to pause. When a
+window resets, the other windows' shares and a saved reset's deadline are on the lane, as labels on their marks and in
+words for a screen reader, never repeated beside the name. The gutter is narrow so the lanes get the width.
 
 **The row is a lane on one timeline.** Every row draws its main window on the same time axis, named once over the
 lanes: from the start of the history, through a bold line at now, to just past the furthest reset (a day to a week
 ahead). Left of now is what was recorded, a line over a glow in the provider's colour on a scale of nothing to all of
 the window, so a climb looks like a climb. Right of now, on a ground a step up, is the forecast: dashed at the pace it
 has been filling, level while it is paused or blocked (hatched, with the word), up to 100% where it would run out, and
-down to nothing at its reset, a line with its countdown (`↻ 21h`). A reset beyond the edge is pointed at from it
-(`↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, and the axis names the moment.
+down to nothing at its reset, a line named with its window and countdown (`7d ↻ 21h`). A reset beyond the edge is pointed at from it
+(`30d ↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, and the axis names the moment.
 An account with no usage window draws its provider's requests an hour through the gateway instead of an empty row.
 On a narrow screen the lane runs under the gutter, the whole row wide, on the same axis.
 
-**A narrow row says less.** On a phone the figure is a size smaller, the place the gateway picks it comes without the
-reason, and the lane runs under the words.
+**A narrow row says less.** On a phone the figure is a size smaller and the lane runs under the words.
 
 **One account, one row.** At every width, each account is a single line of the page, and figures sit in the same place
 from row to row so a column can be scanned. On a narrow screen a row's parts stack; rows never become cards in a
@@ -42,19 +46,19 @@ grid.
 
 **In the order the gateway picks.** The list follows the gateway's own order for a new conversation, provider by
 provider, mirrored from omp's ranking: what would go to waste soonest first, a saved reset about to lapse counting as
-its deadline; a nearly full short window or the reserve later; blocked, spent or paused last. Each row says its place
-and why in a few quiet words beside the name: `1st · reset lapses in 2d`, `later · 5h nearly full`, `last`.
+its deadline; a nearly full short window or the reserve later; blocked, spent or paused last. The order says it: a
+row does not repeat its place. The account's own page names it and why.
 
 **Dense, not cramped.** Every pixel shows data or the gap that separates it. No empty columns, no labels that repeat
 what the layout already says, no decoration that carries nothing. Fill the width with the chart, not with space.
 
-**Secondary waits for a second look.** Under the name a row says one line: the main window and when it resets, the
-other windows in use (`5h 22%`, marked when in trouble), and only when there is trouble, a saved reset to spend or old
-usage. Who it is beyond its name, its saved resets and its pace are on hover over the name, and on its page. In the
-lane, the other windows in use are thin strips along its foot, each stretch as deep as it was used (red where spent),
-named with their share at now; nothing is written over the main window's line but the moment the pointer reads.
+**Secondary waits for a second look.** Who it is beyond its name, its saved resets and its pace are on hover over the
+name, and on its page. In the lane, the other windows in use are thin strips along its foot, each stretch as deep as
+it was used (red where spent), named at now with their share, marked when in trouble, and when they reset if that is
+not with the main window (`■ 5h 100% ↻ 2h`); nothing is written over the main window's line but the moment the pointer
+reads.
 
-**Controls wait to be wanted.** With a broker, a small round button at the end of the gutter, beside the name, pauses
+**Controls wait to be wanted.** With a broker, a small round button at the end of the gutter pauses
 an account. With a mouse it shows only when the row is pointed at (or reached with the keyboard); on a touch screen it
 is always there. A paused account keeps its button lit, a triangle to resume. It turns at once, and back if
 the broker refuses. Taking work is the normal state and says nothing; paused or blocked is a word beside the name.
@@ -65,8 +69,8 @@ red: flagged where it happens (`■ out 13h`) and the dead time after it, until 
 to lapse is a dotted amber line at its deadline. A calm fleet looks calm.
 
 **A saved reset is spent or lost.** One that expires before the window it clears resets on its own has no later window
-to be spent in: that is trouble, so it joins the line under the name in the warning colour, `▲ spend 1 in 2d`, the
-whole sentence on hover. Until then it waits with the second look, since spending a reset early gives back only what
+to be spent in: that is trouble, so it is a dotted amber line on the lane at its deadline, `▲ spend 1 in 2d`, the
+whole sentence heard. Until then it waits with the second look, since spending a reset early gives back only what
 the window has used.
 
 <Story of={Stories.Calm} />

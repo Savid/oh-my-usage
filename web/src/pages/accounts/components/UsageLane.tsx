@@ -17,8 +17,10 @@ const FOOT = 4;
 /** Each other window's strip: its height and the room it takes. */
 const STRIP = 4;
 const STRIP_PITCH = 12;
-/** At most this many other windows get a strip; the rest are in words beside the figure. */
-const MAX_STRIPS = 2;
+/** At most this many other windows get a strip; any more are heard, and on the account's page. */
+const MAX_STRIPS = 3;
+/** Resets this close together end the same window, and are said once. */
+const SAME_RESET_MS = 3_600_000;
 /** A character of the small type and of the caption type, to tell whether words fit. */
 const MICRO_CHAR = 6.7;
 const CAPTION_CHAR = 7.3;
@@ -108,10 +110,33 @@ function said(limit: Limit, projection: Projection, paused: boolean, now: number
   return `${name}: at this pace it stays clear of its limit.`;
 }
 
+/** How long until another window resets, when that is not when the main one does. */
+function apart(limit: Limit, mainReset: number | undefined, now: number): string | undefined {
+  if (limit.resetsAt === undefined) return undefined;
+  const resetsAt = Date.parse(limit.resetsAt);
+  if (resetsAt <= now || (mainReset !== undefined && Math.abs(resetsAt - mainReset) < SAME_RESET_MS)) return undefined;
+  return formatShort(resetsAt - now);
+}
+
+const severityWords: Record<ReturnType<typeof limitSeverity>, string> = {
+  normal: '',
+  warn: ', near its limit',
+  danger: ', spent',
+};
+
+/** Another window in a sentence: its share, marked in words when in trouble, and when it resets. */
+function saidWindow(limit: Limit, now: number): string {
+  const name = shortLimitLabel(limit);
+  if (limit.usedFraction === undefined) return `${name}: not reported`;
+  const reset = limit.resetsAt === undefined ? '' : `, resets in ${formatShort(Date.parse(limit.resetsAt) - now)}`;
+  return `${name}: ${formatPercent(limit.usedFraction)} used${severityWords[limitSeverity(limit)]}${reset}`;
+}
+
 /** Another window as a thin strip under the lane: each stretch as deep as it was used. */
 function Strip({
   limit,
   tag,
+  reset,
   points,
   row,
   scale,
@@ -123,6 +148,8 @@ function Strip({
   limit: Limit;
   /** Its name in a few letters. */
   tag: string;
+  /** How long until it resets, when that is not when the main window does. */
+  reset?: string;
   points: readonly SparkPoint[];
   row: number;
   scale: Scale;
@@ -132,11 +159,13 @@ function Strip({
   cursor?: number;
 }): JSX.Element {
   const used = limit.usedFraction ?? 0;
-  const spent = limitSeverity(limit) === 'danger';
+  const severity = limitSeverity(limit);
+  const spent = severity === 'danger';
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
   const until = Math.min(resetsAt ?? span.end, span.end);
   const nowX = scale.x(now);
-  const label = `${tag} ${formatPercent(used)}`;
+  const mark = spent ? '■ ' : severity === 'warn' ? '▲ ' : '';
+  const label = `${mark}${tag} ${formatPercent(used)}${reset ? ` ↻ ${reset}` : ''}`;
   const at = cursor !== undefined && cursor <= now ? valueAlong(points, cursor) : undefined;
 
   return (
@@ -185,9 +214,12 @@ function Strip({
         y={row + STRIP / 2}
         dominantBaseline="central"
         {...haloProps}
-        className={clsx('stroke-raised text-micro', spent ? 'fill-danger' : 'fill-muted')}
+        className={clsx(
+          'stroke-raised text-micro',
+          spent ? 'fill-danger' : severity === 'warn' ? 'fill-warn' : 'fill-muted'
+        )}
       >
-        {spent ? `■ ${label}` : label}
+        {label}
       </text>
       {at !== undefined && cursor !== undefined && (
         <text
@@ -248,10 +280,9 @@ export function UsageLane({
   const primary = primaryLimit(account.limits);
   const used = primary?.usedFraction;
 
-  const others = view.limits
-    .map(entry => entry.limit)
-    .filter(limit => limit !== primary && limit.usedFraction !== undefined)
-    .slice(0, MAX_STRIPS);
+  // Every other window is heard; those that report a share are drawn too.
+  const windows = view.limits.map(entry => entry.limit).filter(limit => limit !== primary);
+  const others = windows.filter(limit => limit.usedFraction !== undefined).slice(0, MAX_STRIPS);
   const bottom = height - FOOT - others.length * STRIP_PITCH;
   const scale = scaleFor(span, width, TOP, bottom);
   const nowX = scale.x(now);
@@ -275,7 +306,9 @@ export function UsageLane({
   const deadFrom = spent ? now : projection?.spentAt;
   const deadTo = Math.min(resetsAt ?? span.end, span.end);
   const heldTo = paused ? span.end : projection?.heldUntil;
-  const lapsingAt = resetOutlook(account, now).lapsingAt;
+  const outlook = resetOutlook(account, now);
+  const lapsingAt = outlook.lapsingAt;
+  const mainTag = primary ? limitTag(primary) : '';
   const bars = primary ? [] : trafficBars(traffic, account.provider, span, now);
   const most = Math.max(1, ...bars.map(bar => bar.requests));
   const day = bars.filter(bar => bar.time >= now - 86_400_000).reduce((total, bar) => total + bar.requests, 0);
@@ -304,7 +337,30 @@ export function UsageLane({
 
   return (
     <div ref={box} className="relative size-full min-h-20 lg:min-h-24">
-      {primary && projection && <p className="sr-only">{said(primary, projection, paused, now)}</p>}
+      {/* What the drawing says, for a screen reader: every window with its share and reset, where the
+          main one is heading, and a saved reset that must be spent. */}
+      <div className="sr-only">
+        {primary && used !== undefined && (
+          <p>
+            {shortLimitLabel(primary)}: {formatPercent(used)} used
+            {resetsAt !== undefined && resetsAt > now ? `, resets in ${formatShort(resetsAt - now)}` : ''}.
+          </p>
+        )}
+        {primary && projection && <p>{said(primary, projection, paused, now)}</p>}
+        {windows.length > 0 && (
+          <ul aria-label="Other windows">
+            {windows.map(limit => (
+              <li key={limit.id}>{saidWindow(limit, now)}</li>
+            ))}
+          </ul>
+        )}
+        {lapsingAt !== undefined && (
+          <p>
+            Saved {outlook.lapsing === 1 ? 'reset' : 'resets'}: spend {outlook.lapsing === 1 ? 'one' : outlook.lapsing}{' '}
+            within {formatShort(lapsingAt - now)}, before its window resets, or lose it.
+          </p>
+        )}
+      </div>
       <svg
         aria-hidden="true"
         data-testid="lane"
@@ -454,12 +510,12 @@ export function UsageLane({
                   className="stroke-foreground"
                 />
                 <text
-                  {...beside(scale.x(resetsAt), `↻ ${formatShort(resetsAt - now)}`, width)}
+                  {...beside(scale.x(resetsAt), `${mainTag} ↻ ${formatShort(resetsAt - now)}`, width)}
                   y={TOP - 5}
                   {...haloProps}
                   className="fill-foreground stroke-raised text-micro"
                 >
-                  ↻ {formatShort(resetsAt - now)}
+                  {mainTag} ↻ {formatShort(resetsAt - now)}
                 </text>
               </>
             ) : (
@@ -470,7 +526,7 @@ export function UsageLane({
                 {...haloProps}
                 className="fill-muted stroke-raised text-micro"
               >
-                ↻ in {formatShort(resetsAt - now)} →
+                {mainTag} ↻ in {formatShort(resetsAt - now)} →
               </text>
             )}
           </g>
@@ -493,7 +549,7 @@ export function UsageLane({
               {...haloProps}
               className="fill-warn stroke-raised text-micro"
             >
-              ▲ saved reset lapses
+              ▲ spend {outlook.lapsing} in {formatShort(lapsingAt - now)}
             </text>
           </g>
         )}
@@ -503,6 +559,7 @@ export function UsageLane({
             key={limit.id}
             limit={limit}
             tag={shortTag(limit, primary)}
+            reset={apart(limit, resetsAt, now)}
             points={recorded(trends, account.id, limit, span, now)}
             row={bottom + 6 + index * STRIP_PITCH}
             scale={scale}

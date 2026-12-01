@@ -28,7 +28,9 @@ describe('UsageLane', () => {
     render(<UsageLane {...base} account={seatFixture} />);
 
     // The seat's week fills about half a point an hour, short of its limit by the reset.
-    expect(screen.getByText(/^7 Day: at this pace it reaches \d+% by its reset in 21h\.$/)).toHaveClass('sr-only');
+    expect(
+      screen.getByText(/^7 Day: at this pace it reaches \d+% by its reset in 21h\.$/).closest('.sr-only')
+    ).not.toBeNull();
   });
 
   it('holds a paused window level until its reset', () => {
