@@ -10,6 +10,12 @@ export interface ProviderTone {
   line: string;
   /** The glow under that line, as a text colour its gradient stops inherit. */
   glow: string;
+  /**
+   * How strong the glow is drawn, from 0 to 1: a dim track colour full, a
+   * bright series colour (which has no track of its own) much fainter.
+   * @default 1
+   */
+  glowOpacity?: number;
 }
 
 // Written out in full: Tailwind compiles only the class names it can read here.

@@ -14,7 +14,7 @@ export const TEXT_COLORS = ['foreground', 'muted'] as const;
 export const ACCENT_COLORS = ['accent', 'accent-foreground', 'focus'] as const;
 export const STATUS_COLORS = ['ok', 'warn', 'danger', 'info', 'info-subtle', 'warn-subtle', 'danger-subtle'] as const;
 /** Marks that draw data with no provider's colour: the fallback gauge pair and the chart series. */
-export const DATA_COLORS = ['meter', 'meter-track', 'series-1', 'series-2', 'series-3'] as const;
+export const DATA_COLORS = ['meter', 'meter-track', 'series-1', 'series-2', 'series-3', 'series-4'] as const;
 /** The providers with a colour of their own; mono is for one whose mark is black and white. */
 const PROVIDER_HUES = [
   'anthropic',
@@ -162,4 +162,5 @@ export const CONTRAST_EXEMPT: Readonly<Partial<Record<ColorToken, string>>> = {
   border: 'separates; it identifies nothing you act on',
   'series-2': 'a chart line that is always named in a legend and listed in the table beside the chart',
   'series-3': 'a chart line that is always named in a legend and listed in the table beside the chart',
+  'series-4': 'a chart line that is always named in a legend and listed in the table beside the chart',
 };

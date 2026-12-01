@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, server, within } from '@/test-utils';
-import { sessionsHandlers, trafficHandlers } from '@/test-utils/handlers';
+import { breakdownHandlers, sessionsHandlers, trafficHandlers } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { TrafficPage } from './TrafficPage';
 
@@ -9,66 +9,99 @@ describe('TrafficPage', () => {
     vi.useRealTimers();
   });
 
-  it('shows the totals, the hour by minute, the week by hour and who sent it', async () => {
-    // The fixture counts from NOW_MS; the page reads the clock.
+  it('opens live, then the totals, the history by session with its legend, and the sessions', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
-    server.use(trafficHandlers.ok, sessionsHandlers.ok);
+    server.use(trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok);
     render(<TrafficPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Traffic' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument();
 
-    const totals = within(await screen.findByRole('region', { name: 'Totals' }));
-    expect(totals.getAllByRole('article').map(tile => tile.getAttribute('aria-label'))).toEqual([
-      'Last hour',
-      '24 hours',
-      '7 days',
-    ]);
+    const totals = within(screen.getByRole('region', { name: 'Totals' }));
+    expect(totals.getAllByRole('term').map(term => term.textContent)).toEqual(['Last hour', '24 hours', '7 days']);
+    expect(totals.getByText('$249')).toBeInTheDocument();
 
-    // It opens on the traffic as it happens, framed, with the switch for every chart.
-    expect(screen.getByRole('region', { name: 'Live' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Out/ })).toHaveAttribute('aria-pressed', 'true');
+    // The gateway keeps its log, so the history is by session, the hour by minute.
+    const history = within(screen.getByRole('region', { name: 'History' }));
     expect(
-      within(screen.getByRole('region', { name: 'Last hour, by minute' })).getByRole('img', {
-        name: 'Tokens out by minute, last hour',
-      })
+      await history.findByRole('img', { name: 'Tokens out by minute, last hour, by session' })
     ).toBeInTheDocument();
-
-    const week = within(screen.getByRole('region', { name: 'Last 7 days, by hour' }));
-    expect(week.getByRole('img', { name: 'Tokens out by hour, last 7 days' })).toBeInTheDocument();
-    // Measuring began three days ago, so the first four days drawn are an estimate.
-    expect(week.getByText(/^Measured since 2[34] Sept?, \d{2}:\d{2}\./)).toBeInTheDocument();
-
-    expect(within(screen.getByRole('region', { name: 'Clients, last 7 days' })).getByRole('table')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('lists the sessions clients named, each leading to its requests', async () => {
-    server.use(trafficHandlers.ok, sessionsHandlers.ok);
-    render(<TrafficPage />);
-
-    const sessions = within(await screen.findByRole('region', { name: 'Sessions, last 7 days' }));
-    expect(await sessions.findByRole('link', { name: 'T-01a22ffc-571c…' })).toHaveAttribute(
+    const rows = within(history.getByRole('table')).getAllByRole('row');
+    // A header and every session the stretch saw, the costliest first.
+    expect(rows).toHaveLength(8);
+    expect(within(rows[1]!).getByRole('button', { name: /^T-01a22ffc-571c…/ })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(within(rows[1]!).getByRole('link', { name: 'Open session T-01a22ffc-571c…' })).toHaveAttribute(
       'href',
       '/sessions/amp/T-01a22ffc-571c-7628-8229-fd8109e1a25f'
     );
-    expect(sessions.getAllByRole('row')).toHaveLength(3);
+
+    expect(
+      within(screen.getByRole('region', { name: 'Sessions, last 7 days' })).getByRole('table')
+    ).toBeInTheDocument();
   });
 
-  it('redraws every chart for the choice, and opens on the one it is given', async () => {
-    const chosen: string[] = [];
-    server.use(trafficHandlers.ok, sessionsHandlers.ok);
-    const { rerender } = render(<TrafficPage metric="cost" onMetric={metric => chosen.push(metric)} />);
+  it('shows one group alone when its legend line is picked, and all again when it is picked again', async () => {
+    server.use(trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok);
+    render(<TrafficPage />);
 
-    expect(await screen.findByRole('img', { name: 'Cost at API prices by minute, last hour' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Cost at API prices by hour, last 7 days' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Cost/ })).toHaveAttribute('aria-pressed', 'true');
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    const first = await history.findByRole('button', { name: /T-01a22ffc-571c…/ });
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    expect(history.getByText('Drawing one alone: pick it again to draw them all.')).toBeInTheDocument();
+    // The chart's legend now names that session alone.
+    expect(within(history.getByRole('figure')).queryByText('Claude Code')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Requests/ }));
-    expect(chosen).toEqual(['requests']);
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-pressed', 'false');
+  });
 
-    rerender(<TrafficPage metric="requests" onMetric={metric => chosen.push(metric)} />);
-    expect(screen.getByRole('img', { name: 'Requests by minute, last hour' })).toBeInTheDocument();
+  it('redraws the history for the stretch picked, and breaks it down as the page is told', async () => {
+    const picked: string[] = [];
+    server.use(trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok);
+    render(<TrafficPage metric="cost" by="client" onBy={by => picked.push(by)} />);
+
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    expect(
+      await history.findByRole('img', { name: 'Cost at API prices by minute, last hour, by client' })
+    ).toBeInTheDocument();
+    expect(history.getByRole('button', { name: /^omp-key-proxy/ })).toBeInTheDocument();
+
+    fireEvent.click(history.getByRole('button', { name: 'Week' }));
+    expect(
+      await history.findByRole('img', { name: 'Cost at API prices by hour, last 7 days, by client' })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
+    expect(picked).toEqual(['provider']);
+  });
+
+  it('breaks the traffic down by provider when the gateway keeps no request log', async () => {
+    server.use(trafficHandlers.ok, sessionsHandlers.unavailable, breakdownHandlers.unavailable);
+    render(<TrafficPage by="session" />);
+
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    expect(
+      await history.findByRole('img', { name: 'Tokens out by minute, last hour, by provider' })
+    ).toBeInTheDocument();
+    expect(history.getByRole('button', { name: /Anthropic/ })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Break the traffic down by' })).not.toBeInTheDocument();
+
+    const sessions = within(screen.getByRole('region', { name: 'Sessions, last 7 days' }));
+    expect(await sessions.findByText(/this gateway keeps none/)).toBeInTheDocument();
+  });
+
+  it('marks the estimated stretch of a week by provider', async () => {
+    server.use(trafficHandlers.ok, sessionsHandlers.unavailable, breakdownHandlers.unavailable);
+    render(<TrafficPage />);
+
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    fireEvent.click(history.getByRole('button', { name: 'Week' }));
+    expect(await history.findByText(/^Measured since 2[34] Sept?, \d{2}:\d{2}\./)).toBeInTheDocument();
   });
 
   it('says while it is loading', () => {
@@ -85,7 +118,7 @@ describe('TrafficPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach oh-my-usage');
   });
 
-  it('says what is missing when no broker is configured', async () => {
+  it('says what is missing when no broker is configured, and still lists the sessions', async () => {
     server.use(trafficHandlers.unavailable, sessionsHandlers.ok);
     render(<TrafficPage />);
 
@@ -93,23 +126,14 @@ describe('TrafficPage', () => {
       await screen.findByText(/Traffic is read from the omp auth broker, and none is configured\./)
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Totals' })).not.toBeInTheDocument();
-    // Sessions come from the gateway, not the broker: they show without one.
     const sessions = within(screen.getByRole('region', { name: 'Sessions, last 7 days' }));
     expect(await sessions.findByRole('table')).toBeInTheDocument();
-  });
-
-  it('says when the gateway keeps no request log', async () => {
-    server.use(trafficHandlers.ok, sessionsHandlers.unavailable);
-    render(<TrafficPage />);
-
-    const sessions = within(await screen.findByRole('region', { name: 'Sessions, last 7 days' }));
-    expect(await sessions.findByText(/this gateway keeps none/)).toBeInTheDocument();
   });
 
   it('keeps the last traffic and says so when the broker stops answering', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
-    server.use(trafficHandlers.stale, sessionsHandlers.ok);
+    server.use(trafficHandlers.stale, sessionsHandlers.unavailable, breakdownHandlers.unavailable);
     render(<TrafficPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -119,13 +143,11 @@ describe('TrafficPage', () => {
   });
 
   it('shows a broker with nothing passing through it', async () => {
-    server.use(trafficHandlers.quiet, sessionsHandlers.ok);
+    server.use(trafficHandlers.quiet, sessionsHandlers.unavailable, breakdownHandlers.unavailable);
     render(<TrafficPage />);
 
-    expect(await screen.findAllByText('Nothing passed.')).toHaveLength(3);
-    expect(screen.getAllByText('No traffic in this period.')).toHaveLength(2);
-    expect(screen.getByText('No client has sent anything in the last 7 days.')).toBeInTheDocument();
-    // Measuring has only just begun, so the week drawn reaches back before it.
-    expect(screen.getByText(/^Measured since/)).toBeInTheDocument();
+    const history = within(await screen.findByRole('region', { name: 'History' }));
+    expect(await history.findByText('Nothing passed in this stretch.')).toBeInTheDocument();
+    expect(history.getByText('No traffic in this period.')).toBeInTheDocument();
   });
 });

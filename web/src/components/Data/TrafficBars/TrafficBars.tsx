@@ -1,10 +1,9 @@
 import { useId, useState, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
-import { ProviderIcon } from '@/components/Data/ProviderIcon';
+import { GroupMark } from '@/components/Data/GroupMark';
 import { useElementWidth } from '@/hooks/useElementWidth';
-import { providerName } from '@/lib/accounts';
+import { providerSeries, toneLookup } from '@/lib/breakdown';
 import { formatClock, formatCount, formatDateTime, formatDay, formatUsd } from '@/lib/format';
-import { providerTone } from '@/lib/providerTones';
 import { amountOf, isShare, metricInfo, sentTokens, type Amounts } from '@/lib/metrics';
 import { niceCeiling, stepMs, TOKEN_KINDS, toSteps, type Step } from '@/lib/traffic';
 import type { TrafficBarsProps } from './TrafficBars.types';
@@ -52,11 +51,16 @@ export function TrafficBars({
   size = 'panel',
   measuredSince,
   metric = 'cost',
+  groups: given,
 }: TrafficBarsProps): JSX.Element {
   const [hovered, setHovered] = useState<number>();
   const [frame, width] = useElementWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const glowId = useId();
   const { height, className } = SIZES[size];
+  // Without groups of its own the series is by provider, each in its colour.
+  const groups = given ?? providerSeries(series).groups;
+  const toneOf = toneLookup(groups);
+  const groupOf = (key: string): (typeof groups)[number] | undefined => groups.find(group => group.key === key);
 
   const steps = toSteps(series);
   const hourly = series.stepSeconds >= 3600;
@@ -72,7 +76,7 @@ export function TrafficBars({
     ? [{ key: 'share', className: 'text-meter' }]
     : [...new Set(series.providers.map(entry => entry.provider))].map(provider => ({
         key: provider,
-        className: providerTone(provider).icon,
+        className: toneOf(provider).icon,
       }));
   const glowOf = (key: string): string => `url(#${glowId}-${key})`;
   // A share is of everything sent in the step; a step that sent nothing has none.
@@ -126,8 +130,8 @@ export function TrafficBars({
               const part = shown.parts.find(candidate => candidate.provider === entry.provider);
               return (
                 <li key={entry.provider} className="flex items-center gap-1.5">
-                  <ProviderIcon provider={entry.provider} decorative />
-                  <span className="text-muted">{providerName(entry.provider)}</span>
+                  {groupOf(entry.provider) && <GroupMark group={groupOf(entry.provider)!} />}
+                  <span className="text-muted">{groupOf(entry.provider)?.name ?? entry.provider}</span>
                   <span className="font-semibold tabular-nums">{part ? info.format(valueOf(part)) : '—'}</span>
                 </li>
               );
@@ -244,7 +248,7 @@ export function TrafficBars({
                   const tall = Math.max(MIN_BAR, (value / top) * plotHeight);
                   base -= tall;
 
-                  const tone = providerTone(part.provider);
+                  const tone = toneOf(part.provider);
                   return (
                     <g key={part.provider}>
                       <rect

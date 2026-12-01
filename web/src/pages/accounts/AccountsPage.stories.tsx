@@ -8,6 +8,7 @@ import {
   showcaseHandlers,
   trafficHandlers,
   trendsHandlers,
+  breakdownHandlers,
 } from '@/test-utils/handlers';
 import { freezeClock } from '@/test-utils/time';
 import { AccountsPage } from './AccountsPage';
@@ -19,7 +20,14 @@ const meta = {
   parameters: {
     layout: 'fullscreen',
     msw: {
-      handlers: [forecastsHandlers.ok, configHandlers.ok, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok],
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.ok,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+        breakdownHandlers.ok,
+      ],
     },
   },
   decorators: [
@@ -69,9 +77,10 @@ export const Showcase: Story = {
     await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
     // No bar of pages: the traffic leads to its own page, with what it shows.
     await expect(canvas.queryByRole('navigation')).not.toBeInTheDocument();
+    // With the breakdown it shows, once the gateway's log has answered.
     await expect(await canvas.findByRole('link', { name: 'Traffic' })).toHaveAttribute(
       'href',
-      '/traffic?metric=output'
+      expect.stringMatching(/^\/traffic\?metric=output&by=/)
     );
   },
 };
@@ -85,6 +94,7 @@ export const WithoutControls: Story = {
         accountsHandlers.ok,
         trendsHandlers.ok,
         trafficHandlers.unavailable,
+        breakdownHandlers.ok,
       ],
     },
   },
@@ -104,6 +114,7 @@ export const Loading: Story = {
         accountsHandlers.pending,
         trendsHandlers.ok,
         trafficHandlers.ok,
+        breakdownHandlers.ok,
       ],
     },
   },
@@ -124,6 +135,7 @@ export const Empty: Story = {
         accountsHandlers.empty,
         trendsHandlers.ok,
         trafficHandlers.ok,
+        breakdownHandlers.ok,
       ],
     },
   },
@@ -135,7 +147,14 @@ export const Empty: Story = {
 export const Unreachable: Story = {
   parameters: {
     msw: {
-      handlers: [forecastsHandlers.ok, configHandlers.ok, accountsHandlers.down, trendsHandlers.ok, trafficHandlers.ok],
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        accountsHandlers.down,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+        breakdownHandlers.ok,
+      ],
     },
   },
   play: async ({ canvas }) => {
@@ -152,6 +171,7 @@ export const GatewayUnreachable: Story = {
         accountsHandlers.unreachable,
         trendsHandlers.ok,
         trafficHandlers.ok,
+        breakdownHandlers.ok,
       ],
     },
   },
@@ -165,7 +185,14 @@ export const GatewayUnreachable: Story = {
 export const ForecastFailed: Story = {
   parameters: {
     msw: {
-      handlers: [forecastsHandlers.down, configHandlers.ok, accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok],
+      handlers: [
+        forecastsHandlers.down,
+        configHandlers.ok,
+        accountsHandlers.ok,
+        trendsHandlers.ok,
+        trafficHandlers.ok,
+        breakdownHandlers.ok,
+      ],
     },
   },
   play: async ({ canvas }) => {
@@ -184,6 +211,7 @@ export const ForecastLoading: Story = {
         accountsHandlers.ok,
         trendsHandlers.ok,
         trafficHandlers.ok,
+        breakdownHandlers.ok,
       ],
     },
   },
@@ -203,6 +231,7 @@ export const NoHistory: Story = {
         accountsHandlers.ok,
         trendsHandlers.empty,
         trafficHandlers.ok,
+        breakdownHandlers.ok,
       ],
     },
   },

@@ -1,4 +1,5 @@
 import type { LiveView } from '@/lib/live';
+import type { ProviderTone } from '@/lib/providerTones';
 
 export interface LiveChartProps {
   /** The traffic read as rates by provider (`liveView`). */
@@ -15,6 +16,13 @@ export interface LiveChartProps {
 
   /** Called when the chart is clicked; with it the chart reads as a way through to more. */
   onSelect?: () => void;
+
+  /**
+   * How each layer's key is coloured: a provider in its own colour unless the
+   * caller draws groups of its own (sessions, clients).
+   * @default providerTone
+   */
+  toneOf?: (key: string) => ProviderTone;
 
   /** Sizing and placing classes for the box the chart fills. */
   className?: string;

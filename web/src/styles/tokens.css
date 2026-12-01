@@ -188,11 +188,12 @@
   --color-zhipu: light-dark(#3859ff, #3859ff);
   --color-zhipu-track: light-dark(#dfe8fe, #1f2b51);
   /* Chart series, in this fixed order; a series keeps its colour whatever else
-   * is drawn. The three stay apart for colour-blind readers, and none is a
+   * is drawn. The four stay apart for colour-blind readers, and none is a
    * status colour. */
   --color-series-1: var(--color-meter);
   --color-series-2: light-dark(#0f9b89, #0daba5);
   --color-series-3: light-dark(#93126b, #c32e85);
+  --color-series-4: light-dark(#0369a1, #38bdf8);
   /* The logo's gradient, corner to corner: oh-my-pi's own, a step deeper in
    * the light theme so the mark holds on a pale bar. Nothing else wears it. */
   --color-mark-magenta: light-dark(#c9259a, #ed4abf);

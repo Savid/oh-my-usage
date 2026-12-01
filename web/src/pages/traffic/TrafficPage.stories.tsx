@@ -1,7 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { AppShell } from '@/components/Layout/AppShell';
-import { configHandlers, showcaseHandlers, sessionsHandlers, trafficHandlers } from '@/test-utils/handlers';
+import {
+  breakdownHandlers,
+  configHandlers,
+  showcaseHandlers,
+  sessionsHandlers,
+  trafficHandlers,
+} from '@/test-utils/handlers';
 import { TrafficPage } from './TrafficPage';
 import { freezeClock } from '@/test-utils/time';
 
@@ -9,7 +15,10 @@ const meta = {
   title: 'Pages/Traffic/TrafficPage',
   component: TrafficPage,
   tags: ['!autodocs'],
-  parameters: { layout: 'fullscreen', msw: { handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.ok] } },
+  parameters: {
+    layout: 'fullscreen',
+    msw: { handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.ok, breakdownHandlers.ok] },
+  },
   decorators: [
     // The page as the app frames it; a story that draws the frame brings its own.
     (Story, { parameters }) =>
@@ -32,10 +41,9 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvas }) => {
     const totals = await canvas.findByRole('region', { name: 'Totals' });
-    await expect(within(totals).getByRole('article', { name: 'Last hour' })).toHaveTextContent('$249');
-    await expect(
-      within(canvas.getByRole('region', { name: 'Clients, last 7 days' })).getByRole('table')
-    ).toBeInTheDocument();
+    await expect(within(totals).getByText('$249')).toBeInTheDocument();
+    const history = canvas.getByRole('region', { name: 'History' });
+    await expect(await within(history).findByRole('img', { name: /by session$/ })).toBeInTheDocument();
     const sessions = canvas.getByRole('region', { name: 'Sessions, last 7 days' });
     await expect(await within(sessions).findByRole('link', { name: 'T-01a22ffc-571c…' })).toBeInTheDocument();
   },
@@ -54,11 +62,9 @@ export const Showcase: Story = {
     </AppShell>
   ),
   play: async ({ canvas }) => {
-    const totals = await canvas.findByRole('region', { name: 'Totals' });
-    await expect(within(totals).getByRole('article', { name: '7 days' })).toHaveTextContent('xAI Grok');
-    await expect(
-      within(canvas.getByRole('region', { name: 'Clients, last 7 days' })).getByRole('table')
-    ).toBeInTheDocument();
+    await expect(await canvas.findByRole('region', { name: 'Totals' })).toBeInTheDocument();
+    const history = canvas.getByRole('region', { name: 'History' });
+    await expect(await within(history).findByRole('img', { name: /by session$/ })).toBeInTheDocument();
     const sessions = canvas.getByRole('region', { name: 'Sessions, last 7 days' });
     await expect(await within(sessions).findByRole('table')).toBeInTheDocument();
     // No bar of pages: the mark and the trail lead back.
@@ -71,44 +77,56 @@ export const Showcase: Story = {
 export const Cost: Story = {
   args: { metric: 'cost' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Cost at API prices by minute, last hour' })).toBeVisible();
+    await expect(
+      await canvas.findByRole('img', { name: 'Cost at API prices by minute, last hour, by session' })
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Cost/ })).toHaveAttribute('aria-pressed', 'true');
   },
 };
 
-/** The cache share: one bar a step for all providers, from nothing to all of it. */
+/** The cache share: one bar a step for all groups, from nothing to all of it. */
 export const Cached: Story = {
   args: { metric: 'cache' },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByRole('img', { name: 'Share read from a cache by hour, last 7 days' })
+      await canvas.findByRole('img', { name: 'Share read from a cache by minute, last hour, by session' })
     ).toBeVisible();
   },
 };
 
 export const Loading: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.pending, sessionsHandlers.ok] } },
+  parameters: {
+    msw: { handlers: [configHandlers.ok, trafficHandlers.pending, sessionsHandlers.ok, breakdownHandlers.ok] },
+  },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading the traffic…');
   },
 };
 
 export const Empty: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.quiet, sessionsHandlers.ok] } },
+  parameters: {
+    msw: {
+      handlers: [configHandlers.ok, trafficHandlers.quiet, sessionsHandlers.unavailable, breakdownHandlers.unavailable],
+    },
+  },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No client has sent anything in the last 7 days.')).toBeInTheDocument();
+    await expect(await canvas.findByText('Nothing passed in this stretch.')).toBeInTheDocument();
   },
 };
 
 export const Unreachable: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.down, sessionsHandlers.ok] } },
+  parameters: {
+    msw: { handlers: [configHandlers.ok, trafficHandlers.down, sessionsHandlers.ok, breakdownHandlers.ok] },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('Could not reach oh-my-usage');
   },
 };
 
 export const BrokerUnreachable: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.stale, sessionsHandlers.ok] } },
+  parameters: {
+    msw: { handlers: [configHandlers.ok, trafficHandlers.stale, sessionsHandlers.ok, breakdownHandlers.ok] },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('The broker is not answering');
   },
@@ -116,14 +134,22 @@ export const BrokerUnreachable: Story = {
 
 /** A stock omp gateway keeps no request log, so there are no sessions to list. */
 export const WithoutRequestLog: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.unavailable] } },
+  parameters: {
+    msw: {
+      handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.unavailable, breakdownHandlers.unavailable],
+    },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/this gateway keeps none/)).toBeInTheDocument();
   },
 };
 
 export const WithoutBroker: Story = {
-  parameters: { msw: { handlers: [configHandlers.readOnly, trafficHandlers.unavailable, sessionsHandlers.ok] } },
+  parameters: {
+    msw: {
+      handlers: [configHandlers.readOnly, trafficHandlers.unavailable, sessionsHandlers.ok, breakdownHandlers.ok],
+    },
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/none is configured/)).toBeInTheDocument();
   },

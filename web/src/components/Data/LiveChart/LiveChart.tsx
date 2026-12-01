@@ -28,7 +28,15 @@ const PING = '1.8s';
  * jumping. Moving the pointer over it picks the nearest point. It is
  * decoration: what it shows is written beside it.
  */
-export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: LiveChartProps): JSX.Element {
+export function LiveChart({
+  view,
+  span,
+  scrub,
+  onScrub,
+  onSelect,
+  toneOf = providerTone,
+  className,
+}: LiveChartProps): JSX.Element {
   const gradientId = useId();
   const groupRef = useRef<SVGGElement>(null);
   const shownRef = useRef<{ end: number; max: number } | undefined>(undefined);
@@ -39,7 +47,7 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
   const drawn = drawing !== undefined;
   const max = drawing?.max ?? 0;
   const top = drawing?.layers.at(-1)?.provider;
-  const headClass = top === undefined ? 'stroke-border-strong' : providerTone(top).line;
+  const headClass = top === undefined ? 'stroke-border-strong' : toneOf(top).line;
   const quiet = drawing?.layers.length === 0;
   const head = drawing && { x: drawing.head.x, y: Math.min(HEIGHT - INSET, Math.max(INSET, drawing.head.y)) };
   const scrubbed = scrub === undefined ? undefined : drawing?.tops[scrub];
@@ -91,10 +99,14 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
                 y1="0"
                 x2="0"
                 y2="1"
-                className={providerTone(layer.provider).glow}
+                className={toneOf(layer.provider).glow}
               >
-                <stop offset="0" stopColor="currentColor" stopOpacity="1" />
-                <stop offset="1" stopColor="currentColor" stopOpacity="0.25" />
+                <stop offset="0" stopColor="currentColor" stopOpacity={toneOf(layer.provider).glowOpacity ?? 1} />
+                <stop
+                  offset="1"
+                  stopColor="currentColor"
+                  stopOpacity={0.25 * (toneOf(layer.provider).glowOpacity ?? 1)}
+                />
               </linearGradient>
             ))}
           </defs>
@@ -112,7 +124,7 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
                 strokeWidth="1.5"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
-                className={providerTone(layer.provider).line}
+                className={toneOf(layer.provider).line}
               />
             ))}
 

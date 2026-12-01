@@ -2,10 +2,14 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import clsx from 'clsx';
 import type { TrafficWindow } from '@/api';
+import { ChipSwitch } from '@/components/Data/ChipSwitch';
+import { GroupMark } from '@/components/Data/GroupMark';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
 import { RollingNumber } from '@/components/Data/RollingNumber';
+import { useBreakdown } from '@/hooks/useBreakdown';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { providerName } from '@/lib/accounts';
+import { breakdownSeries, GROUP_BYS, toneLookup, type GroupBy } from '@/lib/breakdown';
 import { WEEKS_PER_MONTH } from '@/lib/fleet';
 import { formatPercent, formatShort, formatTime, formatUsd } from '@/lib/format';
 import { liveView, shareFloor } from '@/lib/live';
@@ -97,9 +101,12 @@ const variantClasses = {
  * A switch picks what is drawn: tokens out or in a second, the share read
  * from a cache, the cost an hour at API prices, or requests a minute, each
  * with its figure now (or at the point the pointer is on). Rates stack by
- * provider in each one's colour; the cache share is one line. Below, what the
- * last hour, day and week came to at API prices. On the homepage it leads to
- * the Traffic page: its heading and its chart both go there.
+ * session, client or provider, the costliest four each in a colour and the
+ * rest in grey; the cache share is one line. It opens by session when the
+ * gateway keeps its request log, and by provider when it does not. Below,
+ * what the last hour, day and week came to at API prices, and the switch for
+ * what the traffic is broken down by. On the homepage it leads to the Traffic
+ * page: its heading and its chart both go there, keeping both choices.
  */
 export function LiveTraffic({
   traffic,
@@ -108,6 +115,8 @@ export function LiveTraffic({
   variant = 'band',
   metric: chosen,
   onMetric,
+  by: chosenBy,
+  onBy,
 }: LiveTrafficProps): JSX.Element {
   const [own, setOwn] = useState<Metric>('output');
   const metric = chosen ?? own;
@@ -117,8 +126,21 @@ export function LiveTraffic({
   const navigate = useNavigate();
   const band = variant === 'band';
 
-  const warming = liveView(traffic.live).times.length < LIVE_MIN_POINTS;
-  const source = warming ? traffic.minutes : traffic.live;
+  // Sessions and clients come from the gateway's request log; without it, or
+  // until it answers, the traffic is by provider, as the broker counts it.
+  const [ownBy, setOwnBy] = useState<GroupBy>('session');
+  const wanted = chosenBy ?? ownBy;
+  const setBy = onBy ?? setOwnBy;
+  const breakdown = useBreakdown(wanted === 'client' ? 'client' : 'session', 'live', wanted === 'provider');
+  const logged = breakdown.data?.available === true;
+  const grouped =
+    wanted !== 'provider' && logged && breakdown.data ? breakdownSeries(breakdown.data, wanted) : undefined;
+  const by: GroupBy = grouped ? wanted : 'provider';
+  const groupOf = (key: string): NonNullable<typeof grouped>['groups'][number] | undefined =>
+    grouped?.groups.find(group => group.key === key);
+
+  const warming = !grouped && liveView(traffic.live).times.length < LIVE_MIN_POINTS;
+  const source = grouped ? grouped.series : warming ? traffic.minutes : traffic.live;
   const span = warming ? HOUR_SPAN_MS : LIVE_SPAN_MS;
   const metrics = METRICS.map(entry => ({ ...entry, view: liveView(source, entry.id) }));
   const selected = metrics.find(entry => entry.id === metric) ?? metrics[0];
@@ -156,12 +178,13 @@ export function LiveTraffic({
           metric is a new chart: it is drawn afresh, not glided into from the last. */}
       {traffic.updatedAt !== undefined && (
         <LiveChart
-          key={metric}
+          key={`${metric} ${by}`}
           view={view}
+          toneOf={grouped ? toneLookup(grouped.groups) : undefined}
           span={span}
           scrub={scrub}
           onScrub={setScrub}
-          onSelect={band ? () => void navigate({ to: '/traffic', search: { metric } }) : undefined}
+          onSelect={band ? () => void navigate({ to: '/traffic', search: { metric, by } }) : undefined}
           className={clsx('absolute inset-x-0 bottom-0', variantClasses[variant].chart)}
         />
       )}
@@ -176,7 +199,7 @@ export function LiveTraffic({
             {band ? (
               <Link
                 to="/traffic"
-                search={{ metric }}
+                search={{ metric, by }}
                 className="group flex items-center gap-1 underline-offset-4 hover:underline"
               >
                 Traffic
@@ -255,12 +278,22 @@ export function LiveTraffic({
           </p>
 
           {named.length > 0 && (
-            <ul aria-label="By provider" className="ml-auto flex flex-wrap items-center gap-1.5">
+            <ul aria-label={`By ${by}`} className="ml-auto flex flex-wrap items-center gap-1.5">
               {named.map(entry => (
                 <li key={entry.provider}>
                   <Chip>
-                    <ProviderIcon provider={entry.provider} decorative />
-                    <span className="sr-only">{providerName(entry.provider)}</span>
+                    {groupOf(entry.provider) ? (
+                      // A session or client is named on its chip: its colour alone would not say which.
+                      <>
+                        <GroupMark group={groupOf(entry.provider)!} />
+                        <span className="max-w-28 truncate text-foreground">{groupOf(entry.provider)!.name}</span>
+                      </>
+                    ) : (
+                      <>
+                        <ProviderIcon provider={entry.provider} decorative />
+                        <span className="sr-only">{providerName(entry.provider)}</span>
+                      </>
+                    )}
                     <span>
                       <Figure>{selected.format(entry.value)}</Figure>
                       {selected.suffix}
@@ -293,8 +326,8 @@ export function LiveTraffic({
           </p>
         )}
 
-        {/* What it came to, at API prices, on one chip so the chart keeps the room. */}
-        <p className="mt-auto flex pt-2">
+        {/* What it came to, at API prices, on one chip so the chart keeps the room; and what it is broken down by. */}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-2">
           <Chip className="max-w-full">
             <span className="truncate">
               <Figure>{formatUsd(hour?.total.costUsd ?? 0)}</Figure> last hour · 24h{' '}
@@ -315,7 +348,12 @@ export function LiveTraffic({
               )}
             </span>
           </Chip>
-        </p>
+          {logged && (
+            <div className="pointer-events-auto">
+              <ChipSwitch label="Break the traffic down by" options={GROUP_BYS} value={by} onChange={setBy} />
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -11,6 +11,7 @@ import type {
   UsageTrend,
   UsageTrendList,
 } from '@/api';
+import { showcaseBreakdownHandler } from './breakdown';
 import { configFixture } from './config';
 import { buildLongSession } from './sessions';
 import { buildForecast } from './forecasts';
@@ -631,6 +632,7 @@ const showcaseSessions: SessionList = {
 
 export const showcaseHandlers = [
   http.get('/api/v1/config', () => HttpResponse.json(configFixture)),
+  showcaseBreakdownHandler(at),
   http.get('/api/v1/sessions', () => HttpResponse.json(showcaseSessions)),
   http.get('/api/v1/sessions/:source/:sessionId', ({ params }) =>
     HttpResponse.json(buildLongSession(at, String(params.sessionId)))
