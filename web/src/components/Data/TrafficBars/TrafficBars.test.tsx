@@ -157,5 +157,7 @@ describe('TrafficBars', () => {
     expect(labels.length).toBeGreaterThanOrEqual(6);
     expect(labels.length).toBeLessThanOrEqual(8);
     expect(labels.every(label => label.endsWith(':00'))).toBe(true);
+    // The scale says a bar is a quarter hour's.
+    expect(screen.getByText(/\/15 min$/)).toBeInTheDocument();
   });
 });

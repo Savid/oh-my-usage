@@ -74,7 +74,8 @@ export function TrafficBars({
 
   const steps = toSteps(series);
   const hourly = series.stepSeconds >= 3600;
-  const per = hourly ? 'h' : 'min';
+  // What a bar's height is per: an hour, a quarter hour or a minute.
+  const per = hourly ? 'h' : series.stepSeconds >= 900 ? '15 min' : 'min';
   const plotHeight = height - PLOT.top - PLOT.bottom;
   const floor = PLOT.top + plotHeight;
   const stepWidth = width / steps.length;
