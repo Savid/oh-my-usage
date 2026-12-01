@@ -31,6 +31,8 @@ func TestEveryOperationIsServed(t *testing.T) {
 
 	// Request bodies, for the operations that take one.
 	bodies := map[string]string{"/api/v1/accounts/{accountId}/pause": `{"paused":true}`}
+	// Query strings, for the operations that require one.
+	queries := map[string]string{"/api/v1/breakdown": "?by=session&range=live"}
 	// Path parameters, filled with values the test server knows.
 	params := strings.NewReplacer("{accountId}", seatID, "{source}", ampThread.Source, "{sessionId}", ampThread.ID)
 
@@ -51,7 +53,7 @@ func TestEveryOperationIsServed(t *testing.T) {
 			}
 
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequestWithContext(ctx, strings.ToUpper(method), params.Replace(path), strings.NewReader(bodies[path]))
+			req := httptest.NewRequestWithContext(ctx, strings.ToUpper(method), params.Replace(path)+queries[path], strings.NewReader(bodies[path]))
 			req.Header.Set("Content-Type", "application/json")
 			h.ServeHTTP(rec, req)
 

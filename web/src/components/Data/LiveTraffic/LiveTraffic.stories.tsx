@@ -2,7 +2,13 @@ import { useEffect, useState, type JSX } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fireEvent } from 'storybook/test';
 import type { Traffic, TrafficSeries } from '@/api';
-import { staleTrafficFixture, trafficFixture, quietTrafficFixture, warmingTrafficFixture } from '@/test-utils/handlers';
+import {
+  breakdownHandlers,
+  staleTrafficFixture,
+  trafficFixture,
+  quietTrafficFixture,
+  warmingTrafficFixture,
+} from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 import { LiveTraffic } from './LiveTraffic';
 
@@ -74,6 +80,8 @@ const meta = {
   title: 'Components/Data/LiveTraffic',
   component: LiveTraffic,
   args: { traffic: trafficFixture, monthlyUsd: 780, now: NOW_MS },
+  // A gateway without its request log: the stories below are by provider, as the broker counts it.
+  parameters: { msw: { handlers: [breakdownHandlers.unavailable] } },
   decorators: [
     Story => (
       <div className="flex w-176 overflow-hidden rounded-md border border-border bg-surface">
@@ -175,11 +183,34 @@ export const ScrubInteraction: Story = {
     const box = chart.getBoundingClientRect();
 
     fireEvent.pointerMove(chart, { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
-    await expect(await canvas.findByText(/before$/)).toBeVisible();
+    await expect(await canvas.findByText(/before · click to pin$/)).toBeVisible();
     await expect(canvasElement.querySelector('[data-testid="crosshair"]')).toBeInTheDocument();
 
     // React hears a pointer leaving through the pointerout it bubbles.
     fireEvent.pointerOut(chart, { relatedTarget: canvasElement });
     await expect(await canvas.findByText('Live')).toBeVisible();
+  },
+};
+
+/** A gateway that keeps its request log: by session, the busiest named on their chips, with the switch below. */
+export const BySession: Story = {
+  parameters: { msw: { handlers: [breakdownHandlers.ok] } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('list', { name: 'By session' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
+  },
+};
+
+/** Clicked at a moment: pinned there, every session named, each chip leading to its page. */
+export const PinnedBySession: Story = {
+  parameters: { msw: { handlers: [breakdownHandlers.ok] } },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('list', { name: 'By session' });
+    const chart = canvasElement.querySelector<HTMLElement>('[data-chart]');
+    if (!chart) throw new Error('no chart');
+    const box = chart.getBoundingClientRect();
+    fireEvent.click(chart, { clientX: box.left + box.width * 0.55, clientY: box.top + box.height / 2 });
+    await expect(await canvas.findByText('Pinned')).toBeVisible();
+    await expect(canvas.getAllByRole('link', { name: /^Open session/ }).length).toBeGreaterThan(0);
   },
 };

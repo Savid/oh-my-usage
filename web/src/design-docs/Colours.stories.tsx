@@ -93,7 +93,8 @@ export const Data: Story = {
         'meter-track': "fill-meter-track: that gauge's empty part, and the glow under its chart",
         'series-1': 'text-series-1: the first chart series',
         'series-2': 'text-series-2: the second chart series',
-        'series-3': 'text-series-3: the third and last chart series',
+        'series-3': 'text-series-3: the third chart series',
+        'series-4': 'text-series-4: the fourth and last chart series',
       }}
     />
   ),

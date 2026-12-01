@@ -1,6 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@/test-utils';
-import { quietTrafficFixture, staleTrafficFixture, trafficFixture, warmingTrafficFixture } from '@/test-utils/handlers';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, server, within } from '@/test-utils';
+import {
+  breakdownHandlers,
+  quietTrafficFixture,
+  staleTrafficFixture,
+  trafficFixture,
+  warmingTrafficFixture,
+} from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 import { liveView } from '@/lib/live';
 import { LiveTraffic } from './LiveTraffic';
@@ -11,6 +17,11 @@ function rate(): string {
 }
 
 describe('LiveTraffic', () => {
+  // A gateway without its request log: the traffic is by provider, as the broker counts it.
+  beforeEach(() => {
+    server.use(breakdownHandlers.unavailable);
+  });
+
   it("leads with the rate now and each provider's part of it, over the last ten minutes", () => {
     const { container } = render(<LiveTraffic traffic={trafficFixture} monthlyUsd={780} now={NOW_MS} />);
 
@@ -19,7 +30,7 @@ describe('LiveTraffic', () => {
     expect(rate()).toBe(total.toLocaleString('en-US'));
     expect(screen.getByText('tokens out a second')).toBeInTheDocument();
     // The heading leads to the Traffic page, and takes the choice along.
-    expect(screen.getByRole('link', { name: 'Traffic' })).toHaveAttribute('href', '/traffic?metric=output');
+    expect(screen.getByRole('link', { name: 'Traffic' })).toHaveAttribute('href', '/traffic?metric=output&by=provider');
     expect(screen.getByText('Live')).toHaveAttribute('data-status', 'live');
     expect(screen.getByText(/read 8s ago · last 10 min/)).toBeInTheDocument();
 
@@ -68,13 +79,40 @@ describe('LiveTraffic', () => {
 
     const view = liveView(trafficFixture.live);
     const index = view.times.length - 1 - 58;
-    expect(screen.getByText(/5m before$/)).toBeInTheDocument();
+    expect(screen.getByText(/5m before · click to pin$/)).toBeInTheDocument();
     expect(rate()).toBe(Math.round(view.totals[index] ?? 0).toLocaleString('en-US'));
     expect(container.querySelector('[data-testid="crosshair"]')).toBeInTheDocument();
 
     fireEvent.pointerLeave(chart);
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(container.querySelector('[data-testid="crosshair"]')).not.toBeInTheDocument();
+  });
+
+  it('pins the moment clicked, holds it as the pointer moves, and lets go when released or clicked again', () => {
+    const { container } = render(<LiveTraffic traffic={trafficFixture} now={NOW_MS} />);
+    const chart = container.querySelector<HTMLElement>('[data-chart]');
+    if (!chart) throw new Error('no chart');
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 100));
+
+    const view = liveView(trafficFixture.live);
+    const index = view.times.length - 1 - 58;
+    fireEvent.click(chart, { clientX: 500 });
+
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="crosshair"]')).toHaveAttribute('data-pinned', 'true');
+    // Moving on, and leaving, does not move the pin.
+    fireEvent.pointerMove(chart, { clientX: 900 });
+    fireEvent.pointerLeave(chart);
+    expect(rate()).toBe(Math.round(view.totals[index] ?? 0).toLocaleString('en-US'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    expect(screen.queryByText('Pinned')).not.toBeInTheDocument();
+    expect(screen.getByText('Live')).toBeInTheDocument();
+
+    // A click on the chart while pinned lets go too.
+    fireEvent.click(chart, { clientX: 500 });
+    fireEvent.click(chart, { clientX: 700 });
+    expect(screen.queryByText('Pinned')).not.toBeInTheDocument();
   });
 
   it('switches what it shows, each choice with its figure now', () => {
@@ -144,5 +182,54 @@ describe('LiveTraffic', () => {
     expect(rate()).toBe('0');
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(container.querySelector('[data-testid="baseline"]')).toBeInTheDocument();
+  });
+});
+
+describe('LiveTraffic by session and client', () => {
+  it('opens by session when the gateway keeps its log, naming the busiest on their chips', async () => {
+    server.use(breakdownHandlers.ok);
+    render(<LiveTraffic traffic={trafficFixture} now={NOW_MS} />);
+
+    const sessions = await screen.findByRole('list', { name: 'By session' });
+    // The busiest now, which the chips name by their short ids.
+    expect(within(sessions).getAllByText(/…$/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: 'Traffic' })).toHaveAttribute('href', '/traffic?metric=output&by=session');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clients' }));
+    const clients = await screen.findByRole('list', { name: 'By client' });
+    expect(within(clients).getByText('omp-key-proxy')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Providers' }));
+    expect(await screen.findByRole('list', { name: 'By provider' })).toBeInTheDocument();
+  });
+
+  it('keeps to providers, without a switch, when the gateway keeps no log or does not answer', async () => {
+    server.use(breakdownHandlers.down);
+    render(<LiveTraffic traffic={trafficFixture} now={NOW_MS} by="session" />);
+
+    expect(await screen.findByRole('list', { name: 'By provider' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Break the traffic down by' })).not.toBeInTheDocument();
+  });
+});
+
+describe('LiveTraffic pinned by session', () => {
+  it("names every session at the pinned moment, each chip leading to the session's page", async () => {
+    server.use(breakdownHandlers.ok);
+    const { container } = render(<LiveTraffic traffic={trafficFixture} now={NOW_MS} variant="page" />);
+    await screen.findByRole('list', { name: 'By session' });
+
+    const chart = container.querySelector<HTMLElement>('[data-chart]');
+    if (!chart) throw new Error('no chart');
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 100));
+    fireEvent.click(chart, { clientX: 400 });
+
+    const chips = within(screen.getByRole('list', { name: 'By session' }));
+    // Pinned, no group is left to "+N more".
+    expect(chips.queryByText(/more/)).not.toBeInTheDocument();
+    const links = chips.getAllByRole('link');
+    expect(links.length).toBeGreaterThan(0);
+    expect(links[0]).toHaveAttribute('href', expect.stringMatching(/^\/sessions\/[a-z-]+\//));
+    expect(links[0]).toHaveAccessibleName(/^Open session/);
   });
 });

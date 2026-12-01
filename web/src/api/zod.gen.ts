@@ -302,6 +302,59 @@ export const zGatewayState = z.object({
 });
 
 /**
+ * Which group: a session by `source` and `sessionId` (no `sessionId`: requests that named none), or a client by `installId`, `app` and `hostname`. Absent for the rest added up.
+ */
+export const zBreakdownKey = z.object({
+  source: z.optional(z.string()),
+  sessionId: z.optional(z.string()),
+  installId: z.optional(z.string()),
+  app: z.optional(z.string()),
+  hostname: z.optional(z.string()),
+});
+
+/**
+ * A group's counts in each step, one entry a step.
+ */
+export const zBreakdownSeries = z.object({
+  requests: z.array(z.int().check(z.gte(0))),
+  inputTokens: z.array(z.int().check(z.gte(0))),
+  outputTokens: z.array(z.int().check(z.gte(0))),
+  cacheReadTokens: z.array(z.int().check(z.gte(0))),
+  cacheWriteTokens: z.array(z.int().check(z.gte(0))),
+  costUsd: z.array(z.number().check(z.gte(0))),
+});
+
+/**
+ * One group, or the rest added up, step by step and in total.
+ */
+export const zBreakdownGroup = z.object({
+  other: z.boolean(),
+  key: zBreakdownKey,
+  counts: zTrafficCounts,
+  series: zBreakdownSeries,
+});
+
+/**
+ * One group's totals over the whole stretch.
+ */
+export const zBreakdownRow = z.object({
+  key: zBreakdownKey,
+  counts: zTrafficCounts,
+});
+
+/**
+ * Requests over time, by session or by client.
+ */
+export const zBreakdown = z.object({
+  available: z.boolean(),
+  start: z.iso.datetime(),
+  stepSeconds: z.int().check(z.gte(1)),
+  steps: z.int().check(z.gte(1)),
+  groups: z.array(zBreakdownGroup),
+  rows: z.array(zBreakdownRow),
+});
+
+/**
  * What one request used.
  */
 export const zRequestUsage = z.object({
@@ -436,6 +489,16 @@ export const zGetSessionPath = z.object({
  * The conversation.
  */
 export const zGetSessionResponse = zSession;
+
+export const zGetBreakdownQuery = z.object({
+  by: z.enum(['session', 'client']),
+  range: z.enum(['live', 'hour', 'day', 'week']),
+});
+
+/**
+ * The breakdown.
+ */
+export const zGetBreakdownResponse = zBreakdown;
 
 /**
  * Server-sent `accounts` and `traffic` events.

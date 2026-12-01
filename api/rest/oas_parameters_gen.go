@@ -154,6 +154,125 @@ func decodeGetAccountHistoryParams(args [1]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
+// GetBreakdownParams is parameters of getBreakdown operation.
+type GetBreakdownParams struct {
+	// What to group by.
+	By GetBreakdownBy
+	// How much time, and in what steps.
+	Range GetBreakdownRange
+}
+
+func unpackGetBreakdownParams(packed middleware.Parameters) (params GetBreakdownParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "by",
+			In:   "query",
+		}
+		params.By = packed[key].(GetBreakdownBy)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "range",
+			In:   "query",
+		}
+		params.Range = packed[key].(GetBreakdownRange)
+	}
+	return params
+}
+
+func decodeGetBreakdownParams(args [0]string, argsEscaped bool, r *http.Request) (params GetBreakdownParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: by.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.By = GetBreakdownBy(c)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.By.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "by",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: range.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "range",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.Range = GetBreakdownRange(c)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := params.Range.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "range",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // GetSessionParams is parameters of getSession operation.
 type GetSessionParams struct {
 	// The client that named the session, a session's `source`.

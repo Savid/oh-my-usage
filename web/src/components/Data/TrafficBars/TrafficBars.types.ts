@@ -1,4 +1,5 @@
 import type { TrafficSeries } from '@/api';
+import type { ChartGroup } from '@/lib/breakdown';
 import type { Metric } from '@/lib/metrics';
 
 export interface TrafficBarsProps {
@@ -20,4 +21,10 @@ export interface TrafficBarsProps {
    * @default 'cost'
    */
   metric?: Metric;
+
+  /**
+   * How each of the series' groups is named and coloured, when it is by
+   * session or client; without them it is by provider.
+   */
+  groups?: readonly ChartGroup[];
 }

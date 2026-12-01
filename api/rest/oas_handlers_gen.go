@@ -128,6 +128,110 @@ func (s *Server) handleGetAccountHistoryRequest(args [1]string, argsEscaped bool
 	}
 }
 
+// handleGetBreakdownRequest handles getBreakdown operation.
+//
+// The requests in the gateway's request log over a stretch of time, in steps, grouped by the session a
+// client named or by the client that sent them: the four costliest groups each with their own series,
+// the rest added up as one, and the 25 costliest listed with their totals. `live` is the last ten
+// minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter hour, `week`
+// the last week by hour; the last step is the one still filling. A request counts in the step it ended
+// in. Without the log `available` is false and the rest is empty.
+//
+// GET /api/v1/breakdown
+func (s *Server) handleGetBreakdownRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetBreakdownOperation,
+			ID:   "getBreakdown",
+		}
+	)
+	params, err := decodeGetBreakdownParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Breakdown
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetBreakdownOperation,
+			OperationSummary: "Read the traffic by session or by client, over time",
+			OperationID:      "getBreakdown",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "by",
+					In:   "query",
+				}: params.By,
+				{
+					Name: "range",
+					In:   "query",
+				}: params.Range,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetBreakdownParams
+			Response = *Breakdown
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetBreakdownParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetBreakdown(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetBreakdown(ctx, params)
+	}
+	if err != nil {
+		if errRes, ok := errors.Into[*ProblemStatusCode](err); ok {
+			if err := encodeErrorResponse(errRes, w); err != nil {
+				defer recordError("Internal", err)
+			}
+			return
+		}
+		if errors.Is(err, ht.ErrNotImplemented) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+		if err := encodeErrorResponse(s.h.NewError(ctx, err), w); err != nil {
+			defer recordError("Internal", err)
+		}
+		return
+	}
+
+	if err := encodeGetBreakdownResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetConfigRequest handles getConfig operation.
 //
 // What the UI needs before it can render: the daemon's name and build, and whether accounts can be

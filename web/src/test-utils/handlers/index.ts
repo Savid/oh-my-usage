@@ -32,3 +32,4 @@ export {
   sessionsFixture,
   sessionsHandlers,
 } from './sessions';
+export { breakdownHandlers, buildBreakdown } from './breakdown';

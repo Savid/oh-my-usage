@@ -97,7 +97,7 @@ func newServer(t *testing.T, broker bool) *testServer {
 	}}
 	ts.threads = newFakeThreads()
 
-	deps := Deps{Monitor: ts.monitor, History: ts.history, RequestLog: ts.requestLog, Sessions: ts.threads}
+	deps := Deps{Monitor: ts.monitor, History: ts.history, RequestLog: ts.requestLog, Sessions: ts.threads, Breakdown: ts.threads}
 
 	if broker {
 		ts.collector = &fakeCollector{

@@ -28,7 +28,16 @@ const PING = '1.8s';
  * jumping. Moving the pointer over it picks the nearest point. It is
  * decoration: what it shows is written beside it.
  */
-export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: LiveChartProps): JSX.Element {
+export function LiveChart({
+  view,
+  span,
+  scrub,
+  onScrub,
+  onSelect,
+  pinned = false,
+  toneOf = providerTone,
+  className,
+}: LiveChartProps): JSX.Element {
   const gradientId = useId();
   const groupRef = useRef<SVGGElement>(null);
   const shownRef = useRef<{ end: number; max: number } | undefined>(undefined);
@@ -39,7 +48,7 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
   const drawn = drawing !== undefined;
   const max = drawing?.max ?? 0;
   const top = drawing?.layers.at(-1)?.provider;
-  const headClass = top === undefined ? 'stroke-border-strong' : providerTone(top).line;
+  const headClass = top === undefined ? 'stroke-border-strong' : toneOf(top).line;
   const quiet = drawing?.layers.length === 0;
   const head = drawing && { x: drawing.head.x, y: Math.min(HEIGHT - INSET, Math.max(INSET, drawing.head.y)) };
   const scrubbed = scrub === undefined ? undefined : drawing?.tops[scrub];
@@ -62,13 +71,18 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
     });
   }, [drawn, end, max, span, still]);
 
-  function onPointerMove(event: PointerEvent<HTMLDivElement>): void {
+  /** The point nearest the pointer, or nothing left of the first. */
+  function pointAt(event: { currentTarget: HTMLDivElement; clientX: number }): number | undefined {
     const box = event.currentTarget.getBoundingClientRect();
     const first = view.times[0];
-    if (box.width === 0 || first === undefined) return;
+    if (box.width === 0 || first === undefined) return undefined;
 
     const time = end - ((RIGHT - ((event.clientX - box.left) / box.width) * WIDTH) / WIDTH) * span;
-    onScrub(time < first - view.stepMs ? undefined : nearestPoint(view, time));
+    return time < first - view.stepMs ? undefined : nearestPoint(view, time);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>): void {
+    onScrub(pointAt(event));
   }
 
   return (
@@ -76,7 +90,8 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
       aria-hidden="true"
       data-chart={drawing ? 'live' : 'none'}
       className={clsx('touch-pan-y', onSelect && 'cursor-pointer', className)}
-      onClick={onSelect}
+      // A tap picks the point it lands on, with no hover before it.
+      onClick={onSelect && (event => onSelect(pointAt(event)))}
       onPointerMove={onPointerMove}
       onPointerLeave={() => onScrub(undefined)}
     >
@@ -91,10 +106,14 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
                 y1="0"
                 x2="0"
                 y2="1"
-                className={providerTone(layer.provider).glow}
+                className={toneOf(layer.provider).glow}
               >
-                <stop offset="0" stopColor="currentColor" stopOpacity="1" />
-                <stop offset="1" stopColor="currentColor" stopOpacity="0.25" />
+                <stop offset="0" stopColor="currentColor" stopOpacity={toneOf(layer.provider).glowOpacity ?? 1} />
+                <stop
+                  offset="1"
+                  stopColor="currentColor"
+                  stopOpacity={0.25 * (toneOf(layer.provider).glowOpacity ?? 1)}
+                />
               </linearGradient>
             ))}
           </defs>
@@ -112,7 +131,7 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
                 strokeWidth="1.5"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
-                className={providerTone(layer.provider).line}
+                className={toneOf(layer.provider).line}
               />
             ))}
 
@@ -160,15 +179,15 @@ export function LiveChart({ view, span, scrub, onScrub, onSelect, className }: L
           </g>
 
           {scrubbed && (
-            <g data-testid="crosshair">
+            <g data-testid="crosshair" data-pinned={pinned || undefined}>
               <line
                 x1={scrubbed.x}
                 x2={scrubbed.x}
                 y1="0"
                 y2={HEIGHT}
-                strokeWidth="1"
+                strokeWidth={pinned ? 1.5 : 1}
                 vectorEffect="non-scaling-stroke"
-                className="stroke-border-strong"
+                className={pinned ? 'stroke-accent' : 'stroke-border-strong'}
               />
               <line
                 x1={scrubbed.x}

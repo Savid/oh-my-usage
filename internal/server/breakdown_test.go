@@ -1,0 +1,106 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/savid/oh-my-usage/api/rest"
+	"github.com/savid/oh-my-usage/internal/requestlog"
+	"github.com/savid/oh-my-usage/internal/store"
+)
+
+func getBreakdown(t *testing.T, srv *testServer, query string) rest.Breakdown {
+	t.Helper()
+
+	rec := get(t, srv.Handler(), http.MethodGet, "/api/v1/breakdown"+query)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+
+	var out rest.Breakdown
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+func TestGetBreakdownBySession(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	got := getBreakdown(t, srv, "?by=session&range=hour")
+
+	// The last hour by minute, the newest minute still filling; testNow is on the hour.
+	wantStart := testNow.UTC().Add(-59 * time.Minute)
+	if !got.Available || got.Steps != 60 || got.StepSeconds != 60 || !got.Start.Equal(wantStart) {
+		t.Fatalf("breakdown = %+v", got)
+	}
+
+	if srv.threads.cellsBy != store.BySession || srv.threads.cellsStep != time.Minute || !srv.threads.cellsStart.Equal(wantStart) {
+		t.Errorf("asked the store for %+v", srv.threads)
+	}
+
+	if len(got.Groups) != 3 || len(got.Rows) != 3 {
+		t.Fatalf("groups %d, rows %d", len(got.Groups), len(got.Rows))
+	}
+
+	first := got.Groups[0]
+	if first.Other || first.Key.SessionId.Or("") != ampThread.ID || first.Key.Source.Or("") != "amp" ||
+		first.Counts.CostUsd != 1.5 || len(first.Series.CostUsd) != 60 || first.Series.Requests[59] != 2 {
+		t.Errorf("first group = %+v", first)
+	}
+
+	// Requests that named no session are a group with no key.
+	if none := got.Groups[2]; none.Key.SessionId.Set || none.Key.Source.Set || none.Counts.Requests != 1 {
+		t.Errorf("unnamed group = %+v", none)
+	}
+}
+
+func TestGetBreakdownByClient(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	got := getBreakdown(t, srv, "?by=client&range=week")
+
+	if got.Steps != 168 || got.StepSeconds != 3600 || srv.threads.cellsBy != store.ByClient {
+		t.Fatalf("breakdown = %+v", got)
+	}
+
+	key := got.Rows[0].Key
+	if key.InstallId.Or("") != "key:amp" || key.App.Or("") != "amp" || key.Hostname.Or("") != "omp-key-proxy" {
+		t.Errorf("client = %+v", key)
+	}
+}
+
+func TestGetBreakdownRanges(t *testing.T) {
+	t.Parallel()
+
+	for query, want := range map[string]struct{ steps, step int }{
+		"?by=session&range=live": {120, 5},
+		"?by=session&range=day":  {96, 900},
+	} {
+		got := getBreakdown(t, newTestServer(t), query)
+		if got.Steps != want.steps || got.StepSeconds != want.step {
+			t.Errorf("%s: %d steps of %ds", query, got.Steps, got.StepSeconds)
+		}
+	}
+
+	if rec := get(t, newTestServer(t).Handler(), http.MethodGet, "/api/v1/breakdown?by=model&range=live"); rec.Code != http.StatusBadRequest {
+		t.Errorf("unknown grouping: status %d", rec.Code)
+	}
+}
+
+func TestGetBreakdownOnAStockGateway(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	srv.requestLog.set(requestlog.Status{Checked: true})
+
+	got := getBreakdown(t, srv, "?by=session&range=live")
+	if got.Available || len(got.Groups) != 0 || len(got.Rows) != 0 || got.Steps != 120 {
+		t.Errorf("breakdown = %+v", got)
+	}
+}

@@ -106,7 +106,9 @@ Beside it, with a broker, the gateway's traffic as it happens, drawn edge to edg
 provider stacked in its colour, and what the hour, day and week came to at API prices on a single chip. It opens on
 tokens out a second; a switch, each choice carrying its own figure now, redraws it for tokens in, the share read from a
 cache (one line, from the tenth below its lowest point, which is named), the cost an hour or requests a minute. Its
-heading and its chart lead to the Traffic page, which opens on the same choice. On a narrow band the chart fills the panel behind the
+heading leads to the Traffic page, which opens on the same choices. Pointing at the chart reads the moment under it;
+clicking or tapping pins it, the crosshair in the accent and `Pinned` with a Release beside the time, every group named
+on its chip and a session's chip leading to its page, until it is clicked again, released, or glides off the chart. On a narrow band the chart fills the panel behind the
 figures and the switch is one line that scrolls sideways, fading at its end. It is the only part of the page that
 moves: it glides left as each reading comes in, its figure rolls, and its newest point pings while the readings are
 fresh. Stale, it says so in a word; with reduced motion it holds still.
@@ -136,13 +138,20 @@ resets` in the warning colour when it runs out first; the whole sentence on hove
 window, the main one in its provider's colour with its glow, a chip per line naming it with its value, the day under
 each midnight, and a table on request. Under the band, its saved resets and what it is.
 
-**The Traffic page** opens on the traffic as it happens, filling the band under the mark, with the switch that redraws
-every chart on the page. Then the last hour, day and week, the hour by minute, the week by hour, the clients and the
-sessions, a panel each. The sessions panel is read from the gateway, not the broker, so it shows without one; a gateway
-that keeps no request log is named in a sentence. Each session is a line: its id leading to its page, when it was last at
-work, what it read and wrote to the cache, what it cost, and how often it started over at the provider, `▲ 2` in the
-warning colour, the one trouble a session has; `0` stays quiet. The first request to a model starts that model's state
-and is no restart.
+**The Traffic page** opens on the traffic as it happens, filling the band under the mark, with two switches that
+redraw every chart on the page: what is drawn (tokens out or in, the share cached, the cost, requests) and what it is
+broken down by (sessions, clients or providers). It opens by session when the gateway keeps its request log, the busiest
+named on their chips, and by provider when it does not, with no switch to offer what is not there. A breakdown draws the
+four costliest each in a series colour, the rest added up in grey as Other: few enough to tell apart, the largest at the
+foot. Then the last hour, day and week, one line each: the cost, then requests, tokens and the share cached. Then the
+history, the hour by minute, the day by quarter hour or the week by hour on a switch at its head, broken down the same
+way, with its legend under it as a table: every group of the stretch, costliest first, its share of the cost, and a
+session leading to its page. Picking one of the four draws it alone, its colour kept, the rest muted; picking it again
+draws them all. Then the sessions. The sessions panel is read from the gateway, not the broker, so it shows without one;
+a gateway that keeps no request log is named in a sentence. Each session is a line: its id leading to its page, when it
+was last at work, what it read and wrote to the cache, what it cost, and how often it started over at the provider, `▲ 2`
+in the warning colour, the one trouble a session has; `0` stays quiet. The first request to a model starts that model's
+state and is no restart.
 
 **A session's page** is read to find what a conversation cost and where its cache missed. Its band opens, on the left,
 on which session it is: the client's name for it on a chip, the id, and a way to open it in the client (`Open in Amp ↗`);

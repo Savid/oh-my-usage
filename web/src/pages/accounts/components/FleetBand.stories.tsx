@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import type { Pool } from '@/lib/pools';
-import { trafficFixture } from '@/test-utils/handlers';
+import { breakdownHandlers, trafficFixture } from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 import { FleetBand } from './FleetBand';
 
@@ -47,7 +47,7 @@ const meta = {
   title: 'Pages/Accounts/Components/FleetBand',
   component: FleetBand,
   args: { pools, traffic: trafficFixture, trafficStatus: 'success', monthlyUsd: 780, now: NOW_MS },
-  parameters: { layout: 'padded' },
+  parameters: { layout: 'padded', msw: { handlers: [breakdownHandlers.ok] } },
 } satisfies Meta<typeof FleetBand>;
 
 export default meta;

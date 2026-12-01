@@ -7,6 +7,7 @@ type OperationName = string
 
 const (
 	GetAccountHistoryOperation OperationName = "GetAccountHistory"
+	GetBreakdownOperation      OperationName = "GetBreakdown"
 	GetConfigOperation         OperationName = "GetConfig"
 	GetSessionOperation        OperationName = "GetSession"
 	GetTrafficOperation        OperationName = "GetTraffic"

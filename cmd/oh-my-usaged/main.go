@@ -293,7 +293,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 	requestLog := requestlog.New(log, requestlog.Config{
 		Gateway: gateway, Record: history, Interval: o.trafficInterval, Retention: o.retention,
 	})
-	deps := server.Deps{History: history, Traffic: history, RequestLog: requestLog, Sessions: history}
+	deps := server.Deps{History: history, Traffic: history, RequestLog: requestLog, Sessions: history, Breakdown: history}
 
 	// The loops to run. Assign the broker and what depends on it only when
 	// there is one: a nil pointer in an interface would read as configured.

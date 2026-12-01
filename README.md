@@ -17,11 +17,15 @@ passing through. One static binary with the UI built in.
   or how much capacity will reset unused. Amber ▲ at 80% used, red ■ at 100%.
 - **An account's page**: each window's pace and whether it runs out before it
   resets, its saved resets, and any blocks omp has put on it.
-- **Traffic** (needs the broker): requests, tokens and cost at API prices, by
-  provider: live on the accounts page, the last ten minutes in five-second
-  steps (tokens out or in, cache share, cost an hour, requests a minute); the
-  traffic on the accounts page opens its own page, where the same switch
-  redraws the last hour by minute and the week by hour.
+- **Traffic** (needs the broker): requests, tokens and cost at API prices,
+  live on the accounts page, the last ten minutes in five-second steps
+  (tokens out or in, cache share, cost an hour, requests a minute), broken
+  down by session, client or provider: the four busiest each in a colour,
+  the rest as Other. Sessions and clients come from the gateway's request
+  log; without it, it is by provider. The traffic opens its own page with
+  the same switches: the hour, day and week in one line each, the history
+  over the hour, day or week with its legend as a table to pick a group
+  from, and the sessions.
 - **Pause** (needs the broker): a button at the end of each account's row
   moves omp's traffic off it and back.
 - **Sessions** (needs a gateway with the request log): the conversations

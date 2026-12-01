@@ -13,6 +13,9 @@ import type {
   GetAccountHistoryData,
   GetAccountHistoryErrors,
   GetAccountHistoryResponses,
+  GetBreakdownData,
+  GetBreakdownErrors,
+  GetBreakdownResponses,
   GetConfigData,
   GetConfigErrors,
   GetConfigResponses,
@@ -44,6 +47,7 @@ import type {
 } from './types.gen';
 import {
   zGetAccountHistoryResponse,
+  zGetBreakdownResponse,
   zGetConfigResponse,
   zGetSessionResponse,
   zGetTrafficResponse,
@@ -200,6 +204,20 @@ export const getSession = <ThrowOnError extends boolean = false>(
   (options.client ?? client).get<GetSessionResponses, GetSessionErrors, ThrowOnError>({
     responseValidator: async data => await zGetSessionResponse.parseAsync(data),
     url: '/api/v1/sessions/{source}/{sessionId}',
+    ...options,
+  });
+
+/**
+ * Read the traffic by session or by client, over time
+ *
+ * The requests in the gateway's request log over a stretch of time, in steps, grouped by the session a client named or by the client that sent them: the four costliest groups each with their own series, the rest added up as one, and the 25 costliest listed with their totals. `live` is the last ten minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter hour, `week` the last week by hour; the last step is the one still filling. A request counts in the step it ended in. Without the log `available` is false and the rest is empty.
+ */
+export const getBreakdown = <ThrowOnError extends boolean = false>(
+  options: Options<GetBreakdownData, ThrowOnError>
+): RequestResult<GetBreakdownResponses, GetBreakdownErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetBreakdownResponses, GetBreakdownErrors, ThrowOnError>({
+    responseValidator: async data => await zGetBreakdownResponse.parseAsync(data),
+    url: '/api/v1/breakdown',
     ...options,
   });
 

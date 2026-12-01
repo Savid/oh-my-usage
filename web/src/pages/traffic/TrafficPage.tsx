@@ -1,46 +1,62 @@
 import { useState, type JSX } from 'react';
-import { TrafficBars } from '@/components/Data/TrafficBars';
+import { ChipSwitch } from '@/components/Data/ChipSwitch';
+import { LiveTraffic } from '@/components/Data/LiveTraffic';
+import { Notice } from '@/components/Feedback/Notice';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Panel } from '@/components/Layout/Panel';
-import { Notice } from '@/components/Feedback/Notice';
 import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
-import { formatDateTime } from '@/lib/format';
-import { metricInfo, type Metric } from '@/lib/metrics';
-import { LiveTraffic } from '@/components/Data/LiveTraffic';
-import { TrafficClients } from './components/TrafficClients';
+import type { GroupBy } from '@/lib/breakdown';
+import type { Metric } from '@/lib/metrics';
+import { TrafficHistory } from './components/TrafficHistory';
+import type { HistoryRange } from './components/TrafficHistory.types';
 import { TrafficSessions } from './components/TrafficSessions';
+import { TrafficTotals } from './components/TrafficTotals';
 import { useSessions } from './hooks/useSessions';
-
-/** How many sessions the daemon lists at most. */
-const THREAD_LIST_LIMIT = 200;
-import { TrafficWindowTile } from './components/TrafficWindowTile';
 import type { TrafficPageProps } from './TrafficPage.types';
 
+/** How many sessions the daemon lists at most. */
+const SESSION_LIST_LIMIT = 200;
+
+const RANGES: readonly { id: HistoryRange; name: string }[] = [
+  { id: 'hour', name: 'Hour' },
+  { id: 'day', name: 'Day' },
+  { id: 'week', name: 'Week' },
+];
+
 /**
- * What is passing through the gateway. It opens on a band, as the homepage
- * does: under the mark, the traffic as it happens, large, with the switch that
- * picks what every chart on the page shows: tokens out or in, the share read
- * from a cache, the cost at API prices or requests. Then, each on a panel, the
- * last hour, day and week, the last hour by minute and the week by hour, who
- * sent it, and the conversations clients named, from the gateway's request log.
+ * What is passing through the gateway, read to see where the work goes. It
+ * opens on a band, as the homepage does: under the mark, the traffic as it
+ * happens, large, with the switches for what every chart shows (tokens out or
+ * in, the share cached, the cost, requests) and what it is broken down by
+ * (session, client or provider). Then the last hour, day and week on one line
+ * each; the history over the hour, day or week, broken down the same way,
+ * with its legend as a table to pick a group from; and the sessions, to find
+ * the costly, the large and those that miss the cache.
  */
-export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX.Element {
+export function TrafficPage({ metric: chosen, onMetric, by: chosenBy, onBy }: TrafficPageProps): JSX.Element {
   const now = useNow();
   const traffic = useTraffic();
   const sessions = useSessions();
-  const [own, setOwn] = useState<Metric>('output');
-  const metric = chosen ?? own;
-  const setMetric = onMetric ?? setOwn;
+  const [ownMetric, setOwnMetric] = useState<Metric>('output');
+  const metric = chosen ?? ownMetric;
+  const setMetric = onMetric ?? setOwnMetric;
+  const [ownBy, setOwnBy] = useState<GroupBy>('session');
+  const setBy = onBy ?? setOwnBy;
+  const [range, setRange] = useState<HistoryRange>('hour');
   const data = traffic.data;
+
+  // Sessions and clients come from the gateway's log; without it, everything is by provider.
+  const logged = sessions.data?.available === true;
+  const by: GroupBy = logged ? (chosenBy ?? ownBy) : 'provider';
+
   // Sessions are read from the gateway, not the broker: they show with or without one.
   const sessionsPanel = (
     <Panel
       title="Sessions"
       count={sessions.data?.available ? sessions.data.sessions.length : undefined}
-      // The daemon answers at most 200; a list that long is cut, and says so.
       aside={
-        sessions.data && sessions.data.sessions.length >= THREAD_LIST_LIMIT
+        sessions.data && sessions.data.sessions.length >= SESSION_LIST_LIMIT
           ? 'most recent 200, last 7 days'
           : 'last 7 days'
       }
@@ -82,11 +98,6 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
     );
   }
 
-  const measuredFrom = data.measuredSince === undefined ? undefined : Date.parse(data.measuredSince);
-  // The estimate only shows while the week drawn reaches back before the first reading.
-  const estimated = measuredFrom !== undefined && measuredFrom > Date.parse(data.hours.start);
-  const { title } = metricInfo(metric);
-
   return (
     <section className="flex flex-col gap-2">
       <Panel hairline="strong">
@@ -94,45 +105,30 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
           <PageHeader title="Traffic" />
         </div>
         {/* The live panel says itself when the broker is down. */}
-        <LiveTraffic traffic={data} now={now} variant="page" metric={metric} onMetric={setMetric} />
+        <LiveTraffic
+          traffic={data}
+          now={now}
+          variant="page"
+          metric={metric}
+          onMetric={setMetric}
+          by={by}
+          onBy={setBy}
+        />
       </Panel>
 
       {traffic.isError && <Notice title="Lost contact with oh-my-usage">Showing the last traffic it sent.</Notice>}
 
-      <Panel title="Totals">
-        <div className="grid divide-y divide-border lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-          {data.windows.map(window => (
-            <TrafficWindowTile key={window.id} window={window} />
-          ))}
-        </div>
+      <Panel title="Totals" label="Totals">
+        <TrafficTotals windows={data.windows} />
       </Panel>
 
-      <Panel title="By minute" aside="last hour" label="Last hour, by minute">
+      <Panel
+        title="History"
+        aside={<ChipSwitch label="Stretch of time" options={RANGES} value={range} onChange={setRange} />}
+        label="History"
+      >
         <div className="px-4 py-3">
-          <TrafficBars series={data.minutes} metric={metric} label={`${title} by minute, last hour`} />
-        </div>
-      </Panel>
-
-      <Panel title="By hour" aside="last 7 days" label="Last 7 days, by hour">
-        <div className="flex flex-col gap-2 px-4 py-3">
-          <TrafficBars
-            series={data.hours}
-            metric={metric}
-            label={`${title} by hour, last 7 days`}
-            measuredSince={data.measuredSince}
-          />
-          {estimated && (
-            <p className="text-micro text-muted">
-              Measured since {formatDateTime(measuredFrom)}. Before that the broker only kept each burst of traffic as
-              one entry, so a burst is drawn in the hour it ended.
-            </p>
-          )}
-        </div>
-      </Panel>
-
-      <Panel title="Clients" count={data.clients.length} aside="last 7 days" label="Clients, last 7 days">
-        <div className="px-4 py-3">
-          <TrafficClients clients={data.clients} />
+          <TrafficHistory traffic={data} by={by} metric={metric} range={range} />
         </div>
       </Panel>
 

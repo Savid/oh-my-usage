@@ -574,6 +574,74 @@ export type GatewayState = {
 };
 
 /**
+ * Requests over time, by session or by client.
+ */
+export type Breakdown = {
+  /**
+   * Whether the gateway serves its request log. Without it the rest is empty.
+   */
+  available: boolean;
+  /**
+   * When the first step begins.
+   */
+  start: string;
+  stepSeconds: number;
+  steps: number;
+  /**
+   * The four costliest groups, costliest first, each with its series; then, when there are more, the rest added up as one (`other`).
+   */
+  groups: Array<BreakdownGroup>;
+  /**
+   * The 25 costliest groups over the whole stretch, costliest first.
+   */
+  rows: Array<BreakdownRow>;
+};
+
+/**
+ * Which group: a session by `source` and `sessionId` (no `sessionId`: requests that named none), or a client by `installId`, `app` and `hostname`. Absent for the rest added up.
+ */
+export type BreakdownKey = {
+  source?: string;
+  sessionId?: string;
+  installId?: string;
+  app?: string;
+  hostname?: string;
+};
+
+/**
+ * One group, or the rest added up, step by step and in total.
+ */
+export type BreakdownGroup = {
+  /**
+   * Whether this is the groups past the top four added up.
+   */
+  other: boolean;
+  key: BreakdownKey;
+  counts: TrafficCounts;
+  series: BreakdownSeries;
+};
+
+/**
+ * A group's counts in each step, one entry a step.
+ */
+export type BreakdownSeries = {
+  requests: Array<number>;
+  inputTokens: Array<number>;
+  outputTokens: Array<number>;
+  cacheReadTokens: Array<number>;
+  cacheWriteTokens: Array<number>;
+  costUsd: Array<number>;
+};
+
+/**
+ * One group's totals over the whole stretch.
+ */
+export type BreakdownRow = {
+  key: BreakdownKey;
+  counts: TrafficCounts;
+};
+
+/**
  * What one request used.
  */
 export type RequestUsage = {
@@ -871,6 +939,40 @@ export type GetSessionResponses = {
 };
 
 export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
+
+export type GetBreakdownData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * What to group by.
+     */
+    by: 'session' | 'client';
+    /**
+     * How much time, and in what steps.
+     */
+    range: 'live' | 'hour' | 'day' | 'week';
+  };
+  url: '/api/v1/breakdown';
+};
+
+export type GetBreakdownErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetBreakdownError = GetBreakdownErrors[keyof GetBreakdownErrors];
+
+export type GetBreakdownResponses = {
+  /**
+   * The breakdown.
+   */
+  200: Breakdown;
+};
+
+export type GetBreakdownResponse = GetBreakdownResponses[keyof GetBreakdownResponses];
 
 export type StreamEventsData = {
   body?: never;
