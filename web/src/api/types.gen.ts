@@ -688,6 +688,11 @@ export type Problem = {
 export type AccountId = string;
 
 /**
+ * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+ */
+export type AccountFilter = string;
+
+/**
  * The client that named the session, a session's `source`.
  */
 export type SessionSource = string;
@@ -900,6 +905,10 @@ export type ListSessionsData = {
      * Only requests that ended at or after this time. Defaults to 7 days ago.
      */
     since?: string;
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
   };
   url: '/api/v1/sessions';
 };
@@ -968,6 +977,10 @@ export type GetBreakdownData = {
      * How much time, and in what steps.
      */
     range: 'live' | 'hour' | 'day' | 'week';
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
   };
   url: '/api/v1/breakdown';
 };
@@ -1006,6 +1019,10 @@ export type GetBreakdownSpanData = {
      * When the stretch ends, after `from`.
      */
     to: string;
+    /**
+     * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+     */
+    accountId?: string;
   };
   url: '/api/v1/breakdown/span';
 };

@@ -13,9 +13,10 @@ func ExplainThreadQueries(ctx context.Context, s *Store) (map[string]string, err
 		query string
 		args  []any
 	}{
-		"threads":        {threadsQuery, []any{0, 0, 10}},
-		"thread":         {threadQuery, []any{"amp", "T-1"}},
-		"threadRequests": {threadRequestsQuery, []any{"amp", "T-1", 10}},
+		"threads":             {threadsQuery, []any{0, 0, 0, 0, 0, 0, 10}},
+		"threadsByCredential": {threadsQuery, []any{0, 7, 7, 0, 7, 7, 10}},
+		"thread":              {threadQuery, []any{"amp", "T-1"}},
+		"threadRequests":      {threadRequestsQuery, []any{"amp", "T-1", 10}},
 	}
 
 	out := map[string]string{}

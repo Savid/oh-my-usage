@@ -419,6 +419,11 @@ export const zProblem = z.object({
 export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
 
 /**
+ * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
+ */
+export const zAccountFilter = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+
+/**
  * The client that named the session, a session's `source`.
  */
 export const zSessionSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
@@ -483,6 +488,7 @@ export const zGetTrafficResponse = zTraffic;
 
 export const zListSessionsQuery = z.object({
   since: z.optional(z.iso.datetime()),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
 });
 
 /**
@@ -503,6 +509,7 @@ export const zGetSessionResponse = zSession;
 export const zGetBreakdownQuery = z.object({
   by: z.enum(['session', 'client']),
   range: z.enum(['live', 'hour', 'day', 'week']),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
 });
 
 /**
@@ -514,6 +521,7 @@ export const zGetBreakdownSpanQuery = z.object({
   by: z.enum(['session', 'client']),
   from: z.iso.datetime(),
   to: z.iso.datetime(),
+  accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
 });
 
 /**

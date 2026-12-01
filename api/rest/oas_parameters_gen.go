@@ -160,6 +160,9 @@ type GetBreakdownParams struct {
 	By GetBreakdownBy
 	// How much time, and in what steps.
 	Range GetBreakdownRange
+	// Only the requests this account answered, by its `id`: those the gateway logged as answered by its
+	// broker credential. An account without a broker credential answered none.
+	AccountId OptString `json:",omitempty,omitzero"`
 }
 
 func unpackGetBreakdownParams(packed middleware.Parameters) (params GetBreakdownParams) {
@@ -176,6 +179,15 @@ func unpackGetBreakdownParams(packed middleware.Parameters) (params GetBreakdown
 			In:   "query",
 		}
 		params.Range = packed[key].(GetBreakdownRange)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "accountId",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.AccountId = v.(OptString)
+		}
 	}
 	return params
 }
@@ -270,6 +282,74 @@ func decodeGetBreakdownParams(args [0]string, argsEscaped bool, r *http.Request)
 			Err:  err,
 		}
 	}
+	// Decode query: accountId.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "accountId",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotAccountIdVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotAccountIdVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.AccountId.SetTo(paramsDotAccountIdVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.AccountId.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         regexMap["^[0-9a-f]{16}$"],
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "accountId",
+			In:   "query",
+			Err:  err,
+		}
+	}
 	return params, nil
 }
 
@@ -281,6 +361,9 @@ type GetBreakdownSpanParams struct {
 	From time.Time
 	// When the stretch ends, after `from`.
 	To time.Time
+	// Only the requests this account answered, by its `id`: those the gateway logged as answered by its
+	// broker credential. An account without a broker credential answered none.
+	AccountId OptString `json:",omitempty,omitzero"`
 }
 
 func unpackGetBreakdownSpanParams(packed middleware.Parameters) (params GetBreakdownSpanParams) {
@@ -304,6 +387,15 @@ func unpackGetBreakdownSpanParams(packed middleware.Parameters) (params GetBreak
 			In:   "query",
 		}
 		params.To = packed[key].(time.Time)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "accountId",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.AccountId = v.(OptString)
+		}
 	}
 	return params
 }
@@ -422,6 +514,74 @@ func decodeGetBreakdownSpanParams(args [0]string, argsEscaped bool, r *http.Requ
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "to",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: accountId.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "accountId",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotAccountIdVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotAccountIdVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.AccountId.SetTo(paramsDotAccountIdVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.AccountId.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         regexMap["^[0-9a-f]{16}$"],
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "accountId",
 			In:   "query",
 			Err:  err,
 		}
@@ -594,6 +754,9 @@ func decodeGetSessionParams(args [2]string, argsEscaped bool, r *http.Request) (
 type ListSessionsParams struct {
 	// Only requests that ended at or after this time. Defaults to 7 days ago.
 	Since OptDateTime `json:",omitempty,omitzero"`
+	// Only the requests this account answered, by its `id`: those the gateway logged as answered by its
+	// broker credential. An account without a broker credential answered none.
+	AccountId OptString `json:",omitempty,omitzero"`
 }
 
 func unpackListSessionsParams(packed middleware.Parameters) (params ListSessionsParams) {
@@ -604,6 +767,15 @@ func unpackListSessionsParams(packed middleware.Parameters) (params ListSessions
 		}
 		if v, ok := packed[key]; ok {
 			params.Since = v.(OptDateTime)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "accountId",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.AccountId = v.(OptString)
 		}
 	}
 	return params
@@ -648,6 +820,74 @@ func decodeListSessionsParams(args [0]string, argsEscaped bool, r *http.Request)
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "since",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: accountId.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "accountId",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotAccountIdVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotAccountIdVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.AccountId.SetTo(paramsDotAccountIdVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.AccountId.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         regexMap["^[0-9a-f]{16}$"],
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "accountId",
 			In:   "query",
 			Err:  err,
 		}

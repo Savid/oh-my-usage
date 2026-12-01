@@ -13,14 +13,16 @@ const REFRESH_MS: Record<BreakdownRange, number> = { live: 5000, hour: 30_000, d
  * While a new stretch loads the last one stays on screen, but only when it is
  * grouped the same way: sessions are never drawn under clients' names. With
  * `idle`, it is read only now and then, to know whether the log is there.
+ * With `accountId`, only the requests that account answered.
  */
 export function useBreakdown(
   by: GetBreakdownData['query']['by'],
   range: BreakdownRange,
-  idle = false
+  idle = false,
+  accountId?: string
 ): UseQueryResult<Breakdown, GetBreakdownError> {
   return useQuery({
-    ...getBreakdownOptions({ query: { by, range } }),
+    ...getBreakdownOptions({ query: { by, range, ...(accountId === undefined ? {} : { accountId }) } }),
     refetchInterval: idle ? 120_000 : REFRESH_MS[range],
     placeholderData: (previous, previousQuery) => {
       const key = previousQuery?.queryKey[0] as { query?: { by?: string } } | undefined;

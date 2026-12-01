@@ -65,9 +65,11 @@ function byProvider(traffic: Traffic, range: HistoryRange): { grouped: GroupedSe
  * from the gateway's request log, which holds the hour by minute, the day by
  * quarter hour and the week by hour from when oh-my-usage began to read it.
  */
-export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryProps): JSX.Element {
+export function TrafficHistory({ traffic, by: asked, metric, range, accountId }: TrafficHistoryProps): JSX.Element {
+  // By provider needs the broker's own counts; without them, by session.
+  const by: GroupBy = asked === 'provider' && !traffic ? 'session' : asked;
   const [isolated, setIsolated] = useState<{ key: string; by: GroupBy } | undefined>();
-  const breakdown = useBreakdown(by === 'client' ? 'client' : 'session', range, by === 'provider');
+  const breakdown = useBreakdown(by === 'client' ? 'client' : 'session', range, by === 'provider', accountId);
   const words = RANGE_WORDS[range];
   const info = metricInfo(metric);
   const { title } = info;
@@ -77,7 +79,8 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
   const pinnedAt = pin?.range === range && pin.by === by ? pin.at : undefined;
   const listed = useBreakdownSpan(
     by === 'client' ? 'client' : 'session',
-    pinnedAt === undefined || by === 'provider' ? undefined : { from: pinnedAt, to: pinnedAt + STEP_MS[range] }
+    pinnedAt === undefined || by === 'provider' ? undefined : { from: pinnedAt, to: pinnedAt + STEP_MS[range] },
+    accountId
   );
   const chartRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -92,7 +95,7 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
   let grouped: GroupedSeries;
   let rows: LegendRow[];
 
-  if (by === 'provider') {
+  if (by === 'provider' && traffic) {
     ({ grouped, rows } = byProvider(traffic, range));
   } else if (breakdown.data?.available) {
     grouped = breakdownSeries(breakdown.data, by);
@@ -144,7 +147,7 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
   // A pick holds only for the grouping it was made in.
   const alone = isolated?.by === by ? isolated.key : undefined;
   const shown = onlyGroup(grouped, alone);
-  const measuredFrom = traffic.measuredSince === undefined ? undefined : Date.parse(traffic.measuredSince);
+  const measuredFrom = traffic?.measuredSince === undefined ? undefined : Date.parse(traffic.measuredSince);
   const estimated = by === 'provider' && measuredFrom !== undefined && measuredFrom > Date.parse(shown.series.start);
 
   return (
@@ -155,7 +158,7 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
           groups={shown.groups}
           metric={metric}
           label={`${title} by ${words.step}, ${words.span}, by ${by}`}
-          measuredSince={by === 'provider' ? traffic.measuredSince : undefined}
+          measuredSince={by === 'provider' ? traffic?.measuredSince : undefined}
           pinnedAt={pinShown ? pinnedAt : undefined}
           onPin={at => setPin(at === undefined ? undefined : { at, range, by })}
         />

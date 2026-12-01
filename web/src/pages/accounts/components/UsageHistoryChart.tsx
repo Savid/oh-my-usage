@@ -88,10 +88,9 @@ function midnights(first: number, last: number): number[] {
 /**
  * How much of each limit an account had used over time, one line per limit,
  * the main window first in its provider's colour with a glow under it, as on
- * its row. The line above the plot is the legend: a chip per line with its
- * value, the latest or the one under the pointer, which a card beside the
- * line also gives; a click pins that moment. Every value is also in the
- * table.
+ * its row. Pointing at the chart reads a moment in a card beside the line,
+ * every window named in its line's colour with its share then; a click pins
+ * that moment. Every value is also in the table.
  */
 export function UsageHistoryChart({ samples, provider, limits, heading }: UsageHistoryChartProps): JSX.Element {
   const [hovered, setHovered] = useState<number>();
@@ -175,28 +174,6 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
             )}{' '}
             {formatDateTime(readoutTime)}
           </span>
-        )}
-        {!empty && (
-          <ul className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-            {drawn.map(entry => {
-              const value = readoutTime === undefined ? undefined : valueAt(entry, readoutTime);
-              return (
-                <li
-                  key={entry.limitId}
-                  className="flex h-6 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-micro whitespace-nowrap text-muted tabular-nums"
-                >
-                  {/* A short stroke of the line's colour; the words beside it stay in text colours. */}
-                  <svg aria-hidden="true" viewBox="0 0 12 2" className={clsx('h-0.5 w-3', entry.dress.key)}>
-                    <rect width="12" height="2" rx="1" className="fill-current" />
-                  </svg>
-                  <span>{entry.name}</span>
-                  <span className="font-semibold text-foreground">
-                    {value === undefined ? 'none' : formatPercent(value)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
         )}
       </figcaption>
 
@@ -365,7 +342,6 @@ export function UsageHistoryChart({ samples, provider, limits, heading }: UsageH
               across={scaled.x(times[active]!) / width}
               top={() => (frame.current?.getBoundingClientRect().top ?? 0) + PLOT.top}
               interactive={pinned}
-              size="tip"
             >
               <QuotaTip
                 at={times[active]!}

@@ -181,6 +181,10 @@ func (s *Server) handleGetBreakdownRequest(args [0]string, argsEscaped bool, w h
 					Name: "range",
 					In:   "query",
 				}: params.Range,
+				{
+					Name: "accountId",
+					In:   "query",
+				}: params.AccountId,
 			},
 			Raw: r,
 		}
@@ -286,6 +290,10 @@ func (s *Server) handleGetBreakdownSpanRequest(args [0]string, argsEscaped bool,
 					Name: "to",
 					In:   "query",
 				}: params.To,
+				{
+					Name: "accountId",
+					In:   "query",
+				}: params.AccountId,
 			},
 			Raw: r,
 		}
@@ -806,6 +814,10 @@ func (s *Server) handleListSessionsRequest(args [0]string, argsEscaped bool, w h
 					Name: "since",
 					In:   "query",
 				}: params.Since,
+				{
+					Name: "accountId",
+					In:   "query",
+				}: params.AccountId,
 			},
 			Raw: r,
 		}

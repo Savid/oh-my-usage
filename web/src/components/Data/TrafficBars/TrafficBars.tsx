@@ -30,10 +30,17 @@ const GLOW = { top: 0.7, foot: 0.12 };
 /** How close to the right edge a tick label may start before it is left out. */
 const LABEL_ROOM = 44;
 
-/** Where the time axis is labelled: each midnight of a week, each quarter of an hour. */
-function tick(step: Step, hourly: boolean): string | undefined {
+/**
+ * Where the time axis is labelled, by how long a step is: each midnight of a
+ * week by hour, every third hour of a day by quarter hour, each quarter of an
+ * hour by minute.
+ */
+function tick(step: Step, stepSeconds: number): string | undefined {
   const date = new Date(step.start);
-  if (hourly) return date.getHours() === 0 ? formatDay(step.start) : undefined;
+  if (stepSeconds >= 3600) return date.getHours() === 0 ? formatDay(step.start) : undefined;
+  if (stepSeconds >= 900) {
+    return date.getMinutes() === 0 && date.getHours() % 3 === 0 ? formatClock(step.start) : undefined;
+  }
   return date.getMinutes() % 15 === 0 ? formatClock(step.start) : undefined;
 }
 
@@ -194,7 +201,7 @@ export function TrafficBars({
           <line x1="0" x2={width} y1={floor} y2={floor} strokeWidth="1" className="stroke-border-strong" />
 
           {steps.map((step, index) => {
-            const text = tick(step, hourly);
+            const text = tick(step, series.stepSeconds);
             const x = index * stepWidth;
             if (text === undefined || x > width - LABEL_ROOM) return null;
 

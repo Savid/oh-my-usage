@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@/test-utils';
-import { quietTrafficFixture, trafficFixture } from '@/test-utils/handlers';
+import { buildBreakdown, quietTrafficFixture, trafficFixture } from '@/test-utils/handlers';
+import { breakdownSeries } from '@/lib/breakdown';
 import { at } from '@/test-utils/time';
 import { formatCount } from '@/lib/format';
 import { TrafficBars } from './TrafficBars';
@@ -143,5 +144,18 @@ describe('TrafficBars', () => {
 
     fireEvent.click(plot, { clientX: 165 });
     expect(onPin).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('labels a day by quarter hour every third hour, so the labels never run into each other', () => {
+    const { series, groups } = breakdownSeries(buildBreakdown('session', 'day'), 'session');
+    render(<TrafficBars series={series} groups={groups} label="A day" />);
+
+    const labels = [...screen.getByRole('img', { name: 'A day' }).querySelectorAll('text')]
+      .map(text => text.textContent ?? '')
+      .filter(text => /^\d{2}:\d{2}$/.test(text));
+    // 96 quarter hours, a label every twelve of them, fewer near the right edge.
+    expect(labels.length).toBeGreaterThanOrEqual(6);
+    expect(labels.length).toBeLessThanOrEqual(8);
+    expect(labels.every(label => label.endsWith(':00'))).toBe(true);
   });
 });

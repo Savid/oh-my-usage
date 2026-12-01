@@ -131,7 +131,8 @@ const threadSums = `thread_source, thread_id, MAX(app), MAX(hostname), json_grou
 	SUM(restart), MAX(input_tokens + cache_read_tokens + cache_write_tokens)`
 
 // threadsQuery adds up the conversations with a request that ended at or
-// after its first and second parameters, at most its third. The recent ones
+// after its first and fourth parameters, answered by the credential its
+// second, third, fifth and sixth name (any, when zero), at most its seventh. The recent ones
 // are found by when their requests ended, so only the window is read; each
 // one's requests are then read whole, so a restart is judged against all of
 // them.
@@ -140,13 +141,13 @@ const threadsQuery = `
 		-- By when they ended: without statistics SQLite would rather walk
 		-- every conversation ever stored for the DISTINCT.
 		SELECT DISTINCT thread_source, thread_id FROM requests INDEXED BY requests_thread_recent
-		WHERE finished_at >= ? AND thread_id <> ''
+		WHERE finished_at >= ? AND thread_id <> '' AND (? = 0 OR credential_id = ?)
 	), flagged AS (` + flaggedRequests + `
 		WHERE thread_id <> '' AND (thread_source, thread_id) IN (SELECT thread_source, thread_id FROM recent)
 	)
 	SELECT ` + threadSums + `
 	FROM flagged
-	WHERE finished_at >= ?
+	WHERE finished_at >= ? AND (? = 0 OR credential_id = ?)
 	GROUP BY thread_source, thread_id
 	ORDER BY MAX(finished_at) DESC, thread_source, thread_id
 	LIMIT ?`
@@ -197,9 +198,11 @@ func scanThread(rows interface{ Scan(dest ...any) error }) (ThreadSummary, error
 // Threads returns the conversations with a request that ended at or after
 // since, the most recent first, at most limit of them. Only their requests
 // from since on are added up; whether each restarted the conversation is
-// judged against all of its stored requests.
-func (s *Store) Threads(ctx context.Context, since time.Time, limit int) ([]ThreadSummary, error) {
-	rows, err := s.db.QueryContext(ctx, threadsQuery, since.UnixMilli(), since.UnixMilli(), limit)
+// judged against all of its stored requests. A credential other than zero
+// keeps to the requests it answered.
+func (s *Store) Threads(ctx context.Context, since time.Time, limit int, credential int64) ([]ThreadSummary, error) {
+	rows, err := s.db.QueryContext(ctx, threadsQuery,
+		since.UnixMilli(), credential, credential, since.UnixMilli(), credential, credential, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query threads: %w", err)
 	}

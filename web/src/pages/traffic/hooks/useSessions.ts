@@ -8,7 +8,13 @@ import { listSessionsOptions } from '@/api/@tanstack/react-query.gen';
  */
 const REFRESH_MS = 30_000;
 
-/** The conversations clients named over the last week, from the gateway's request log. */
-export function useSessions(): UseQueryResult<SessionList, ListSessionsError> {
-  return useQuery({ ...listSessionsOptions(), refetchInterval: REFRESH_MS });
+/**
+ * The conversations clients named over the last week, from the gateway's
+ * request log; with `accountId`, only what that account answered of them.
+ */
+export function useSessions(accountId?: string): UseQueryResult<SessionList, ListSessionsError> {
+  return useQuery({
+    ...listSessionsOptions(accountId === undefined ? {} : { query: { accountId } }),
+    refetchInterval: REFRESH_MS,
+  });
 }

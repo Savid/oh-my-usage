@@ -215,6 +215,7 @@ paths:
           schema:
             type: string
             format: date-time
+        - $ref: '#/components/parameters/AccountFilter'
       responses:
         '200':
           description: The conversations.
@@ -275,6 +276,7 @@ paths:
           schema:
             type: string
             enum: [live, hour, day, week]
+        - $ref: '#/components/parameters/AccountFilter'
       responses:
         '200':
           description: The breakdown.
@@ -317,6 +319,7 @@ paths:
           schema:
             type: string
             format: date-time
+        - $ref: '#/components/parameters/AccountFilter'
       responses:
         '200':
           description: The groups.
@@ -353,6 +356,16 @@ components:
       in: path
       required: true
       description: An account's `id`.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{16}$'
+    AccountFilter:
+      name: accountId
+      in: query
+      description: >-
+        Only the requests this account answered, by its `id`: those the
+        gateway logged as answered by its broker credential. An account
+        without a broker credential answered none.
       schema:
         type: string
         pattern: '^[0-9a-f]{16}$'

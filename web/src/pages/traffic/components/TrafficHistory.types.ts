@@ -6,11 +6,14 @@ import type { Metric } from '@/lib/metrics';
 export type HistoryRange = 'hour' | 'day' | 'week';
 
 export interface TrafficHistoryProps {
-  /** The traffic as the broker counts it, by provider. */
-  traffic: Traffic;
+  /** The traffic as the broker counts it, by provider; without it the history is by session or client only. */
+  traffic?: Traffic;
 
   /** What the traffic is broken down by; sessions and clients are read from the gateway's request log. */
   by: GroupBy;
+
+  /** Only the requests this account answered, as the gateway logged them. */
+  accountId?: string;
 
   /** What the bars show. */
   metric: Metric;

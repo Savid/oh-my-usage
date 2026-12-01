@@ -17,6 +17,7 @@ export {
 } from './sdk.gen';
 export type {
   Account,
+  AccountFilter,
   AccountId,
   AccountList,
   Block,

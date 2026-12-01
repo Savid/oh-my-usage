@@ -171,3 +171,42 @@ func TestGetBreakdownSpanOnAStockGateway(t *testing.T) {
 		t.Errorf("span = %+v", got)
 	}
 }
+
+func TestBreakdownAndSessionsKeepToAnAccount(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	h := srv.Handler()
+
+	// The seat's broker credential is 1: only the requests it answered are read.
+	getBreakdown(t, srv, "?by=session&range=hour&accountId="+seatID)
+	if srv.threads.credential != 1 {
+		t.Errorf("breakdown kept to credential %d", srv.threads.credential)
+	}
+
+	if rec := get(t, h, http.MethodGet, "/api/v1/sessions?accountId="+seatID); rec.Code != http.StatusOK || srv.threads.credential != 1 {
+		t.Errorf("sessions: status %d, credential %d", rec.Code, srv.threads.credential)
+	}
+
+	// An account without a broker credential answered nothing.
+	getBreakdown(t, srv, "?by=session&range=hour&accountId="+strayID)
+	if srv.threads.credential != noCredential {
+		t.Errorf("stray account kept to credential %d", srv.threads.credential)
+	}
+
+	// Without one named, every request; with one not known, a 404.
+	getBreakdown(t, srv, "?by=session&range=hour")
+	if srv.threads.credential != 0 {
+		t.Errorf("no account kept to credential %d", srv.threads.credential)
+	}
+
+	for _, path := range []string{
+		"/api/v1/breakdown?by=session&range=hour&accountId=00000000000000ff",
+		"/api/v1/breakdown/span?by=session&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:30Z&accountId=00000000000000ff",
+		"/api/v1/sessions?accountId=00000000000000ff",
+	} {
+		if rec := get(t, h, http.MethodGet, path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d", path, rec.Code)
+		}
+	}
+}
