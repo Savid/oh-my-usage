@@ -14,7 +14,8 @@ describe('UsageLane', () => {
     const { rerender } = render(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} />);
 
     // Six hours ago the seat's week stood at 74%.
-    expect(screen.getByTestId('cursor')).toHaveTextContent(/^74%$/);
+    // One readout: the main window first, then the other windows.
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^74% · Fable \d+%$/);
 
     rerender(<UsageLane {...base} account={seatFixture} cursor={NOW_MS + 2 * DAY} />);
     // Past its reset in 21 hours, a new window: nothing used.

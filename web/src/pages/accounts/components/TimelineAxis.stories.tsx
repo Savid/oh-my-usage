@@ -42,3 +42,26 @@ export const OneDayAhead: Story = {
     await expect(canvas.getByRole('img')).toHaveTextContent('◂ RECORDED');
   },
 };
+
+/**
+ * Narrow, with the pointer at the far left: every word is inside the axis,
+ * whole, and the pointer's pill never sits on a caption.
+ */
+export const NarrowCursorAtTheStart: Story = {
+  args: { cursor: NOW_MS - 7 * DAY + 3_600_000 },
+  decorators: [
+    Story => (
+      <div className="w-80">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const axis = canvasElement.querySelector<SVGSVGElement>('svg[role="img"]')!;
+    const view = axis.viewBox.baseVal;
+    for (const text of axis.querySelectorAll<SVGTextElement>('text')) {
+      const box = text.getBBox();
+      await expect(box.x >= 0 && box.x + box.width <= view.width, `"${text.textContent}" clipped`).toBe(true);
+    }
+  },
+};

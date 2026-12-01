@@ -22,27 +22,69 @@ const STRIP_GAP = STEP;
 const STRIP_PITCH = STRIP + STRIP_GAP;
 /** At most this many other windows get a strip; any more are heard, and on the account's page. */
 const MAX_STRIPS = 3;
-/** A character of the small type and of the caption type, to tell whether words fit. */
-const MICRO_CHAR = 6.7;
-const CAPTION_CHAR = 7.3;
+/** A character of the small type, generously, to tell whether words fit: marks like ↻ run wide. */
+const MICRO_CHAR = 7;
+/** The small type's height above and below its baseline. */
+const MICRO_ASCENT = 9;
+const MICRO_DESCENT = 3;
+/** The readout's padding and height: a pill of the small type. */
+const READOUT_PAD = 6;
+const READOUT_HEIGHT = 16;
+/** How far the readout keeps from the crosshair and from the point it reads. */
+const READOUT_GAP = 8;
 
-/** Words beside a mark at `x`: to its right, or to its left when they would run off the lane. */
-function beside(
-  x: number,
-  text: string,
-  width: number,
-  { gap = 4, char = MICRO_CHAR }: { gap?: number; char?: number } = {}
-): { x: number; textAnchor: 'start' | 'end' } {
-  return x + gap + text.length * char > width ? { x: x - gap, textAnchor: 'end' } : { x: x + gap, textAnchor: 'start' };
+/** A rectangle in the lane's pixels. */
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
-/** Words before a mark at `x`: to its left, or to its right when they would run off the lane's start. */
-function behind(
-  x: number,
-  text: string,
-  { gap = 4, char = MICRO_CHAR }: { gap?: number; char?: number } = {}
-): { x: number; textAnchor: 'start' | 'end' } {
-  return x - gap - text.length * char < 0 ? { x: x + gap, textAnchor: 'start' } : { x: x - gap, textAnchor: 'end' };
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** Words placed in the lane: where they start, how they are anchored, and the box they take. */
+interface Placed {
+  x: number;
+  y: number;
+  textAnchor: 'start' | 'end';
+  box: Box;
+}
+
+function place(x: number, y: number, textAnchor: 'start' | 'end', text: string): Placed {
+  const length = text.length * MICRO_CHAR;
+  const left = textAnchor === 'start' ? x : x - length;
+  return { x, y, textAnchor, box: { left, right: left + length, top: y - MICRO_ASCENT, bottom: y + MICRO_DESCENT } };
+}
+
+/** Words beside a mark at `x`: to its right, or to its left when they would run past the lane's end. */
+function beside(x: number, y: number, text: string, width: number, gap = 4): Placed {
+  return x + gap + text.length * MICRO_CHAR > width - STEP
+    ? place(x - gap, y, 'end', text)
+    : place(x + gap, y, 'start', text);
+}
+
+/** Words before a mark at `x`: to its left, or to its right when they would run past the lane's start. */
+function before(x: number, y: number, text: string, gap = 4): Placed {
+  return x - gap - text.length * MICRO_CHAR < STEP ? place(x + gap, y, 'start', text) : place(x - gap, y, 'end', text);
+}
+
+/**
+ * Where the pointer's readout goes: beside the crosshair, flipped to its left
+ * near the lane's end, above or below the point it reads, whichever has more
+ * room, and always inside the lane.
+ */
+function readoutBox(cx: number, cy: number, text: string, width: number, height: number): Box {
+  const w = text.length * MICRO_CHAR + 2 * READOUT_PAD;
+  const right = cx + READOUT_GAP;
+  const left = right + w > width ? cx - READOUT_GAP - w : right;
+  const x = Math.min(Math.max(left, 0), Math.max(0, width - w));
+  const above = cy >= height - cy;
+  const top = above ? cy - READOUT_GAP - READOUT_HEIGHT : cy + READOUT_GAP;
+  const y = Math.min(Math.max(top, 0), Math.max(0, height - READOUT_HEIGHT));
+  return { left: x, top: y, right: x + w, bottom: y + READOUT_HEIGHT };
 }
 
 interface Scale {
@@ -309,17 +351,67 @@ export function UsageLane({
           ? valueAlong(projection.points, cursorIn)
           : undefined;
 
-  // Where the pointer is, each strip's name and share, on one line over the strips.
-  const stripReading =
-    cursorIn === undefined
+  // Where the pointer is, one readout: the main window's share, then each strip's, on one line.
+  const main =
+    reading === undefined
       ? undefined
-      : others
-          .map(limit => {
-            const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
-            return value === undefined ? undefined : `${shortTag(limit, primary)} ${formatPercent(value)}`;
-          })
-          .filter(Boolean)
-          .join(' · ');
+      : `${formatPercent(reading)}${cursorIn !== undefined && cursorIn > now ? ' forecast' : ''}`;
+  const strips =
+    cursorIn === undefined
+      ? []
+      : others.flatMap(limit => {
+          const value = stripAt(limit, recorded(trends, account.id, limit, span, now), cursorIn, now);
+          return value === undefined ? [] : [`${shortTag(limit, primary)} ${formatPercent(value)}`];
+        });
+  const readoutText = [main, ...strips].filter(Boolean).join(' · ');
+  const readout =
+    cursorIn === undefined || readoutText === ''
+      ? undefined
+      : readoutBox(
+          scale.x(cursorIn),
+          reading === undefined ? (TOP + bottom) / 2 : scale.y(reading),
+          readoutText,
+          width,
+          height
+        );
+  // A lane's own words step aside for the readout: hidden where it would land on them.
+  const shown = (placed: Placed): number => (readout && overlaps(placed.box, readout) ? 0 : 1);
+
+  // The lane's own words, placed so they keep inside it and off each other.
+  const runOutLabel =
+    projection?.spentAt === undefined
+      ? undefined
+      : { text: `■ out ${formatShort(projection.spentAt - now)}`, at: projection.spentAt };
+  const runOutPlaced = runOutLabel && before(scale.x(runOutLabel.at), TOP - 5, runOutLabel.text);
+  const resetText =
+    resetsAt === undefined || resetsAt <= now
+      ? undefined
+      : resetsAt <= span.end
+        ? `${mainTag} ↻ ${formatShort(resetsAt - now)}`
+        : `${mainTag} ↻ in ${formatShort(resetsAt - now)} →`;
+  let resetPlaced =
+    resetText === undefined || resetsAt === undefined
+      ? undefined
+      : resetsAt <= span.end
+        ? beside(scale.x(resetsAt), TOP - 5, resetText, width)
+        : place(width - STEP, TOP - 5, 'end', resetText);
+  // Should the reset's words meet the run-out's, they drop to the line under.
+  if (resetPlaced && resetText && runOutPlaced && overlaps(resetPlaced.box, runOutPlaced.box)) {
+    resetPlaced = place(resetPlaced.x, TOP - 5 + MICRO_ASCENT + MICRO_DESCENT, resetPlaced.textAnchor, resetText);
+  }
+  const heldText =
+    heldTo !== undefined && heldTo > now
+      ? paused
+        ? 'paused · holds'
+        : `blocked ${formatShort(heldTo - now)} · holds`
+      : undefined;
+  const heldPlaced = heldText && beside(nowX, bottom - 6, heldText.toUpperCase(), width, 6);
+  const lapsingText =
+    lapsingAt === undefined ? undefined : `▲ spend ${outlook.lapsing} in ${formatShort(lapsingAt - now)}`;
+  const lapsingPlaced =
+    lapsingText !== undefined && lapsingAt !== undefined && lapsingAt <= span.end
+      ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
+      : undefined;
 
   const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -408,14 +500,18 @@ export function UsageLane({
               fill={`url(#${id}-held)`}
               fillOpacity="0.35"
             />
-            <text
-              x={nowX + 6}
-              y={bottom - 6}
-              {...haloProps}
-              className={clsx('stroke-raised text-micro tracking-caps uppercase', paused ? 'fill-warn' : 'fill-danger')}
-            >
-              {paused ? 'paused · holds' : `blocked ${formatShort(heldTo - now)} · holds`}
-            </text>
+            {heldPlaced && (
+              <text
+                x={heldPlaced.x}
+                y={heldPlaced.y}
+                textAnchor={heldPlaced.textAnchor}
+                opacity={shown(heldPlaced)}
+                {...haloProps}
+                className={clsx('stroke-raised text-micro uppercase', paused ? 'fill-warn' : 'fill-danger')}
+              >
+                {heldText}
+              </text>
+            )}
           </g>
         )}
 
@@ -484,15 +580,18 @@ export function UsageLane({
               strokeWidth="1.5"
               className="stroke-danger"
             />
-            <text
-              x={scale.x(projection.spentAt) - 4}
-              y={TOP - 5}
-              textAnchor="end"
-              {...haloProps}
-              className="fill-danger stroke-raised text-micro font-semibold"
-            >
-              ■ out {formatShort(projection.spentAt - now)}
-            </text>
+            {runOutPlaced && (
+              <text
+                x={runOutPlaced.x}
+                y={runOutPlaced.y}
+                textAnchor={runOutPlaced.textAnchor}
+                opacity={shown(runOutPlaced)}
+                {...haloProps}
+                className="fill-danger stroke-raised text-micro font-semibold"
+              >
+                {runOutLabel?.text}
+              </text>
+            )}
           </g>
         )}
         {resetsAt !== undefined && resetsAt > now && (
@@ -507,24 +606,18 @@ export function UsageLane({
                   strokeWidth="1.5"
                   className="stroke-foreground"
                 />
-                <text
-                  {...beside(scale.x(resetsAt), `${mainTag} ↻ ${formatShort(resetsAt - now)}`, width)}
-                  y={TOP - 5}
-                  {...haloProps}
-                  className="fill-foreground stroke-raised text-micro"
-                >
-                  {mainTag} ↻ {formatShort(resetsAt - now)}
-                </text>
               </>
-            ) : (
+            ) : null}
+            {resetPlaced && (
               <text
-                x={width - 4}
-                y={TOP - 5}
-                textAnchor="end"
+                x={resetPlaced.x}
+                y={resetPlaced.y}
+                textAnchor={resetPlaced.textAnchor}
+                opacity={shown(resetPlaced)}
                 {...haloProps}
-                className="fill-muted stroke-raised text-micro"
+                className={clsx('stroke-raised text-micro', resetsAt <= span.end ? 'fill-foreground' : 'fill-muted')}
               >
-                {mainTag} ↻ in {formatShort(resetsAt - now)} →
+                {resetText}
               </text>
             )}
           </g>
@@ -540,15 +633,18 @@ export function UsageLane({
               strokeDasharray="2 2"
               className="stroke-warn"
             />
-            <text
-              x={scale.x(lapsingAt) - 4}
-              y={bottom - 6}
-              textAnchor="end"
-              {...haloProps}
-              className="fill-warn stroke-raised text-micro"
-            >
-              ▲ spend {outlook.lapsing} in {formatShort(lapsingAt - now)}
-            </text>
+            {lapsingPlaced && (
+              <text
+                x={lapsingPlaced.x}
+                y={lapsingPlaced.y}
+                textAnchor={lapsingPlaced.textAnchor}
+                opacity={shown(lapsingPlaced)}
+                {...haloProps}
+                className="fill-warn stroke-raised text-micro"
+              >
+                {lapsingText}
+              </text>
+            )}
           </g>
         )}
 
@@ -613,44 +709,38 @@ export function UsageLane({
               className="stroke-border-strong"
             />
             {reading !== undefined && (
-              <>
-                <circle
-                  cx={scale.x(cursorIn)}
-                  cy={scale.y(reading)}
-                  r="3.5"
-                  strokeWidth="2"
-                  className={clsx('stroke-surface', tone.fill)}
+              <circle
+                cx={scale.x(cursorIn)}
+                cy={scale.y(reading)}
+                r="3.5"
+                strokeWidth="2"
+                className={clsx('stroke-surface', tone.fill)}
+              />
+            )}
+            {/* One readout, on a pill of the surface so no line passes through its words. */}
+            {readout && (
+              <g data-testid="readout">
+                <rect
+                  x={readout.left}
+                  y={readout.top}
+                  width={readout.right - readout.left}
+                  height={READOUT_HEIGHT}
+                  rx="3"
+                  strokeWidth="1"
+                  className="fill-surface stroke-border-strong"
                 />
                 <text
-                  {...beside(scale.x(cursorIn), `${formatPercent(reading)} forecast`, width, {
-                    gap: 8,
-                    char: CAPTION_CHAR,
-                  })}
-                  y={Math.max(TOP + 6, scale.y(reading) - 8)}
-                  {...haloProps}
-                  className={clsx(
-                    'fill-foreground text-caption font-semibold tabular-nums',
-                    cursorIn > now ? 'stroke-raised' : 'stroke-surface'
-                  )}
+                  x={readout.left + READOUT_PAD}
+                  y={readout.top + READOUT_HEIGHT / 2}
+                  dominantBaseline="central"
+                  className="fill-muted text-micro tabular-nums"
                 >
-                  {formatPercent(reading)}
-                  {cursorIn > now ? ' forecast' : ''}
+                  {main && <tspan className="fill-foreground font-semibold">{main}</tspan>}
+                  {strips.length > 0 && `${main ? ' · ' : ''}${strips.join(' · ')}`}
                 </text>
-              </>
+              </g>
             )}
           </g>
-        )}
-
-        {cursorIn !== undefined && stripReading && (
-          <text
-            data-testid="strip-reading"
-            {...behind(scale.x(cursorIn), stripReading, { gap: 8 })}
-            y={bottom - STEP}
-            {...haloProps}
-            className={clsx('fill-muted text-micro tabular-nums', cursorIn > now ? 'stroke-raised' : 'stroke-surface')}
-          >
-            {stripReading}
-          </text>
         )}
 
         {/* The whole lane is the hover target: the pointer finds a moment, never a line. */}

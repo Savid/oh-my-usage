@@ -70,13 +70,13 @@ describe('AccountRow', () => {
       '7 Day Fable: 92% used, near its limit, resets in 21h',
     ]);
     // Its name and share are read where the pointer is.
-    expect(screen.queryByTestId('strip-reading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('readout')).not.toBeInTheDocument();
   });
 
   it('reads the strips where the pointer is', () => {
     render(<AccountRow {...base} account={seatFixture} cursor={NOW_MS - 6 * 3_600_000} />);
 
-    expect(screen.getByTestId('strip-reading')).toHaveTextContent(/^Fable \d+%$/);
+    expect(screen.getByTestId('readout')).toHaveTextContent(/^\d+% · Fable \d+%$/);
   });
 
   it('hatches a spent window, and says when it resets', () => {

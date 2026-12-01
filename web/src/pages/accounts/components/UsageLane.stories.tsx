@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, fn, waitFor } from 'storybook/test';
+import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { Account, UsageTrend } from '@/api';
 import {
   keyFixture,
@@ -146,18 +146,78 @@ export const Cursor: Story = {
 
 export const CursorOnForecast: Story = {
   args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 12 * HOUR },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('cursor')).toHaveTextContent('74% forecast');
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByTestId('readout')).toHaveTextContent(/^74% forecast/);
+    await expectClearReadout(canvasElement);
+  },
+};
+
+/**
+ * The readout and the lane's own words never land on each other or run out
+ * of the lane: measured in the browser, every word still shown is clear of
+ * the readout, the readout is inside the lane and off the point it reads.
+ */
+async function expectClearReadout(canvasElement: HTMLElement): Promise<void> {
+  const lane = canvasElement.querySelector<SVGSVGElement>('[data-testid="lane"]')!;
+  const view = lane.viewBox.baseVal;
+  const card = lane.querySelector<SVGRectElement>('[data-testid="readout"] rect')!.getBBox();
+  const inside = card.x >= 0 && card.y >= 0 && card.x + card.width <= view.width && card.y + card.height <= view.height;
+  await expect(inside).toBe(true);
+
+  const hits = (box: DOMRect): boolean =>
+    box.x < card.x + card.width &&
+    card.x < box.x + box.width &&
+    box.y < card.y + card.height &&
+    card.y < box.y + box.height;
+
+  for (const text of lane.querySelectorAll<SVGTextElement>('text')) {
+    if (text.closest('[data-testid="readout"]') || text.getAttribute('opacity') === '0') continue;
+    await expect(hits(text.getBBox()), `"${text.textContent}" under the readout`).toBe(false);
+  }
+
+  const dot = lane.querySelector<SVGCircleElement>('[data-testid="cursor"] circle');
+  if (dot) await expect(hits(dot.getBBox()), 'the point read under the readout').toBe(false);
+}
+
+/** Over a run-out and its reset: the readout keeps clear of both markers' words. */
+export const CursorOnRunOut: Story = {
+  args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 25 * HOUR },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByTestId('readout')).toHaveTextContent(/^100% forecast/);
+    await expectClearReadout(canvasElement);
+  },
+};
+
+/** Just past now on a paused seat: the readout and the held words do not pile up. */
+export const CursorOnPaused: Story = {
+  args: { account: pausedSeatFixture, paused: true, cursor: NOW_MS + HOUR },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByTestId('readout')).toHaveTextContent(/forecast/);
+    await expectClearReadout(canvasElement);
+  },
+};
+
+/** At the lane's end, on a narrow lane: the readout flips left and stays inside. */
+export const CursorAtTheEnd: Story = {
+  args: { account: climbing, trends: climbingTrends, cursor: NOW_MS + 4 * DAY - HOUR },
+  decorators: [
+    Story => (
+      <div className="w-80">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await expectClearReadout(canvasElement);
   },
 };
 
 export const PointingInteraction: Story = {
   play: async ({ args, canvas }) => {
     const target = canvas.getByTestId('lane').querySelector('rect[pointer-events="all"]')!;
-    const box = target.getBoundingClientRect();
-    fireEvent.pointerMove(target, { clientX: box.left + box.width / 2, clientY: box.top + 10 });
+    await userEvent.hover(target);
     await waitFor(() => expect(args.onCursor).toHaveBeenCalledWith(expect.any(Number)));
-    fireEvent.pointerLeave(target);
-    await expect(args.onCursor).toHaveBeenLastCalledWith(undefined);
+    await userEvent.unhover(target);
+    await waitFor(() => expect(args.onCursor).toHaveBeenLastCalledWith(undefined));
   },
 };
