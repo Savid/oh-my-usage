@@ -19,7 +19,7 @@ const meta = {
   args: {
     account: seatFixture,
     trends: trendsFixture.trends,
-    start: NOW_MS - 7 * 24 * 3_600_000,
+    span: { start: NOW_MS - 7 * 24 * 3_600_000, end: NOW_MS + 3 * 24 * 3_600_000 },
     now: NOW_MS,
     controls: true,
   },
@@ -124,6 +124,7 @@ export const NothingRecorded: Story = {
   args: { trends: [] },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('article')).toHaveAttribute('data-chart', 'level');
+    await expect(canvas.getByTestId('lane')).toHaveTextContent('Nothing recorded yet');
   },
 };
 

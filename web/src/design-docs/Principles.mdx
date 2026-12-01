@@ -8,7 +8,8 @@ import * as Stories from './Principles.stories';
 oh-my-usage is read at a glance, many times a day, by someone deciding where the next piece of work can go. Every
 screen is judged by how fast it answers, in this order:
 
-1. **How much is used?** Each account's main window, the one it lives on: one big figure, drawn over its week.
+1. **How much is used?** Each account's main window, the one it lives on: one big figure, beside its lane on a
+   timeline every row shares: its week behind now, where it is heading ahead.
 2. **Can it take work right now?** Active, paused or blocked, and its short window (Claude's 5-hour session).
 3. **Is trouble here?** Only when it is: a window near its limit `▲`, one spent `■`, a saved reset about to lapse. No
    news is no news.
@@ -22,14 +23,18 @@ Anything else (other windows, price, saved resets, burn rate) is there for a sec
 **The biggest thing is the most important thing.** One display-size figure per account: the used share of its main
 window. Nothing else on the row competes with it.
 
-**The history is the row.** An account's week is drawn the full height of its row in its provider's colour, ending in
-a dot at now. On a wide screen it fades in where the words end and runs to the row's end, so nothing written sits on
-it and its start lines up from row to row. On a narrow one it is a strip along the row's foot, end to end and under
-the words, the main window's line alone: a sparkline under the figure, never a picture behind the words. A chart in a
-small box is a chart nobody reads.
+**The row is a lane on one timeline.** Every row draws its main window on the same time axis, named once over the
+lanes: from the start of the history, through a bold line at now, to just past the furthest reset (a day to a week
+ahead). Left of now is what was recorded, a line over a glow in the provider's colour on a scale of nothing to all of
+the window, so a climb looks like a climb. Right of now, on a ground a step up, is the forecast: dashed at the pace it
+has been filling, level while it is paused or blocked (hatched, with the word), up to 100% where it would run out, and
+down to nothing at its reset, a line with its countdown (`↻ 21h`). A reset beyond the edge is pointed at from it
+(`↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, and the axis names the moment.
+An account with no usage window draws its provider's requests an hour through the gateway instead of an empty row.
+On a narrow screen the lane runs under the gutter, the whole row wide, on the same axis.
 
 **A narrow row says less.** On a phone the figure is a size smaller, the place the gateway picks it comes without the
-reason, and the chart is a strip along the row's foot.
+reason, and the lane runs under the words.
 
 **One account, one row.** At every width, each account is a single line of the page, and figures sit in the same place
 from row to row so a column can be scanned. On a narrow screen a row's parts stack; rows never become cards in a
@@ -45,16 +50,19 @@ what the layout already says, no decoration that carries nothing. Fill the width
 
 **Secondary waits for a second look.** Under the name a row says one line: the main window and when it resets, the
 other windows in use (`5h 22%`, marked when in trouble), and only when there is trouble, a saved reset to spend or old
-usage. Who it is beyond its name, its saved resets and its pace are on hover over the name, and on its page. The chart
-draws the main window alone, a line and its glow, uncut to the row's end: nothing is written over it.
+usage. Who it is beyond its name, its saved resets and its pace are on hover over the name, and on its page. In the
+lane, the other windows in use are thin strips along its foot, each stretch as deep as it was used (red where spent),
+named with their share at now; nothing is written over the main window's line but the moment the pointer reads.
 
-**Controls wait to be wanted.** With a broker, a small round button over the end of the chart pauses an account. With
-a mouse it shows only when the row is pointed at (or reached with the keyboard), so the chart runs clear; on a touch
-screen it is always there. A paused account keeps its button lit, a triangle to resume. It turns at once, and back if
+**Controls wait to be wanted.** With a broker, a small round button at the end of the gutter, beside the name, pauses
+an account. With a mouse it shows only when the row is pointed at (or reached with the keyboard); on a touch screen it
+is always there. A paused account keeps its button lit, a triangle to resume. It turns at once, and back if
 the broker refuses. Taking work is the normal state and says nothing; paused or blocked is a word beside the name.
 
 **Alarm only on trouble.** Colour and marks (`▲` near the limit, `■` spent) appear only when something needs a person.
-No forecasts: where usage is heading is the pace beside the reset, not an alarm. A calm fleet looks calm.
+The forecast is drawn, not shouted: a quiet dashed line in the provider's colour. Only a run-out before the reset turns
+red: flagged where it happens (`■ out 13h`) and the dead time after it, until the reset, hatched. A saved reset about
+to lapse is a dotted amber line at its deadline. A calm fleet looks calm.
 
 **A saved reset is spent or lost.** One that expires before the window it clears resets on its own has no later window
 to be spent in: that is trouble, so it joins the line under the name in the warning colour, `▲ spend 1 in 2d`, the
@@ -84,7 +92,9 @@ moves: it glides left as each reading comes in, its figure rolls, and its newest
 fresh. Stale, it says so in a word; with reduced motion it holds still.
 
 Under the band the accounts sit in one card, headed the same way: what they are, how many, and the order they are in,
-on a segmented control whose thumb slides to the choice; the band's hairline runs along its top, quieter.
+on a segmented control whose thumb slides to the choice; the band's hairline runs along its top, quieter. Under its
+head, the timeline's axis over the lanes: each day after its midnight, `NOW` in a pill with what is recorded to its left
+and what is forecast to its right, and over the gutter a key to the lanes' marks.
 
 There is no bar of pages and no line of fleet totals: the rows say it. A stream that is down is named beside the mark,
 wherever it is.

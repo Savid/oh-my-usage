@@ -1,0 +1,605 @@
+import { useId, type JSX, type PointerEvent } from 'react';
+import clsx from 'clsx';
+import type { Limit, TrafficSeries, UsageTrend } from '@/api';
+import { limitSeverity, limitTag, primaryLimit, providerName, resetOutlook, shortLimitLabel } from '@/lib/accounts';
+import { viewAccount } from '@/lib/fleet';
+import { formatCount, formatPercent, formatShort } from '@/lib/format';
+import { providerTone, type ProviderTone } from '@/lib/providerTones';
+import type { SparkPoint } from '@/lib/sparkline';
+import { midnights, projectWindow, valueAlong, type Projection, type Span } from '@/lib/timeline';
+import { useElementSize } from '@/pages/accounts/hooks/useElementSize';
+import type { UsageLaneProps } from './UsageLane.types';
+
+/** Room above the plot for the words that mark a moment: a reset, a run-out. */
+const TOP = 16;
+/** Room under the plot. */
+const FOOT = 4;
+/** Each other window's strip: its height and the room it takes. */
+const STRIP = 4;
+const STRIP_PITCH = 12;
+/** At most this many other windows get a strip; the rest are in words beside the figure. */
+const MAX_STRIPS = 2;
+/** A character of the small type and of the caption type, to tell whether words fit. */
+const MICRO_CHAR = 6.7;
+const CAPTION_CHAR = 7.3;
+
+/** Words beside a mark at `x`: to its right, or to its left when they would run off the lane. */
+function beside(
+  x: number,
+  text: string,
+  width: number,
+  { gap = 4, char = MICRO_CHAR }: { gap?: number; char?: number } = {}
+): { x: number; textAnchor: 'start' | 'end' } {
+  return x + gap + text.length * char > width ? { x: x - gap, textAnchor: 'end' } : { x: x + gap, textAnchor: 'start' };
+}
+
+interface Scale {
+  x: (time: number) => number;
+  y: (used: number) => number;
+  /** The time at a distance across the lane. */
+  at: (x: number) => number;
+}
+
+function scaleFor(span: Span, width: number, top: number, bottom: number): Scale {
+  const length = Math.max(1, span.end - span.start);
+  return {
+    x: time => (Math.min(Math.max(time - span.start, 0), length) / length) * width,
+    // A window run over stops at the top; the figure beside it says how far.
+    y: used => bottom - Math.min(1, Math.max(0, used)) * (bottom - top),
+    at: x => span.start + (x / width) * length,
+  };
+}
+
+function linePath(points: readonly SparkPoint[], { x, y }: Scale): string {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${x(point.time).toFixed(1)} ${y(point.value).toFixed(1)}`)
+    .join(' ');
+}
+
+function areaPath(points: readonly SparkPoint[], scale: Scale, floor: number): string {
+  const first = points[0];
+  const last = points.at(-1);
+  if (!first || !last) return '';
+  return `${linePath(points, scale)} L${scale.x(last.time).toFixed(1)} ${floor} L${scale.x(first.time).toFixed(1)} ${floor} Z`;
+}
+
+/** A limit's recorded usage inside the span, up to now, ending at where it stands now. */
+function recorded(
+  trends: readonly UsageTrend[],
+  accountId: string,
+  limit: Limit,
+  span: Span,
+  now: number
+): SparkPoint[] {
+  const points = (trends.find(trend => trend.accountId === accountId && trend.limitId === limit.id)?.points ?? [])
+    .map(point => ({ time: Date.parse(point.at), value: point.usedFraction }))
+    .filter(point => point.time >= span.start && point.time < now);
+  if (points.length === 0 || limit.usedFraction === undefined) return points;
+  return [...points, { time: now, value: limit.usedFraction }];
+}
+
+/** A window's tag without the length the main window already says: `Fable`, not `7d Fable`. */
+function shortTag(limit: Limit, primary: Limit | undefined): string {
+  const tag = limitTag(limit);
+  const length = primary ? limitTag(primary).split(' ')[0] : undefined;
+  return length && tag.startsWith(`${length} `) ? tag.slice(length.length + 1) : tag;
+}
+
+/** Text with a halo of the lane's ground, so a line passing behind it never strikes it through. */
+const haloProps = { strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' } as const;
+
+/** What a window is heading for, in a sentence for a screen reader. */
+function said(limit: Limit, projection: Projection, paused: boolean, now: number): string {
+  const name = shortLimitLabel(limit);
+  if ((limit.usedFraction ?? 0) >= 1) return `${name} is spent until it resets.`;
+  if (paused) return `${name}: paused, so it holds at ${formatPercent(limit.usedFraction ?? 0)}.`;
+  if (projection.spentAt !== undefined) {
+    const reset =
+      projection.resetAt === undefined
+        ? ''
+        : `, ${formatShort(projection.resetAt - projection.spentAt)} before it resets`;
+    return `${name}: at this pace it runs out in ${formatShort(projection.spentAt - now)}${reset}.`;
+  }
+  const reset = projection.points.findIndex(point => point.time === projection.resetAt && point.value === 0);
+  const before = reset > 0 ? projection.points[reset - 1]?.value : undefined;
+  if (projection.resetAt !== undefined && before !== undefined) {
+    return `${name}: at this pace it reaches ${formatPercent(before)} by its reset in ${formatShort(projection.resetAt - now)}.`;
+  }
+  return `${name}: at this pace it stays clear of its limit.`;
+}
+
+/** Another window as a thin strip under the lane: each stretch as deep as it was used. */
+function Strip({
+  limit,
+  tag,
+  points,
+  row,
+  scale,
+  now,
+  span,
+  tone,
+  cursor,
+}: {
+  limit: Limit;
+  /** Its name in a few letters. */
+  tag: string;
+  points: readonly SparkPoint[];
+  row: number;
+  scale: Scale;
+  now: number;
+  span: Span;
+  tone: ProviderTone;
+  cursor?: number;
+}): JSX.Element {
+  const used = limit.usedFraction ?? 0;
+  const spent = limitSeverity(limit) === 'danger';
+  const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
+  const until = Math.min(resetsAt ?? span.end, span.end);
+  const nowX = scale.x(now);
+  const label = `${tag} ${formatPercent(used)}`;
+  const at = cursor !== undefined && cursor <= now ? valueAlong(points, cursor) : undefined;
+
+  return (
+    <g data-strip={limit.id}>
+      <rect x={0} y={row} width={nowX} height={STRIP} rx={STRIP / 2} className={tone.track} />
+      {points.slice(0, -1).map((point, index) => {
+        const next = points[index + 1]!;
+        const from = scale.x(point.time);
+        const width = scale.x(next.time) - from;
+        if (width <= 0 || point.value <= 0) return null;
+        return (
+          <rect
+            key={point.time}
+            x={from}
+            y={row}
+            width={width + 0.5}
+            height={STRIP}
+            fillOpacity={point.value >= 1 ? 1 : Math.max(0.15, point.value)}
+            className={point.value >= 1 ? 'fill-danger' : tone.fill}
+          />
+        );
+      })}
+      {/* Ahead: where it stands now, faint, until it resets; then a tick. */}
+      {until > now && (
+        <rect
+          x={nowX}
+          y={row}
+          width={scale.x(until) - nowX}
+          height={STRIP}
+          fillOpacity={spent ? 0.6 : Math.max(0.12, used * 0.45)}
+          className={spent ? 'fill-danger' : tone.fill}
+        />
+      )}
+      {resetsAt !== undefined && resetsAt <= span.end && resetsAt > now && (
+        <line
+          x1={scale.x(resetsAt)}
+          x2={scale.x(resetsAt)}
+          y1={row - 2}
+          y2={row + STRIP + 2}
+          strokeWidth="1.5"
+          className="stroke-muted"
+        />
+      )}
+      <text
+        x={nowX + 8}
+        y={row + STRIP / 2}
+        dominantBaseline="central"
+        {...haloProps}
+        className={clsx('stroke-raised text-micro', spent ? 'fill-danger' : 'fill-muted')}
+      >
+        {spent ? `■ ${label}` : label}
+      </text>
+      {at !== undefined && cursor !== undefined && (
+        <text
+          x={scale.x(cursor) - 6}
+          y={row + STRIP / 2}
+          dominantBaseline="central"
+          textAnchor="end"
+          {...haloProps}
+          className="fill-foreground stroke-surface text-micro tabular-nums"
+        >
+          {formatPercent(at)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** A provider's requests an hour through the gateway, for an account that reports no window. */
+function trafficBars(
+  traffic: TrafficSeries | undefined,
+  provider: string,
+  span: Span,
+  now: number
+): { time: number; end: number; requests: number }[] {
+  const series = traffic?.providers.find(entry => entry.provider === provider);
+  if (!traffic || !series) return [];
+  const start = Date.parse(traffic.start);
+  const step = traffic.stepSeconds * 1000;
+  return series.requests
+    .map((requests, index) => ({ time: start + index * step, end: start + (index + 1) * step, requests }))
+    .filter(bar => bar.requests > 0 && bar.end > span.start && bar.time < now);
+}
+
+/**
+ * One account's lane on the shared timeline. On the left of now, what its
+ * main window used, a line over its glow on a scale of nothing to all of
+ * it; at now a bold line; on the right, the forecast: dashed at its pace,
+ * level while paused or blocked (hatched), to 100% where it would run out
+ * (flagged, the dead time after it hatched in red) and down to nothing at
+ * its reset. Its other windows are strips along the foot, each stretch as
+ * deep as it was used. An account with no window draws its provider's
+ * traffic instead. Pointing anywhere reads every lane at that moment.
+ */
+export function UsageLane({
+  account,
+  trends,
+  span,
+  now,
+  paused,
+  cursor,
+  onCursor,
+  traffic,
+}: UsageLaneProps): JSX.Element {
+  const id = useId();
+  const [box, { width, height }] = useElementSize<HTMLDivElement>({ width: 960, height: 96 });
+  const tone = providerTone(account.provider);
+  const view = viewAccount(account, trends, now);
+  const primary = primaryLimit(account.limits);
+  const used = primary?.usedFraction;
+
+  const others = view.limits
+    .map(entry => entry.limit)
+    .filter(limit => limit !== primary && limit.usedFraction !== undefined)
+    .slice(0, MAX_STRIPS);
+  const bottom = height - FOOT - others.length * STRIP_PITCH;
+  const scale = scaleFor(span, width, TOP, bottom);
+  const nowX = scale.x(now);
+
+  const past = primary ? recorded(trends, account.id, primary, span, now) : [];
+  const blockedUntil = account.blockedUntil === undefined ? undefined : Date.parse(account.blockedUntil);
+  const heldUntil = paused ? Infinity : blockedUntil !== undefined && blockedUntil > now ? blockedUntil : undefined;
+  const resetsAt = primary?.resetsAt === undefined ? undefined : Date.parse(primary.resetsAt);
+  const projection =
+    primary && used !== undefined
+      ? projectWindow({
+          used,
+          now,
+          end: span.end,
+          perHour: view.limits[0]?.forecast.pace?.perHour,
+          resetsAt,
+          heldUntil,
+        })
+      : undefined;
+  const spent = used !== undefined && used >= 1;
+  const deadFrom = spent ? now : projection?.spentAt;
+  const deadTo = Math.min(resetsAt ?? span.end, span.end);
+  const heldTo = paused ? span.end : projection?.heldUntil;
+  const lapsingAt = resetOutlook(account, now).lapsingAt;
+  const bars = primary ? [] : trafficBars(traffic, account.provider, span, now);
+  const most = Math.max(1, ...bars.map(bar => bar.requests));
+  const day = bars.filter(bar => bar.time >= now - 86_400_000).reduce((total, bar) => total + bar.requests, 0);
+
+  const cursorIn = cursor !== undefined && cursor >= span.start && cursor <= span.end ? cursor : undefined;
+  const reading =
+    cursorIn === undefined
+      ? undefined
+      : cursorIn <= now
+        ? valueAlong(past, cursorIn)
+        : projection
+          ? valueAlong(projection.points, cursorIn)
+          : undefined;
+
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0) return;
+    onCursor?.(scale.at(((event.clientX - rect.left) / rect.width) * width));
+  };
+
+  const hatch = (key: string, className: string): JSX.Element => (
+    <pattern id={`${id}-${key}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="6" strokeWidth="2" className={className} />
+    </pattern>
+  );
+
+  return (
+    <div ref={box} className="relative size-full min-h-20 lg:min-h-24">
+      {primary && projection && <p className="sr-only">{said(primary, projection, paused, now)}</p>}
+      <svg
+        aria-hidden="true"
+        data-testid="lane"
+        viewBox={`0 0 ${width} ${height}`}
+        className="absolute inset-0 block size-full touch-pan-y overflow-visible"
+      >
+        <defs>
+          <linearGradient id={`${id}-glow`} x1="0" y1="0" x2="0" y2="1" className={tone.glow}>
+            <stop offset="0" stopColor="currentColor" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0.15" />
+          </linearGradient>
+          {hatch('held', paused ? 'stroke-warn' : 'stroke-danger')}
+          {hatch('dead', 'stroke-danger')}
+        </defs>
+
+        {/* The forecast side sits on a ground a step up from the record. */}
+        <rect x={nowX} y={0} width={Math.max(0, width - nowX)} height={height} className="fill-raised" />
+
+        {midnights(span.start, span.end).map(midnight => (
+          <line
+            key={midnight}
+            x1={scale.x(midnight)}
+            x2={scale.x(midnight)}
+            y1={0}
+            y2={height}
+            strokeWidth="1"
+            strokeDasharray="2 4"
+            className="stroke-border"
+          />
+        ))}
+
+        {(primary || bars.length === 0) && (
+          <>
+            <line x1={0} x2={width} y1={scale.y(1)} y2={scale.y(1)} strokeDasharray="4 4" className="stroke-border" />
+            <line x1={0} x2={width} y1={scale.y(0)} y2={scale.y(0)} className="stroke-border" />
+          </>
+        )}
+
+        {/* Held: paused or blocked, nothing used until it lifts. */}
+        {heldTo !== undefined && heldTo > now && (
+          <g data-testid="held">
+            <rect
+              x={nowX}
+              y={TOP}
+              width={scale.x(heldTo) - nowX}
+              height={bottom - TOP}
+              fill={`url(#${id}-held)`}
+              fillOpacity="0.35"
+            />
+            <text
+              x={nowX + 6}
+              y={bottom - 6}
+              {...haloProps}
+              className={clsx('stroke-raised text-micro tracking-caps uppercase', paused ? 'fill-warn' : 'fill-danger')}
+            >
+              {paused ? 'paused · holds' : `blocked ${formatShort(heldTo - now)} · holds`}
+            </text>
+          </g>
+        )}
+
+        {/* Spent: from when it runs out (or now) until it resets, the account is dead weight. */}
+        {deadFrom !== undefined && deadTo > deadFrom && (
+          <rect
+            data-testid="dead"
+            x={scale.x(deadFrom)}
+            y={TOP}
+            width={scale.x(deadTo) - scale.x(deadFrom)}
+            height={bottom - TOP}
+            fill={`url(#${id}-dead)`}
+            fillOpacity="0.4"
+          />
+        )}
+
+        {past.length > 1 && (
+          <>
+            <path d={areaPath(past, scale, bottom)} fill={`url(#${id}-glow)`} />
+            <path
+              d={linePath(past, scale)}
+              fill="none"
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+              className={tone.line}
+            />
+          </>
+        )}
+
+        {projection && projection.points.length > 1 && (
+          <path
+            data-testid="forecast"
+            d={linePath(projection.points, scale)}
+            fill="none"
+            strokeWidth="1.75"
+            strokeDasharray="5 4"
+            strokeLinejoin="round"
+            className={tone.line}
+          />
+        )}
+
+        {bars.map(bar => {
+          const x = scale.x(bar.time);
+          const barHeight = Math.max(1, (bar.requests / most) * (bottom - TOP));
+          return (
+            <rect
+              key={bar.time}
+              x={x}
+              y={bottom - barHeight}
+              width={Math.max(1, scale.x(bar.end) - x - 0.5)}
+              height={barHeight}
+              className={tone.fill}
+              fillOpacity="0.7"
+            />
+          );
+        })}
+
+        {/* The run-out, flagged in words to its left; the reset, a line with its countdown to its right. */}
+        {projection?.spentAt !== undefined && (
+          <g data-testid="runout">
+            <line
+              x1={scale.x(projection.spentAt)}
+              x2={scale.x(projection.spentAt)}
+              y1={TOP - 4}
+              y2={bottom}
+              strokeWidth="1.5"
+              className="stroke-danger"
+            />
+            <text
+              x={scale.x(projection.spentAt) - 4}
+              y={TOP - 5}
+              textAnchor="end"
+              {...haloProps}
+              className="fill-danger stroke-raised text-micro font-semibold"
+            >
+              ■ out {formatShort(projection.spentAt - now)}
+            </text>
+          </g>
+        )}
+        {resetsAt !== undefined && resetsAt > now && (
+          <g data-testid="reset">
+            {resetsAt <= span.end ? (
+              <>
+                <line
+                  x1={scale.x(resetsAt)}
+                  x2={scale.x(resetsAt)}
+                  y1={TOP - 4}
+                  y2={bottom}
+                  strokeWidth="1.5"
+                  className="stroke-foreground"
+                />
+                <text
+                  {...beside(scale.x(resetsAt), `↻ ${formatShort(resetsAt - now)}`, width)}
+                  y={TOP - 5}
+                  {...haloProps}
+                  className="fill-foreground stroke-raised text-micro"
+                >
+                  ↻ {formatShort(resetsAt - now)}
+                </text>
+              </>
+            ) : (
+              <text
+                x={width - 4}
+                y={TOP - 5}
+                textAnchor="end"
+                {...haloProps}
+                className="fill-muted stroke-raised text-micro"
+              >
+                ↻ in {formatShort(resetsAt - now)} →
+              </text>
+            )}
+          </g>
+        )}
+        {lapsingAt !== undefined && lapsingAt <= span.end && (
+          <g data-testid="lapsing">
+            <line
+              x1={scale.x(lapsingAt)}
+              x2={scale.x(lapsingAt)}
+              y1={TOP - 4}
+              y2={bottom}
+              strokeWidth="1.5"
+              strokeDasharray="2 2"
+              className="stroke-warn"
+            />
+            <text
+              x={scale.x(lapsingAt) - 4}
+              y={bottom - 6}
+              textAnchor="end"
+              {...haloProps}
+              className="fill-warn stroke-raised text-micro"
+            >
+              ▲ saved reset lapses
+            </text>
+          </g>
+        )}
+
+        {others.map((limit, index) => (
+          <Strip
+            key={limit.id}
+            limit={limit}
+            tag={shortTag(limit, primary)}
+            points={recorded(trends, account.id, limit, span, now)}
+            row={bottom + 6 + index * STRIP_PITCH}
+            scale={scale}
+            now={now}
+            span={span}
+            tone={tone}
+            cursor={cursorIn}
+          />
+        ))}
+
+        {!primary &&
+          (bars.length > 0 ? (
+            <text x={6} y={TOP - 4} {...haloProps} className="fill-muted stroke-surface text-micro">
+              {nowX > 480
+                ? `No usage window · ${providerName(account.provider)} requests an hour through the gateway · ${formatCount(day)} in 24h`
+                : `Requests an hour · ${formatCount(day)} in 24h`}
+            </text>
+          ) : (
+            <text
+              x={nowX - 8}
+              y={(TOP + bottom) / 2}
+              textAnchor="end"
+              dominantBaseline="central"
+              className="fill-muted text-micro"
+            >
+              No usage window reported
+            </text>
+          ))}
+        {primary && past.length < 2 && (
+          <text
+            x={nowX - 8}
+            y={(TOP + bottom) / 2}
+            textAnchor="end"
+            dominantBaseline="central"
+            className="fill-muted text-micro"
+          >
+            Nothing recorded yet
+          </text>
+        )}
+
+        {/* Now: a bold line through every lane, and the dot where the record ends. */}
+        <line x1={nowX} x2={nowX} y1={0} y2={height} strokeWidth="2" className="stroke-foreground" />
+        {used !== undefined && (
+          <circle cx={nowX} cy={scale.y(used)} r="4.5" strokeWidth="2" className={clsx('stroke-surface', tone.fill)} />
+        )}
+
+        {cursorIn !== undefined && (
+          <g data-testid="cursor">
+            <line
+              x1={scale.x(cursorIn)}
+              x2={scale.x(cursorIn)}
+              y1={0}
+              y2={height}
+              strokeWidth="1"
+              className="stroke-border-strong"
+            />
+            {reading !== undefined && (
+              <>
+                <circle
+                  cx={scale.x(cursorIn)}
+                  cy={scale.y(reading)}
+                  r="3.5"
+                  strokeWidth="2"
+                  className={clsx('stroke-surface', tone.fill)}
+                />
+                <text
+                  {...beside(scale.x(cursorIn), `${formatPercent(reading)} forecast`, width, {
+                    gap: 8,
+                    char: CAPTION_CHAR,
+                  })}
+                  y={Math.max(TOP + 6, scale.y(reading) - 8)}
+                  {...haloProps}
+                  className={clsx(
+                    'fill-foreground text-caption font-semibold tabular-nums',
+                    cursorIn > now ? 'stroke-raised' : 'stroke-surface'
+                  )}
+                >
+                  {formatPercent(reading)}
+                  {cursorIn > now ? ' forecast' : ''}
+                </text>
+              </>
+            )}
+          </g>
+        )}
+
+        {/* The whole lane is the hover target: the pointer finds a moment, never a line. */}
+        <rect
+          x={0}
+          y={0}
+          width={width}
+          height={height}
+          fill="none"
+          pointerEvents="all"
+          onPointerMove={onPointerMove}
+          onPointerLeave={() => onCursor?.(undefined)}
+        />
+      </svg>
+    </div>
+  );
+}

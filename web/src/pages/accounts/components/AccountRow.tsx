@@ -1,7 +1,7 @@
-import { useId, type JSX } from 'react';
+import type { JSX } from 'react';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
-import type { Account, Limit, TrendPoint } from '@/api';
+import type { Account, Limit } from '@/api';
 import { StatusBadge } from '@/components/Feedback/StatusBadge';
 import type { StatusTone } from '@/components/Feedback/StatusBadge/StatusBadge.types';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
@@ -16,18 +16,13 @@ import {
 } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
-import { providerTone } from '@/lib/providerTones';
-import { sparkPaths, type SparkPaths, type SparkPoint } from '@/lib/sparkline';
 import { usePause } from '@/pages/accounts/hooks/usePause';
 import type { AccountRowProps } from './AccountRow.types';
 import { PriorityPill } from './PriorityPill';
+import { UsageLane } from './UsageLane';
 
 /** Usage older than this is called out: the provider has not answered for a while. */
 const STALE_MS = 15 * 60_000;
-
-// The chart's own units; it stretches to the whole row.
-const WIDTH = 100;
-const HEIGHT = 40;
 
 const figureClasses: Record<LimitSeverity, string> = {
   normal: 'text-foreground',
@@ -113,41 +108,6 @@ function staleness(account: Account, now: number): string | undefined {
   return `usage ${formatShort(now - Date.parse(account.fetchedAt))} old`;
 }
 
-/**
- * The row's chart: how much of its main window the account had used over time.
- * With recorded usage it is a glow under a line, ending at the current value;
- * without, a level glow at the current value, which claims a level and no
- * history.
- */
-function chart(
-  points: readonly TrendPoint[],
-  used: number,
-  start: number,
-  now: number
-): SparkPaths & { level: boolean; from: number } {
-  const recorded: SparkPoint[] = points
-    .map(point => ({ time: Date.parse(point.at), value: point.usedFraction }))
-    .filter(point => point.time >= start && point.time <= now);
-
-  // The chart spans the row, so it begins where this account's history does:
-  // one recorded for less than the period would otherwise leave a gap.
-  const from = Math.max(start, recorded[0]?.time ?? start);
-  const drawn = sparkPaths([...recorded, { time: now, value: used }], from, now, WIDTH, HEIGHT);
-  if (recorded.length > 0 && drawn) return { ...drawn, level: false, from };
-
-  const flat = sparkPaths(
-    [
-      { time: 0, value: used },
-      { time: 1, value: used },
-    ],
-    0,
-    1,
-    WIDTH,
-    HEIGHT
-  );
-  return { line: '', area: flat?.area ?? '', end: flat?.end ?? { x: WIDTH, y: HEIGHT }, level: true, from };
-}
-
 function resetIn(limit: Limit, now: number): string | undefined {
   return limit.resetsAt ? formatShort(Date.parse(limit.resetsAt) - now) : undefined;
 }
@@ -204,9 +164,9 @@ function WindowLine({ window: other }: { window: OtherWindow }): JSX.Element {
 }
 
 /**
- * Pauses the account or resumes it: a small round button at the row's end.
- * With a mouse it shows when the row is pointed at, so the chart runs
- * clear; a paused account keeps it, lit, as a way back. It shows the change
+ * Pauses the account or resumes it: a small round button at the end of the
+ * row's gutter, beside the name. With a mouse it shows when the row is
+ * pointed at; a paused account keeps it, lit, as a way back. It shows the change
  * it makes: two bars to pause, a triangle to resume.
  */
 function PauseButton({
@@ -247,23 +207,29 @@ function PauseButton({
 }
 
 /**
- * One account as a band across the page, in three parts that never overlap.
- * On solid ground at the left: the big figure for its main usage window (the
- * one that resets last), who it is, when that window resets, and its other
- * windows as short lines. In the open middle (behind it all, on a narrow
- * screen): a chart of what it had used, in its provider's colour, running to
- * the row's end at now. Over that
- * end, with a broker: a small button to pause or resume it. Its state shows
- * only when it is not taking work.
+ * One account as a band across the page, in two parts. In the gutter on the
+ * left: the big figure for its main usage window (the one that resets last),
+ * who it is, when that window resets and its other windows in words, and
+ * with a broker a small button to pause or resume it. Then its lane on the
+ * timeline every row shares (`UsageLane`): what it used, now, and where it
+ * is heading. On a narrow screen the lane runs under the gutter, the whole
+ * row wide. Its state shows only when it is not taking work.
  */
-export function AccountRow({ account, trends, start, now, controls, priority }: AccountRowProps): JSX.Element {
-  const glowId = useId();
+export function AccountRow({
+  account,
+  trends,
+  span,
+  now,
+  controls,
+  priority,
+  cursor,
+  onCursor,
+  traffic,
+}: AccountRowProps): JSX.Element {
   const pause = usePause(account);
   const headingId = `account-${account.id}`;
   const { paused } = pause;
   const { tone: stateTone, label } = state({ ...account, paused }, now);
-  // The chart wears the provider's colour; the figure carries the state.
-  const tone = providerTone(account.provider);
   const old = staleness(account, now);
   const resets = savedResets(account, now);
 
@@ -283,14 +249,12 @@ export function AccountRow({ account, trends, start, now, controls, priority }: 
   ]
     .filter(Boolean)
     .join(' · ');
-  const drawn =
+  // Whether the lane has a record to draw for the main window, or only where it stands now.
+  const history =
     primary && used !== undefined
-      ? chart(
-          trends.find(trend => trend.accountId === account.id && trend.limitId === primary.id)?.points ?? [],
-          used,
-          start,
-          now
-        )
+      ? (trends
+          .find(trend => trend.accountId === account.id && trend.limitId === primary.id)
+          ?.points.some(point => Date.parse(point.at) >= span.start && Date.parse(point.at) <= now) ?? false)
       : undefined;
 
   const primaryTag = primary ? limitTag(primary) : undefined;
@@ -325,76 +289,12 @@ export function AccountRow({ account, trends, start, now, controls, priority }: 
     <article
       aria-labelledby={headingId}
       data-severity={severity}
-      data-chart={drawn ? (drawn.level ? 'level' : 'history') : 'none'}
-      className="group relative overflow-hidden"
+      data-chart={history === undefined ? 'none' : history ? 'history' : 'level'}
+      className="group relative flex flex-col lg:flex-row"
     >
-      {drawn && (
-        <>
-          {/* A glow under a line, deepest under the line and fading towards the foot of
-              the row. Its stops take the text colour, which is how a gradient wears a token.
-              On a wide screen it runs from where the words end to the row's end, behind nothing but
-              the pause; on a narrow one it is a strip along the row's foot, under the words. Either
-              way it is the main window's line alone. */}
-          <div
-            data-testid="history"
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-7 lg:top-0 lg:right-3 lg:left-134 lg:h-auto"
-          >
-            <svg
-              viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-              preserveAspectRatio="none"
-              className="block size-full overflow-visible"
-            >
-              <defs>
-                <linearGradient id={glowId} x1="0" y1="0" x2="0" y2="1" className={tone.glow}>
-                  <stop offset="0" stopColor="currentColor" />
-                  <stop offset="1" stopColor="currentColor" stopOpacity="0.2" />
-                </linearGradient>
-              </defs>
-              <path d={drawn.area} fill={`url(#${glowId})`} />
-              {drawn.line && (
-                <>
-                  <path
-                    d={drawn.line}
-                    fill="none"
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                    className={tone.line}
-                  />
-                  {/* Now: a line of no length with round ends, a dot the chart's stretch cannot squash. */}
-                  <line
-                    x1={drawn.end.x}
-                    x2={drawn.end.x}
-                    y1={drawn.end.y}
-                    y2={drawn.end.y}
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    vectorEffect="non-scaling-stroke"
-                    className={tone.line}
-                  />
-                </>
-              )}
-            </svg>
-          </div>
-          {/* The chart fades in from the ground at its start. */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-y-0 left-0 w-16 bg-linear-to-r from-surface to-transparent max-lg:hidden lg:left-134"
-          />
-        </>
-      )}
-
-      <div
-        className={clsx(
-          // Haloed in the ground, so a chart's line never strikes the words; on a narrow row they
-          // leave the foot to the chart's strip.
-          'relative flex flex-wrap items-start gap-x-3 gap-y-2 px-4 pt-3 text-shadow-halo lg:items-center lg:gap-x-6 lg:pb-3',
-          drawn ? 'pb-9 lg:min-h-20' : 'min-h-14 pb-3'
-        )}
-      >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 lg:w-136 lg:shrink-0 lg:flex-nowrap lg:gap-x-4 lg:border-r lg:border-border lg:py-3">
         {primary && used !== undefined ? (
-          <p className="w-16 shrink-0 lg:w-24 lg:text-right">
+          <p className="w-16 shrink-0 text-right lg:w-24">
             <span
               className={clsx('block text-heading font-semibold tabular-nums lg:text-display', figureClasses[severity])}
             >
@@ -415,12 +315,11 @@ export function AccountRow({ account, trends, start, now, controls, priority }: 
             </span>
           </p>
         ) : (
-          <p className="w-16 shrink-0 text-micro text-muted lg:w-24 lg:text-right">no usage reported</p>
+          <p className="w-16 shrink-0 text-right text-micro text-muted lg:w-24">no usage reported</p>
         )}
 
-        <div className="flex min-w-0 flex-1 flex-col lg:w-96 lg:flex-none">
-          {/* On a narrow row the button sits at the end of this line, so only the name gives way to it. */}
-          <div className={clsx('flex items-center gap-2 text-muted', pausable && 'pr-8 lg:pr-0')}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-2 text-muted">
             <ProviderIcon provider={account.provider} size="md" />
             <h3 id={headingId} className="min-w-0 truncate text-title font-semibold text-foreground">
               <Link
@@ -481,17 +380,30 @@ export function AccountRow({ account, trends, start, now, controls, priority }: 
         </div>
 
         {pausable && (
-          <div className="absolute top-2.5 right-3 flex lg:static lg:ml-auto">
+          <div className="flex shrink-0">
             <PauseButton paused={paused} pending={pause.pending} onToggle={pause.toggle} />
           </div>
         )}
 
         {pause.error && (
-          // A line of its own under the row, on solid ground.
-          <p role="alert" className="order-last basis-full text-caption text-danger lg:text-right">
-            <span className="rounded-sm bg-surface px-1">{pause.error}</span>
+          // A line of its own under the name.
+          <p role="alert" className="basis-full text-caption text-danger">
+            {pause.error}
           </p>
         )}
+      </div>
+
+      <div className="flex min-w-0 flex-1 px-4 pb-2 lg:p-0">
+        <UsageLane
+          account={account}
+          trends={trends}
+          span={span}
+          now={now}
+          paused={paused}
+          cursor={cursor}
+          onCursor={onCursor}
+          traffic={traffic}
+        />
       </div>
     </article>
   );

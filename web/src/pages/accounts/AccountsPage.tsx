@@ -6,11 +6,14 @@ import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
 import { monthlyCost, orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
 import { gatewayPriority, type Priority } from '@/lib/priority';
+import { primaryLimit } from '@/lib/accounts';
 import { headlinePools, poolLimits } from '@/lib/pools';
+import { timelineSpan } from '@/lib/timeline';
 import { AccountRow } from './components/AccountRow';
 import { FleetBand } from './components/FleetBand';
 import { OrderSwitch } from './components/OrderSwitch';
 import { SourceAlerts } from './components/SourceAlerts';
+import { TimelineAxis } from './components/TimelineAxis';
 import { useAccounts } from './hooks/useAccounts';
 import { useCharts } from './hooks/useCharts';
 
@@ -34,6 +37,16 @@ export function AccountsPage(): JSX.Element {
   const pools = list ? headlinePools(poolLimits(list.accounts, now)) : [];
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
   const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
+  // One timeline for every lane: the history's week, now, and on to the furthest reset.
+  const span = timelineSpan(
+    charts.since,
+    now,
+    (list?.accounts ?? []).flatMap(account => {
+      const resetsAt = primaryLimit(account.limits)?.resetsAt;
+      return resetsAt ? [Date.parse(resetsAt)] : [];
+    })
+  );
+  const [cursor, setCursor] = useState<number>();
 
   return (
     <section className="flex flex-col gap-2">
@@ -70,16 +83,40 @@ export function AccountsPage(): JSX.Element {
               count={views.length}
               aside={<OrderSwitch order={order} onOrder={setOrder} />}
             >
+              <div className="flex border-b border-border">
+                <p className="hidden items-center gap-3 px-4 text-micro text-muted lg:flex lg:w-136 lg:shrink-0 lg:border-r lg:border-border">
+                  <span className="w-24 text-right tracking-caps uppercase">Used</span>
+                  {/* The lanes' key: their marks, drawn as the lanes draw them. */}
+                  <span aria-hidden="true" className="flex items-center gap-1.5 whitespace-nowrap">
+                    <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
+                      <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" stroke="currentColor" />
+                    </svg>
+                    recorded
+                    <svg viewBox="0 0 16 2" className="ml-2 h-0.5 w-4 text-foreground">
+                      <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" strokeDasharray="4 3" stroke="currentColor" />
+                    </svg>
+                    forecast
+                    <span className="ml-2 text-foreground">↻</span> reset
+                    <span className="ml-2 text-danger">■</span> runs out
+                  </span>
+                </p>
+                <div className="min-w-0 flex-1 px-4 lg:px-0">
+                  <TimelineAxis span={span} now={now} cursor={cursor} />
+                </div>
+              </div>
               <div className="divide-y divide-border">
                 {orderAccounts(views, order, priorities).map(view => (
                   <AccountRow
                     key={view.account.id}
                     account={view.account}
                     trends={charts.trends}
-                    start={charts.since}
+                    span={span}
                     now={now}
                     controls={controls}
                     priority={priorities.get(view.account.id)}
+                    cursor={cursor}
+                    onCursor={setCursor}
+                    traffic={traffic.data?.hours}
                   />
                 ))}
               </div>

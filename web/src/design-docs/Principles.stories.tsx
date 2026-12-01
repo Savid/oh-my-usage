@@ -3,11 +3,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import type { Account, UsageTrend } from '@/api';
 import { AccountRow } from '@/pages/accounts/components/AccountRow';
+import { TimelineAxis } from '@/pages/accounts/components/TimelineAxis';
 import { pausedSeatFixture, seatFixture, strayFixture, trendsFixture } from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 
 const HOUR = 3_600_000;
 const WEEK = 7 * 24 * HOUR;
+/** The timeline the example rows share: a week back, three days ahead. */
+const SPAN = { start: NOW_MS - WEEK, end: NOW_MS + 3 * 24 * HOUR };
 
 const meta = {
   title: 'Foundations/Principles',
@@ -39,12 +42,15 @@ function Rows({ accounts }: { accounts: Account[] }): JSX.Element {
       aria-label="Example rows"
       className="divide-y divide-border overflow-hidden rounded-md border border-border bg-surface"
     >
+      <div className="px-4 lg:pl-136">
+        <TimelineAxis span={SPAN} now={NOW_MS} />
+      </div>
       {accounts.map(account => (
         <AccountRow
           key={account.id}
           account={account}
           trends={[...trendsFixture.trends, nearlyTrend]}
-          start={NOW_MS - WEEK}
+          span={SPAN}
           now={NOW_MS}
           controls
         />
@@ -55,7 +61,7 @@ function Rows({ accounts }: { accounts: Account[] }): JSX.Element {
 
 /**
  * Three answers at a glance: how much each account has used (the big figure
- * over its week), whether it can take work now (its state and its session
+ * beside its lane on the shared timeline), whether it can take work now (its state and its session
  * window), and, only when it is there, trouble.
  */
 export const Glance: Story = {
@@ -67,7 +73,7 @@ export const Glance: Story = {
   },
 };
 
-/** A calm account says so by saying little: no colour, no marks, no forecast. */
+/** A calm account says so by saying little: no colour, no marks, a quiet dashed forecast. */
 export const Calm: Story = {
   render: () => (
     <Rows
