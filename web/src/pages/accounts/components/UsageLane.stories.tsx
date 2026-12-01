@@ -99,7 +99,7 @@ type Story = StoryObj<typeof meta>;
 /** The server's forecast after now: its p50 dashed, its p10 to p90 band faint about it. */
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('reset')).toHaveTextContent('↻ 21h');
+    await expect(canvas.getByTestId('reset')).toHaveTextContent('7d 21h');
     await expect(canvas.getByTestId('forecast')).toBeInTheDocument();
     await expect(canvas.getByTestId('band')).toBeInTheDocument();
   },
@@ -166,7 +166,7 @@ export const ResetBeyond: Story = {
     forecast: undefined,
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('reset')).toHaveTextContent('↻ in 18d →');
+    await expect(canvas.getByTestId('reset')).toHaveTextContent('in 18d →');
   },
 };
 

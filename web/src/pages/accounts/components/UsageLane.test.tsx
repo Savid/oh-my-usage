@@ -23,9 +23,19 @@ const codex = { ...strayFixture, limits: [week] };
 const codexForecast = (perHour: number): ReturnType<typeof buildForecast> =>
   buildForecast({ accountId: strayFixture.id, limitId: 'codex:7d', used: 0.5, perHour, resetsIn: 50 * HOUR });
 
-/** The readout's lines as they read. */
-function readoutLines(): (string | null)[] {
-  return [...screen.getByTestId('readout').querySelectorAll('text')].map(line => line.textContent);
+/** A pinned card as it reads: its header, then each window's row. */
+function readoutLines(): string[] {
+  const readout = screen.getByTestId('readout');
+  const words = (element: Element): string =>
+    [...element.querySelectorAll('text')]
+      .map(text => text.textContent ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return [
+    readout.querySelector('text')?.textContent ?? '',
+    ...[...readout.querySelectorAll('[data-testid="readout-row"]')].map(words),
+  ];
 }
 
 describe('UsageLane', () => {
@@ -36,16 +46,17 @@ describe('UsageLane', () => {
     expect(screen.getByTestId('readout')).toHaveTextContent(/^74%$/);
     // Pinned, a card: the main window, then the others side by side, one not recorded then said so.
     rerender(<UsageLane {...base} account={seatFixture} cursor={NOW_MS - 6 * HOUR} pinned />);
-    expect(readoutLines()).toEqual(['74%', expect.stringMatching(/^5h — · Fable \d+%$/)]);
+    expect(readoutLines()).toEqual(['RECORDED', '7d 74%', '5h —', expect.stringMatching(/^Fable \d+%$/)]);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} />);
     expect(screen.getByTestId('readout')).toHaveTextContent(/^80% forecast$/);
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={NOW_MS + 10 * HOUR} pinned />);
     expect(readoutLines()).toEqual([
       // Each window with how long from the moment until it resets.
-      expect.stringMatching(/^80% forecast · \d+%–\d+% · ↻ 11h$/),
-      '5h — · Fable 92% ↻ 11h',
-      'based on 4 wk',
+      'FORECAST · based on 4 wk',
+      '7d 80% 11h',
+      '5h —',
+      'Fable 92% 11h',
     ]);
 
     rerender(<UsageLane {...base} account={seatFixture} forecast={seatForecast} cursor={span.end + HOUR} />);
@@ -63,7 +74,7 @@ describe('UsageLane', () => {
     const fiveHour = { id: 'codex:5h', label: '5 hours', usedFraction: 0.4, resetsAt: at(2 * HOUR) };
     const account = { ...codex, limits: [week, fiveHour] };
     const { rerender } = render(<UsageLane {...base} account={account} cursor={NOW_MS + HOUR} pinned />);
-    expect(readoutLines()).toContain('5h 40% ↻ 60m');
+    expect(readoutLines()).toContain('5h 40% 60m');
 
     // With a figure beside it, it is said unknown; with nothing known at all, there is no card.
     rerender(
@@ -105,7 +116,7 @@ describe('UsageLane', () => {
     const runOut = screen.getByTestId('runout');
     expect(runOut).toHaveTextContent('■ out 1d 1h →');
     expect(runOut.querySelector('line')).toBeNull();
-    expect(screen.getByTestId('reset')).toHaveTextContent('7d ↻ in 2d 2h →');
+    expect(screen.getByTestId('reset')).toHaveTextContent('7d in 2d 2h →');
     // The forecast ends on the edge, not stacked against it.
     const d = screen.getByTestId('forecast').getAttribute('d')!;
     expect(d.trim().split(' L').at(-1)).toMatch(/^960\.0 /);
