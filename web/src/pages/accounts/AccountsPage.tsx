@@ -94,15 +94,15 @@ export function AccountsPage(): JSX.Element {
                 <p className="hidden items-center gap-3 px-4 text-micro text-muted lg:flex lg:w-96 lg:shrink-0 lg:border-r lg:border-border">
                   <span className="w-20 shrink-0 text-right tracking-caps uppercase">Used</span>
                   {/* The lanes' key: their marks, drawn as the lanes draw them. */}
-                  <span aria-hidden="true" className="flex flex-wrap items-center gap-x-3 whitespace-nowrap">
-                    <span className="flex items-center gap-1.5">
-                      <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
+                  <span aria-hidden="true" className="flex items-center gap-x-2.5 whitespace-nowrap">
+                    <span className="flex items-center gap-1">
+                      <svg viewBox="0 0 16 2" className="h-0.5 w-3 text-foreground">
                         <line x1="0" x2="16" y1="1" y2="1" strokeWidth="2" stroke="currentColor" />
                       </svg>
                       recorded
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <svg viewBox="0 0 16 2" className="h-0.5 w-4 text-foreground">
+                    <span className="flex items-center gap-1">
+                      <svg viewBox="0 0 16 2" className="h-0.5 w-3 text-foreground">
                         <line
                           x1="0"
                           x2="16"
