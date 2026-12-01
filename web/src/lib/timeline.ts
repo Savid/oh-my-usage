@@ -7,7 +7,7 @@ export interface Span {
 }
 
 /** How much of the span lies ahead of now, against what lies behind: half, so now sits two thirds across. */
-export const AHEAD_SHARE = 0.5;
+const AHEAD_SHARE = 0.5;
 
 /**
  * The one span every lane shares, on one time scale: from the start of the
