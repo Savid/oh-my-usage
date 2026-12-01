@@ -445,6 +445,149 @@ export type TrafficClient = {
 };
 
 /**
+ * The sessions clients named, from the gateway's request log.
+ */
+export type SessionList = {
+  /**
+   * False once the gateway has answered that it serves no request log: a stock omp gateway does not. It is asked again every ten minutes. Without the log the rest is empty.
+   */
+  available: boolean;
+  /**
+   * When the log was last read. Absent before the first read.
+   */
+  updatedAt?: string;
+  /**
+   * Why the last read failed. Absent when it succeeded.
+   */
+  error?: string;
+  /**
+   * Requests the gateway dropped from its log before they were read, since the daemon started: while it was stopped for long, say. They are in the traffic, not in any session.
+   */
+  missedRequests: number;
+  sessions: Array<SessionSummary>;
+};
+
+/**
+ * One session's requests, added up.
+ */
+export type SessionSummary = {
+  /**
+   * The client that named it.
+   */
+  source: string;
+  /**
+   * Its name in that client, e.g. Amp's `T-…`.
+   */
+  sessionId: string;
+  /**
+   * The application that sent it; when that changed, the greatest by name.
+   */
+  app: string;
+  hostname: string;
+  /**
+   * The models that answered it, in name order.
+   */
+  models: Array<string>;
+  /**
+   * When its first request counted here started.
+   */
+  firstAt: string;
+  /**
+   * When its last request ended.
+   */
+  lastAt: string;
+  /**
+   * Requests counted here that started the conversation over: each `restart` request. On Anthropic a restart writes the whole history to the cache again.
+   */
+  restarts: number;
+  /**
+   * The most context one request counted here sent: its input, cache read and cache write tokens. How large the conversation grew.
+   */
+  peakContextTokens: number;
+  counts: TrafficCounts;
+};
+
+/**
+ * One session and its newest requests.
+ */
+export type Session = {
+  summary: SessionSummary;
+  /**
+   * The newest 500 requests, oldest first; `summary` counts them all.
+   */
+  requests: Array<SessionRequest>;
+};
+
+/**
+ * One finished request of a session.
+ */
+export type SessionRequest = {
+  /**
+   * The gateway's `x-request-id` for it.
+   */
+  requestId: string;
+  startedAt: string;
+  finishedAt: string;
+  /**
+   * The wire it came in on.
+   */
+  format: string;
+  stream: boolean;
+  /**
+   * The model the client asked for.
+   */
+  requestedModel: string;
+  provider: string;
+  /**
+   * The model that answered.
+   */
+  model: string;
+  /**
+   * The stored credential that answered. Absent when none did.
+   */
+  credentialId?: number;
+  stopReason: string;
+  state: GatewayState;
+  /**
+   * Whether it started the conversation over: it found none of the gateway's state although an earlier stored request of the conversation went to the same provider and model. The gateway keeps its state per model, so the first request to each model starts one and is no restart.
+   */
+  restart: boolean;
+  usage: RequestUsage;
+};
+
+/**
+ * The gateway's own state for the session (what it learned of the provider, the cache thread it continues), as this request found it. The gateway keeps it per model.
+ */
+export type GatewayState = {
+  /**
+   * The gateway's id for the state.
+   */
+  id: string;
+  /**
+   * How the request found the state: `client-key` by the key the client sent, `history` by the messages it extends, `new` not at all, so the conversation started over.
+   */
+  found: string;
+  /**
+   * For `history`, how many messages it carried past the state held.
+   */
+  appended: number;
+};
+
+/**
+ * What one request used.
+ */
+export type RequestUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /**
+   * What the tokens would cost at the provider's API prices.
+   */
+  costUsd: number;
+};
+
+/**
  * RFC 9457 problem details.
  */
 export type Problem = {
@@ -459,6 +602,16 @@ export type Problem = {
  * An account's `id`.
  */
 export type AccountId = string;
+
+/**
+ * The client that named the session, a session's `source`.
+ */
+export type SessionSource = string;
+
+/**
+ * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+ */
+export type SessionId = string;
 
 export type GetConfigData = {
   body?: never;
@@ -654,6 +807,70 @@ export type GetTrafficResponses = {
 };
 
 export type GetTrafficResponse = GetTrafficResponses[keyof GetTrafficResponses];
+
+export type ListSessionsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Only requests that ended at or after this time. Defaults to 7 days ago.
+     */
+    since?: string;
+  };
+  url: '/api/v1/sessions';
+};
+
+export type ListSessionsErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type ListSessionsError = ListSessionsErrors[keyof ListSessionsErrors];
+
+export type ListSessionsResponses = {
+  /**
+   * The conversations.
+   */
+  200: SessionList;
+};
+
+export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsResponses];
+
+export type GetSessionData = {
+  body?: never;
+  path: {
+    /**
+     * The client that named the session, a session's `source`.
+     */
+    source: string;
+    /**
+     * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+     */
+    sessionId: string;
+  };
+  query?: never;
+  url: '/api/v1/sessions/{source}/{sessionId}';
+};
+
+export type GetSessionErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetSessionError = GetSessionErrors[keyof GetSessionErrors];
+
+export type GetSessionResponses = {
+  /**
+   * The conversation.
+   */
+  200: Session;
+};
+
+export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
 
 export type StreamEventsData = {
   body?: never;

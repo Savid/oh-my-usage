@@ -26,6 +26,7 @@ import (
 	"github.com/savid/oh-my-usage/internal/collector"
 	"github.com/savid/oh-my-usage/internal/monitor"
 	"github.com/savid/oh-my-usage/internal/omp"
+	"github.com/savid/oh-my-usage/internal/requestlog"
 	"github.com/savid/oh-my-usage/internal/server"
 	"github.com/savid/oh-my-usage/internal/store"
 	"github.com/savid/oh-my-usage/pkg/pricing"
@@ -287,11 +288,16 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 	defer func() { _ = history.Close() }()
 
 	cfg := monitor.Config{Gateway: gateway, Recorder: history, Interval: o.pollInterval, Retention: o.retention}
-	deps := server.Deps{History: history, Traffic: history}
+	// The gateway's request log is read whatever the gateway: a stock one
+	// says it has none, and threads stay off.
+	requestLog := requestlog.New(log, requestlog.Config{
+		Gateway: gateway, Record: history, Interval: o.trafficInterval, Retention: o.retention,
+	})
+	deps := server.Deps{History: history, Traffic: history, RequestLog: requestLog, Sessions: history}
 
-	// Assign the broker and what depends on it only when there is one: a nil
-	// pointer in an interface would read as configured.
-	var traffic *collector.Collector
+	// The loops to run. Assign the broker and what depends on it only when
+	// there is one: a nil pointer in an interface would read as configured.
+	loopers := []looper{requestLog}
 
 	if in.broker.url != "" {
 		broker, brokerErr := omp.NewBroker(in.broker.url, in.broker.token, httpClient)
@@ -300,10 +306,11 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 		}
 
 		cfg.Broker = broker
-		traffic = collector.New(log, collector.Config{
+		traffic := collector.New(log, collector.Config{
 			Broker: broker, Record: history, Interval: o.trafficInterval, Retention: o.retention,
 		})
 		deps.Collector = traffic
+		loopers = append(loopers, traffic)
 	}
 
 	watch := monitor.New(log, cfg)
@@ -322,13 +329,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 
 	// The loops stop with ctx; wait for their last round before the deferred
 	// close of the database they write to.
-	var loops sync.WaitGroup
-
-	loops.Go(func() { watch.Run(ctx) })
-
-	if traffic != nil {
-		loops.Go(func() { traffic.Run(ctx) })
-	}
+	loops := start(ctx, append(loopers, watch)...)
 
 	defer func() {
 		stop()
@@ -336,6 +337,22 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) er
 	}()
 
 	return srv.Run(ctx)
+}
+
+// looper is a loop that runs until its context is cancelled.
+type looper interface {
+	Run(ctx context.Context)
+}
+
+// start runs each loop in its own goroutine; the group waits for them all.
+func start(ctx context.Context, loopers ...looper) *sync.WaitGroup {
+	var loops sync.WaitGroup
+
+	for _, l := range loopers {
+		loops.Go(func() { l.Run(ctx) })
+	}
+
+	return &loops
 }
 
 // newLogger builds the process logger: text for a terminal, JSON for a log

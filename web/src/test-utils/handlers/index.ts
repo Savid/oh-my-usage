@@ -24,3 +24,11 @@ export {
   trafficHandlers,
   warmingTrafficFixture,
 } from './traffic';
+export {
+  longSessionFixture,
+  staleSessionsFixture,
+  sessionFixture,
+  sessionHandlers,
+  sessionsFixture,
+  sessionsHandlers,
+} from './sessions';

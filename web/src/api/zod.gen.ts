@@ -266,6 +266,80 @@ export const zTraffic = z.object({
 });
 
 /**
+ * One session's requests, added up.
+ */
+export const zSessionSummary = z.object({
+  source: z.string(),
+  sessionId: z.string(),
+  app: z.string(),
+  hostname: z.string(),
+  models: z.array(z.string()),
+  firstAt: z.iso.datetime(),
+  lastAt: z.iso.datetime(),
+  restarts: z.int().check(z.gte(0)),
+  peakContextTokens: z.int().check(z.gte(0)),
+  counts: zTrafficCounts,
+});
+
+/**
+ * The sessions clients named, from the gateway's request log.
+ */
+export const zSessionList = z.object({
+  available: z.boolean(),
+  updatedAt: z.optional(z.iso.datetime()),
+  error: z.optional(z.string()),
+  missedRequests: z.int().check(z.gte(0)),
+  sessions: z.array(zSessionSummary),
+});
+
+/**
+ * The gateway's own state for the session (what it learned of the provider, the cache thread it continues), as this request found it. The gateway keeps it per model.
+ */
+export const zGatewayState = z.object({
+  id: z.string(),
+  found: z.string(),
+  appended: z.int().check(z.gte(0)),
+});
+
+/**
+ * What one request used.
+ */
+export const zRequestUsage = z.object({
+  inputTokens: z.int().check(z.gte(0)),
+  outputTokens: z.int().check(z.gte(0)),
+  cacheReadTokens: z.int().check(z.gte(0)),
+  cacheWriteTokens: z.int().check(z.gte(0)),
+  costUsd: z.number().check(z.gte(0)),
+});
+
+/**
+ * One finished request of a session.
+ */
+export const zSessionRequest = z.object({
+  requestId: z.string(),
+  startedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime(),
+  format: z.string(),
+  stream: z.boolean(),
+  requestedModel: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  credentialId: z.optional(z.int()),
+  stopReason: z.string(),
+  state: zGatewayState,
+  restart: z.boolean(),
+  usage: zRequestUsage,
+});
+
+/**
+ * One session and its newest requests.
+ */
+export const zSession = z.object({
+  summary: zSessionSummary,
+  requests: z.array(zSessionRequest),
+});
+
+/**
  * RFC 9457 problem details.
  */
 export const zProblem = z.object({
@@ -280,6 +354,16 @@ export const zProblem = z.object({
  * An account's `id`.
  */
 export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+
+/**
+ * The client that named the session, a session's `source`.
+ */
+export const zSessionSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
+
+/**
+ * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+ */
+export const zSessionId = z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/));
 
 /**
  * The public configuration.
@@ -333,6 +417,25 @@ export const zListForecastsResponse = zForecastList;
  * The traffic.
  */
 export const zGetTrafficResponse = zTraffic;
+
+export const zListSessionsQuery = z.object({
+  since: z.optional(z.iso.datetime()),
+});
+
+/**
+ * The conversations.
+ */
+export const zListSessionsResponse = zSessionList;
+
+export const zGetSessionPath = z.object({
+  source: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/)),
+  sessionId: z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/)),
+});
+
+/**
+ * The conversation.
+ */
+export const zGetSessionResponse = zSession;
 
 /**
  * Server-sent `accounts` and `traffic` events.

@@ -16,6 +16,9 @@ import type {
   GetConfigData,
   GetConfigErrors,
   GetConfigResponses,
+  GetSessionData,
+  GetSessionErrors,
+  GetSessionResponses,
   GetTrafficData,
   GetTrafficErrors,
   GetTrafficResponses,
@@ -25,6 +28,9 @@ import type {
   ListForecastsData,
   ListForecastsErrors,
   ListForecastsResponses,
+  ListSessionsData,
+  ListSessionsErrors,
+  ListSessionsResponses,
   ListUsageTrendsData,
   ListUsageTrendsErrors,
   ListUsageTrendsResponses,
@@ -39,9 +45,11 @@ import type {
 import {
   zGetAccountHistoryResponse,
   zGetConfigResponse,
+  zGetSessionResponse,
   zGetTrafficResponse,
   zListAccountsResponse,
   zListForecastsResponse,
+  zListSessionsResponse,
   zListUsageTrendsResponse,
   zSetAccountPausedResponse,
   zStreamEventsResponse,
@@ -164,6 +172,34 @@ export const getTraffic = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<GetTrafficResponses, GetTrafficErrors, ThrowOnError>({
     responseValidator: async data => await zGetTrafficResponse.parseAsync(data),
     url: '/api/v1/traffic',
+    ...options,
+  });
+
+/**
+ * Read the sessions the gateway served
+ *
+ * Each session a client named (an Amp thread, a Claude Code session, a Codex conversation) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
+ */
+export const listSessions = <ThrowOnError extends boolean = false>(
+  options?: Options<ListSessionsData, ThrowOnError>
+): RequestResult<ListSessionsResponses, ListSessionsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListSessionsResponses, ListSessionsErrors, ThrowOnError>({
+    responseValidator: async data => await zListSessionsResponse.parseAsync(data),
+    url: '/api/v1/sessions',
+    ...options,
+  });
+
+/**
+ * Read one session's requests
+ *
+ * Every stored request of the session added up (unlike the list, which counts the last 7 days), and the newest 500 one by one, oldest first. A session with nothing stored answers 404.
+ */
+export const getSession = <ThrowOnError extends boolean = false>(
+  options: Options<GetSessionData, ThrowOnError>
+): RequestResult<GetSessionResponses, GetSessionErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetSessionResponses, GetSessionErrors, ThrowOnError>({
+    responseValidator: async data => await zGetSessionResponse.parseAsync(data),
+    url: '/api/v1/sessions/{source}/{sessionId}',
     ...options,
   });
 

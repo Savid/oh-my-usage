@@ -9,6 +9,11 @@ import { formatDateTime } from '@/lib/format';
 import { metricInfo, type Metric } from '@/lib/metrics';
 import { LiveTraffic } from '@/components/Data/LiveTraffic';
 import { TrafficClients } from './components/TrafficClients';
+import { TrafficSessions } from './components/TrafficSessions';
+import { useSessions } from './hooks/useSessions';
+
+/** How many sessions the daemon lists at most. */
+const THREAD_LIST_LIMIT = 200;
 import { TrafficWindowTile } from './components/TrafficWindowTile';
 import type { TrafficPageProps } from './TrafficPage.types';
 
@@ -17,16 +22,35 @@ import type { TrafficPageProps } from './TrafficPage.types';
  * does: under the mark, the traffic as it happens, large, with the switch that
  * picks what every chart on the page shows: tokens out or in, the share read
  * from a cache, the cost at API prices or requests. Then, each on a panel, the
- * last hour, day and week, the last hour by minute and the week by hour, and
- * who sent it.
+ * last hour, day and week, the last hour by minute and the week by hour, who
+ * sent it, and the conversations clients named, from the gateway's request log.
  */
 export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX.Element {
   const now = useNow();
   const traffic = useTraffic();
+  const sessions = useSessions();
   const [own, setOwn] = useState<Metric>('output');
   const metric = chosen ?? own;
   const setMetric = onMetric ?? setOwn;
   const data = traffic.data;
+  // Sessions are read from the gateway, not the broker: they show with or without one.
+  const sessionsPanel = (
+    <Panel
+      title="Sessions"
+      count={sessions.data?.available ? sessions.data.sessions.length : undefined}
+      // The daemon answers at most 200; a list that long is cut, and says so.
+      aside={
+        sessions.data && sessions.data.sessions.length >= THREAD_LIST_LIMIT
+          ? 'most recent 200, last 7 days'
+          : 'last 7 days'
+      }
+      label="Sessions, last 7 days"
+    >
+      <div className="px-4 py-3">
+        <TrafficSessions list={sessions.data} pending={sessions.isPending} failed={sessions.isError} now={now} />
+      </div>
+    </Panel>
+  );
 
   if (traffic.isPending || !data || !data.available) {
     return (
@@ -53,6 +77,7 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
             The traffic shows once it answers.
           </Notice>
         )}
+        {!traffic.isPending && sessionsPanel}
       </section>
     );
   }
@@ -110,6 +135,8 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
           <TrafficClients clients={data.clients} />
         </div>
       </Panel>
+
+      {sessionsPanel}
     </section>
   );
 }

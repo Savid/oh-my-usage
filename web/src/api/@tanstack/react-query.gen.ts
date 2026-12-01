@@ -6,9 +6,11 @@ import { client } from '../client.gen';
 import {
   getAccountHistory,
   getConfig,
+  getSession,
   getTraffic,
   listAccounts,
   listForecasts,
+  listSessions,
   listUsageTrends,
   type Options,
   setAccountPaused,
@@ -20,6 +22,9 @@ import type {
   GetConfigData,
   GetConfigError,
   GetConfigResponse,
+  GetSessionData,
+  GetSessionError,
+  GetSessionResponse,
   GetTrafficData,
   GetTrafficError,
   GetTrafficResponse,
@@ -29,6 +34,9 @@ import type {
   ListForecastsData,
   ListForecastsError,
   ListForecastsResponse,
+  ListSessionsData,
+  ListSessionsError,
+  ListSessionsResponse,
   ListUsageTrendsData,
   ListUsageTrendsError,
   ListUsageTrendsResponse,
@@ -242,4 +250,46 @@ export const getTrafficOptions = (options?: Options<GetTrafficData>) =>
       return data;
     },
     queryKey: getTrafficQueryKey(options),
+  });
+
+export const listSessionsQueryKey = (options?: Options<ListSessionsData>) => createQueryKey('listSessions', options);
+
+/**
+ * Read the sessions the gateway served
+ *
+ * Each session a client named (an Amp thread, a Claude Code session, a Codex conversation) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
+ */
+export const listSessionsOptions = (options?: Options<ListSessionsData>) =>
+  queryOptions<ListSessionsResponse, ListSessionsError, ListSessionsResponse, ReturnType<typeof listSessionsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await listSessions({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: listSessionsQueryKey(options),
+  });
+
+export const getSessionQueryKey = (options: Options<GetSessionData>) => createQueryKey('getSession', options);
+
+/**
+ * Read one session's requests
+ *
+ * Every stored request of the session added up (unlike the list, which counts the last 7 days), and the newest 500 one by one, oldest first. A session with nothing stored answers 404.
+ */
+export const getSessionOptions = (options: Options<GetSessionData>) =>
+  queryOptions<GetSessionResponse, GetSessionError, GetSessionResponse, ReturnType<typeof getSessionQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getSession({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getSessionQueryKey(options),
   });

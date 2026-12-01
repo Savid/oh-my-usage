@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TrafficRouteImport } from './routes/traffic'
 import { Route as AccountsAccountIdRouteImport } from './routes/accounts.$accountId'
+import { Route as SessionsSourceSessionIdRouteImport } from './routes/sessions.$source.$sessionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,50 @@ const AccountsAccountIdRoute = AccountsAccountIdRouteImport.update({
   path: '/accounts/$accountId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessionsSourceSessionIdRoute = SessionsSourceSessionIdRouteImport.update({
+  id: '/sessions/$source/$sessionId',
+  path: '/sessions/$source/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
+  '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/traffic' | '/accounts/$accountId'
+  fullPaths:
+    '/' | '/traffic' | '/accounts/$accountId' | '/sessions/$source/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/traffic' | '/accounts/$accountId'
-  id: '__root__' | '/' | '/traffic' | '/accounts/$accountId'
+  to: '/' | '/traffic' | '/accounts/$accountId' | '/sessions/$source/$sessionId'
+  id:
+    | '__root__'
+    | '/'
+    | '/traffic'
+    | '/accounts/$accountId'
+    | '/sessions/$source/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   TrafficRoute: typeof TrafficRoute
   AccountsAccountIdRoute: typeof AccountsAccountIdRoute
+  SessionsSourceSessionIdRoute: typeof SessionsSourceSessionIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +98,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountsAccountIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessions/$source/$sessionId': {
+      id: '/sessions/$source/$sessionId'
+      path: '/sessions/$source/$sessionId'
+      fullPath: '/sessions/$source/$sessionId'
+      preLoaderRoute: typeof SessionsSourceSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +112,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   TrafficRoute: TrafficRoute,
   AccountsAccountIdRoute: AccountsAccountIdRoute,
+  SessionsSourceSessionIdRoute: SessionsSourceSessionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

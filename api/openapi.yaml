@@ -20,6 +20,10 @@ tags:
     description: The logins and API keys an omp auth gateway serves, with their usage.
   - name: traffic
     description: Requests, tokens and cost passing through the gateway, read from the broker.
+  - name: sessions
+    description: >-
+      The sessions clients name (Amp threads, Claude Code sessions, Codex conversations), read from the gateway's
+      request log.
 paths:
   /api/v1/config:
     get:
@@ -192,6 +196,55 @@ paths:
                 $ref: '#/components/schemas/Traffic'
         default:
           $ref: '#/components/responses/Problem'
+  /api/v1/sessions:
+    get:
+      operationId: listSessions
+      tags: [sessions]
+      summary: Read the sessions the gateway served
+      description: >-
+        Each session a client named (an Amp thread, a Claude Code session, a
+        Codex conversation) with a request that ended at or after `since`, the most
+        recent first, at most 200, with its requests from `since` on added up.
+        Read from the gateway's request log, which a stock omp gateway does
+        not serve (omp-patches 0009 adds it): then `available` is false and
+        the list is empty.
+      parameters:
+        - name: since
+          in: query
+          description: Only requests that ended at or after this time. Defaults to 7 days ago.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: The conversations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/v1/sessions/{source}/{sessionId}:
+    get:
+      operationId: getSession
+      tags: [sessions]
+      summary: Read one session's requests
+      description: >-
+        Every stored request of the session added up (unlike the list, which
+        counts the last 7 days), and the newest 500 one by one, oldest first.
+        A session with nothing stored answers 404.
+      parameters:
+        - $ref: '#/components/parameters/SessionSource'
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/v1/stream:
     get:
       operationId: streamEvents
@@ -222,6 +275,24 @@ components:
       schema:
         type: string
         pattern: '^[0-9a-f]{16}$'
+    SessionSource:
+      name: source
+      in: path
+      required: true
+      description: The client that named the session, a session's `source`.
+      schema:
+        type: string
+        pattern: '^[a-z][a-z0-9-]{0,31}$'
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      description: >-
+        A session's `sessionId`. The gateway takes any visible ASCII; one with
+        a `/` cannot be addressed here.
+      schema:
+        type: string
+        pattern: '^[\x21-\x2e\x30-\x7e]{1,128}$'
   responses:
     Problem:
       description: An error, as an RFC 9457 problem.
@@ -812,6 +883,194 @@ components:
           type: string
         counts:
           $ref: '#/components/schemas/TrafficCounts'
+    SessionList:
+      type: object
+      description: The sessions clients named, from the gateway's request log.
+      required: [available, missedRequests, sessions]
+      properties:
+        available:
+          type: boolean
+          description: >-
+            False once the gateway has answered that it serves no request
+            log: a stock omp gateway does not. It is asked again every ten
+            minutes. Without the log the rest is empty.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the log was last read. Absent before the first read.
+        error:
+          type: string
+          description: Why the last read failed. Absent when it succeeded.
+        missedRequests:
+          type: integer
+          minimum: 0
+          description: >-
+            Requests the gateway dropped from its log before they were read,
+            since the daemon started: while it was stopped for long, say.
+            They are in the traffic, not in any session.
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionSummary'
+    SessionSummary:
+      type: object
+      description: One session's requests, added up.
+      required: [source, sessionId, app, hostname, models, firstAt, lastAt, restarts, peakContextTokens, counts]
+      properties:
+        source:
+          type: string
+          description: The client that named it.
+          examples: [amp, claude-code, codex]
+        sessionId:
+          type: string
+          description: Its name in that client, e.g. Amp's `T-…`.
+        app:
+          type: string
+          description: The application that sent it; when that changed, the greatest by name.
+        hostname:
+          type: string
+        models:
+          type: array
+          description: The models that answered it, in name order.
+          items:
+            type: string
+        firstAt:
+          type: string
+          format: date-time
+          description: When its first request counted here started.
+        lastAt:
+          type: string
+          format: date-time
+          description: When its last request ended.
+        restarts:
+          type: integer
+          minimum: 0
+          description: >-
+            Requests counted here that started the conversation over: each
+            `restart` request. On Anthropic a restart writes the whole
+            history to the cache again.
+        peakContextTokens:
+          type: integer
+          minimum: 0
+          description: >-
+            The most context one request counted here sent: its input, cache
+            read and cache write tokens. How large the conversation grew.
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
+    Session:
+      type: object
+      description: One session and its newest requests.
+      required: [summary, requests]
+      properties:
+        summary:
+          $ref: '#/components/schemas/SessionSummary'
+        requests:
+          type: array
+          description: The newest 500 requests, oldest first; `summary` counts them all.
+          items:
+            $ref: '#/components/schemas/SessionRequest'
+    SessionRequest:
+      type: object
+      description: One finished request of a session.
+      required:
+        - requestId
+        - startedAt
+        - finishedAt
+        - format
+        - stream
+        - requestedModel
+        - provider
+        - model
+        - stopReason
+        - state
+        - restart
+        - usage
+      properties:
+        requestId:
+          type: string
+          description: The gateway's `x-request-id` for it.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        format:
+          type: string
+          description: The wire it came in on.
+          examples: [anthropic-messages, openai-chat, openai-responses, pi-native]
+        stream:
+          type: boolean
+        requestedModel:
+          type: string
+          description: The model the client asked for.
+        provider:
+          type: string
+        model:
+          type: string
+          description: The model that answered.
+        credentialId:
+          type: integer
+          description: The stored credential that answered. Absent when none did.
+        stopReason:
+          type: string
+          examples: [stop, length, toolUse, error, aborted]
+        state:
+          $ref: '#/components/schemas/GatewayState'
+        restart:
+          type: boolean
+          description: >-
+            Whether it started the conversation over: it found none of the
+            gateway's state although an earlier stored request of the
+            conversation went to the same provider and model. The gateway
+            keeps its state per model, so the first request to each model
+            starts one and is no restart.
+        usage:
+          $ref: '#/components/schemas/RequestUsage'
+    GatewayState:
+      type: object
+      description: >-
+        The gateway's own state for the session (what it learned of the
+        provider, the cache thread it continues), as this request found it.
+        The gateway keeps it per model.
+      required: [id, found, appended]
+      properties:
+        id:
+          type: string
+          description: The gateway's id for the state.
+        found:
+          type: string
+          description: >-
+            How the request found the state: `client-key` by the key the
+            client sent, `history` by the messages it extends, `new` not at
+            all, so the conversation started over.
+          examples: [client-key, history, new]
+        appended:
+          type: integer
+          minimum: 0
+          description: For `history`, how many messages it carried past the state held.
+    RequestUsage:
+      type: object
+      description: What one request used.
+      required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd]
+      properties:
+        inputTokens:
+          type: integer
+          minimum: 0
+        outputTokens:
+          type: integer
+          minimum: 0
+        cacheReadTokens:
+          type: integer
+          minimum: 0
+        cacheWriteTokens:
+          type: integer
+          minimum: 0
+        costUsd:
+          type: number
+          format: double
+          minimum: 0
+          description: What the tokens would cost at the provider's API prices.
     Problem:
       type: object
       description: RFC 9457 problem details.
