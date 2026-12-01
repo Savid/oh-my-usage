@@ -10,7 +10,7 @@ const halo = { strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' } a
  * A window's reset, drawn: an arrow coming round on itself. Its middle is at
  * `y`, its left at `x`; it takes the colour of the text it stands in.
  */
-export function ResetMark({ x, y, className }: { x: number; y: number; className?: string }): JSX.Element {
+function ResetMark({ x, y, className }: { x: number; y: number; className?: string }): JSX.Element {
   return (
     <svg
       x={x}

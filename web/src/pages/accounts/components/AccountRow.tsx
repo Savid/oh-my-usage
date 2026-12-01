@@ -173,7 +173,7 @@ export function AccountRow({
       data-chart={history === undefined ? 'none' : history ? 'history' : 'level'}
       className="group relative flex flex-col lg:flex-row"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 lg:w-96 lg:shrink-0 lg:flex-nowrap lg:border-r lg:border-border lg:py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1 lg:w-96 lg:shrink-0 lg:border-r lg:border-border lg:py-3">
         <p
           className={clsx(
             'flex w-16 shrink-0 items-baseline justify-end text-heading font-semibold tabular-nums lg:w-20 lg:text-display',

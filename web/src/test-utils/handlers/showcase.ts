@@ -1,8 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import type {
+  Account,
   AccountList,
   ForecastList,
   Limit,
+  PauseRequest,
   SessionList,
   Traffic,
   TrafficCounts,
@@ -689,6 +691,13 @@ export const showcaseHandlers = [
     HttpResponse.json(buildLongSession(at, String(params.sessionId)))
   ),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
+  // Pausing and resuming take, and hold for as long as the page is open.
+  http.put<{ accountId: string }, PauseRequest>('/api/v1/accounts/:accountId/pause', async ({ params, request }) => {
+    const account = showcaseAccounts.accounts.find(entry => entry.id === params.accountId);
+    if (!account) return new HttpResponse(null, { status: 404 });
+    account.paused = (await request.json()).paused;
+    return HttpResponse.json(account satisfies Account);
+  }),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),
   http.get('/api/v1/traffic', () => HttpResponse.json(showcaseTraffic)),
   http.get('/api/v1/forecasts', () => HttpResponse.json(showcaseForecasts)),
