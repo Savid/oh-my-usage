@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@/test-utils';
+import { render, screen, within } from '@/test-utils';
 import { longSessionFixture, sessionsFixture } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { SessionOverview } from './SessionOverview';
@@ -17,8 +17,16 @@ describe('SessionOverview', () => {
     );
     expect(screen.getByText('$30.36')).toBeInTheDocument();
 
+    // When it ran and on what, each named.
+    const facts = within(screen.getByTestId('facts'));
+    expect(facts.getAllByRole('term').map(term => term.textContent)).toEqual(['Started', 'Last', 'Models']);
+    expect(facts.getAllByRole('definition').length).toBeGreaterThan(3);
+
     const tiles = Object.fromEntries(
-      screen.getAllByRole('term').map(term => [term.textContent, term.nextElementSibling?.textContent])
+      screen
+        .getAllByRole('term')
+        .filter(term => !term.closest('[data-testid="facts"]'))
+        .map(term => [term.textContent, term.nextElementSibling?.textContent])
     );
     expect(tiles).toEqual({
       Requests: '140',

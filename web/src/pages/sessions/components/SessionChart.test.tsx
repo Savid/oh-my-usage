@@ -17,7 +17,7 @@ describe('SessionChart', () => {
     );
     expect(screen.getAllByTestId('restart')).toHaveLength(2);
     // The readout rests on the newest request until the pointer picks another.
-    expect(screen.getByText(/^Latest #140/)).toBeInTheDocument();
+    expect(screen.getByTestId('reading')).toHaveTextContent(/^Latest #140/);
     expect(screen.getByText('Cache write')).toBeInTheDocument();
   });
 
@@ -30,14 +30,14 @@ describe('SessionChart', () => {
     fireEvent.pointerMove(plot, { clientX: 1205 });
 
     const figure = within(screen.getByRole('figure'));
-    expect(figure.getByText(/^At #121/)).toBeInTheDocument();
+    expect(figure.getByTestId('reading')).toHaveTextContent(/^At #121/);
     expect(figure.getByText('started over')).toBeInTheDocument();
     expect(screen.getByTestId('highlight')).toBeInTheDocument();
     // Beside the bar, a card breaks it down, only to look at until it is pinned.
     expect(screen.getByText('click to pin')).toBeInTheDocument();
 
     fireEvent.pointerLeave(plot);
-    expect(figure.getByText(/^Latest #140/)).toBeInTheDocument();
+    expect(figure.getByTestId('reading')).toHaveTextContent(/^Latest #140/);
     expect(screen.queryByText('click to pin')).not.toBeInTheDocument();
   });
 
@@ -63,12 +63,12 @@ describe('SessionChart', () => {
   it('draws the cost of each request, or the cost so far', () => {
     const { rerender } = render(<SessionChart requests={requests} metric="cost" label="Cost" />);
     expect(document.querySelectorAll('[data-request]')).toHaveLength(140);
-    expect(screen.getByText('this request')).toBeInTheDocument();
+    expect(screen.getByText('This request')).toBeInTheDocument();
 
     rerender(<SessionChart requests={requests} metric="spent" label="Spent" />);
     // A line, with a dot at each miss.
     expect(document.querySelectorAll('[data-request]')).toHaveLength(3);
-    expect(screen.getByText('so far')).toBeInTheDocument();
+    expect(screen.getByText('So far')).toBeInTheDocument();
   });
 
   it('says when there is nothing to draw', () => {

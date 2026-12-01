@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@/test-utils';
+import { fireEvent, render, screen } from '@/test-utils';
 import { longSessionFixture } from '@/test-utils/handlers';
 import { SessionCache } from './SessionCache';
 
@@ -28,5 +28,20 @@ describe('SessionCache', () => {
     render(<SessionCache counts={{ ...counts, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }} anthropic />);
 
     expect(screen.getByText('The session sent no context.')).toBeInTheDocument();
+  });
+
+  it('says what a part of a bar is when it is pointed at, and lights it on both bars and in the legend', () => {
+    const { container } = render(<SessionCache counts={counts} anthropic />);
+
+    const writes = container.querySelectorAll('rect.fill-warn');
+    expect(writes).toHaveLength(2);
+    fireEvent.pointerEnter(writes[0]!);
+    expect(screen.getByText(/% of tokens · \d+% of cost$/, { selector: 'span' })).toBeInTheDocument();
+    // The other kinds dim on both bars.
+    expect(container.querySelector('rect.fill-meter')).toHaveAttribute('opacity', '0.3');
+    expect(writes[1]).toHaveAttribute('opacity', '1');
+
+    fireEvent.pointerLeave(writes[0]!.closest('div')!);
+    expect(container.querySelector('rect.fill-meter')).toHaveAttribute('opacity', '1');
   });
 });

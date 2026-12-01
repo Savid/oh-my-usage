@@ -120,38 +120,58 @@ export function SessionChart({ requests, metric = 'context', label }: SessionCha
 
   return (
     <figure className="flex min-w-0 flex-col gap-1.5">
-      <figcaption className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption">
-        <span className="text-micro tracking-caps text-muted uppercase">
-          {pinned ? 'Pinned' : active === undefined ? 'Latest' : 'At'} #{shownIndex + 1} ·{' '}
-          {long ? formatDateTime(Date.parse(shown.startedAt)) : formatTime(Date.parse(shown.startedAt))}
-        </span>
-        <span className="tabular-nums">
-          <span className="font-semibold">{formatValue(metric, values[shownIndex]!)}</span>{' '}
-          <span className="text-muted">
-            {metric === 'context' ? 'context' : metric === 'cost' ? 'this request' : 'so far'}
+      <figcaption className="flex flex-col gap-1.5 text-caption">
+        {/* Which request: when, how it went on from the one before, and the model. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span data-testid="reading" className="text-micro tracking-caps text-muted uppercase tabular-nums">
+            <span className={clsx(pinned && 'font-semibold text-accent')}>
+              {pinned ? 'Pinned' : active === undefined ? 'Latest' : 'At'}
+            </span>{' '}
+            #{shownIndex + 1} ·{' '}
+            {long ? formatDateTime(Date.parse(shown.startedAt)) : formatTime(Date.parse(shown.startedAt))}
           </span>
-        </span>
-        <span className="text-muted tabular-nums">
-          {shown.model} · read {formatCount(shown.usage.cacheReadTokens)} · write{' '}
-          <span className={clsx(missed && 'font-semibold text-warn')}>{formatCount(shown.usage.cacheWriteTokens)}</span>{' '}
-          · out {formatCount(shown.usage.outputTokens)}
-          {metric !== 'cost' && ` · ${formatUsd(shown.usage.costUsd)}`}
-        </span>
-        <span className={clsx(continuity.restart || missed ? 'text-warn' : 'text-muted')}>
-          {(continuity.restart || missed) && <span aria-hidden="true">▲ </span>}
-          {continuity.restart ? 'started over' : missed ? 'cache miss' : continuity.label}
-        </span>
-
-        {metric === 'context' && (
-          <ul className="flex flex-wrap gap-x-3 gap-y-1 sm:ml-auto">
-            {PARTS.map(part => (
-              <li key={part.key} className="flex items-center gap-1.5">
-                <span aria-hidden="true" className={clsx('size-2 rounded-sm', part.dot)} />
-                <span className="text-muted">{part.name}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+          <span
+            className={clsx(
+              'rounded-sm border px-1.5 text-micro',
+              continuity.restart || missed ? 'border-warn text-warn' : 'border-border text-muted'
+            )}
+          >
+            {(continuity.restart || missed) && <span aria-hidden="true">▲ </span>}
+            {continuity.restart ? 'started over' : missed ? 'cache miss' : continuity.label}
+          </span>
+          <span className="rounded-sm bg-raised px-1.5 text-micro text-muted">{shown.model}</span>
+          {metric === 'context' && (
+            <ul aria-label="Colours" className="flex flex-wrap gap-x-3 gap-y-1 text-micro sm:ml-auto">
+              {PARTS.map(part => (
+                <li key={part.key} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className={clsx('size-2 rounded-sm', part.dot)} />
+                  <span className="text-muted">{part.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {/* What it came to: the figure drawn first and brightest, then the rest, each named. */}
+        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 tabular-nums">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-micro tracking-caps text-muted uppercase">
+              {metric === 'context' ? 'Context' : metric === 'cost' ? 'This request' : 'So far'}
+            </dt>
+            <dd className="text-title font-semibold">{formatValue(metric, values[shownIndex]!)}</dd>
+          </div>
+          {[
+            { term: 'Read', value: formatCount(shown.usage.cacheReadTokens) },
+            { term: 'Uncached', value: formatCount(shown.usage.inputTokens) },
+            { term: 'Write', value: formatCount(shown.usage.cacheWriteTokens), warn: missed },
+            { term: 'Out', value: formatCount(shown.usage.outputTokens) },
+            ...(metric === 'cost' ? [] : [{ term: 'Cost', value: formatUsd(shown.usage.costUsd) }]),
+          ].map(entry => (
+            <div key={entry.term} className="flex items-baseline gap-1.5">
+              <dt className="text-micro tracking-caps text-muted uppercase">{entry.term}</dt>
+              <dd className={clsx('font-semibold', entry.warn && 'text-warn')}>{entry.value}</dd>
+            </div>
+          ))}
+        </dl>
       </figcaption>
 
       <div ref={frame} className="relative">

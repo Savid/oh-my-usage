@@ -17,5 +17,8 @@ export interface FloatingProps {
    */
   interactive?: boolean;
 
+  /** `list` is wide, for a list to pick from; `tip` is narrow, for a few figures. @default 'list' */
+  size?: 'list' | 'tip';
+
   children: ReactNode;
 }

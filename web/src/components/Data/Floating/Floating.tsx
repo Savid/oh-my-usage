@@ -16,7 +16,14 @@ const MIN = 160;
  * room, left of it where not, from `top` down as far as the window allows. It
  * follows the point as the page scrolls or the window changes size.
  */
-export function Floating({ anchor, across, top, interactive = true, children }: FloatingProps): JSX.Element {
+export function Floating({
+  anchor,
+  across,
+  top,
+  interactive = true,
+  size = 'list',
+  children,
+}: FloatingProps): JSX.Element {
   const floatRef = useRef<HTMLDivElement>(null);
   const topRef = useRef(top);
   // The newest way to find its top, for when the page scrolls.
@@ -51,7 +58,11 @@ export function Floating({ anchor, across, top, interactive = true, children }: 
   return createPortal(
     <div
       ref={floatRef}
-      className={clsx('fixed z-50 flex max-h-96 w-80 flex-col', !interactive && 'pointer-events-none')}
+      className={clsx(
+        'fixed z-50 flex max-h-96 flex-col',
+        size === 'list' ? 'w-80' : 'w-56',
+        !interactive && 'pointer-events-none'
+      )}
     >
       {children}
     </div>,
