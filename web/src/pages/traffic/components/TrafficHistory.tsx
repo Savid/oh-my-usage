@@ -1,6 +1,10 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Traffic } from '@/api';
+import { Floating } from '@/components/Data/Floating';
+import { MomentList } from '@/components/Data/MomentList';
+import type { MomentEntry } from '@/components/Data/MomentList/MomentList.types';
 import { TrafficBars } from '@/components/Data/TrafficBars';
+import { useBreakdownSpan } from '@/hooks/useBreakdownSpan';
 import { useBreakdown } from '@/hooks/useBreakdown';
 import {
   breakdownSeries,
@@ -11,13 +15,23 @@ import {
   type GroupBy,
   type GroupedSeries,
 } from '@/lib/breakdown';
-import { formatDateTime } from '@/lib/format';
-import { metricInfo } from '@/lib/metrics';
+import { formatClock, formatDateTime } from '@/lib/format';
+import { metricInfo, valueIn } from '@/lib/metrics';
 import { providerTone } from '@/lib/providerTones';
 import { providerName } from '@/lib/accounts';
 import { TrafficLegend } from './TrafficLegend';
 import type { LegendRow } from './TrafficLegend.types';
 import type { HistoryRange, TrafficHistoryProps } from './TrafficHistory.types';
+
+/** How long a step of the request log's breakdown is, in each stretch. */
+const STEP_MS: Record<HistoryRange, number> = { hour: 60_000, day: 900_000, week: 3_600_000 };
+
+/** What a group is called, one and many. */
+const NOUNS: Record<GroupBy, readonly [string, string]> = {
+  session: ['session', 'sessions'],
+  client: ['client', 'clients'],
+  provider: ['provider', 'providers'],
+};
 
 const RANGE_WORDS: Record<HistoryRange, { step: string; span: string }> = {
   hour: { step: 'minute', span: 'last hour' },
@@ -55,7 +69,25 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
   const [isolated, setIsolated] = useState<{ key: string; by: GroupBy } | undefined>();
   const breakdown = useBreakdown(by === 'client' ? 'client' : 'session', range, by === 'provider');
   const words = RANGE_WORDS[range];
-  const { title } = metricInfo(metric);
+  const info = metricInfo(metric);
+  const { title } = info;
+  // A click pins a step, by when it starts, for the stretch and grouping it was made in: every
+  // group in it is then listed beside it, sessions and clients read from the log for that step.
+  const [pin, setPin] = useState<{ at: number; range: HistoryRange; by: GroupBy } | undefined>();
+  const pinnedAt = pin?.range === range && pin.by === by ? pin.at : undefined;
+  const listed = useBreakdownSpan(
+    by === 'client' ? 'client' : 'session',
+    pinnedAt === undefined || by === 'provider' ? undefined : { from: pinnedAt, to: pinnedAt + STEP_MS[range] }
+  );
+  const chartRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pinnedAt === undefined) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPin(undefined);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinnedAt]);
 
   let grouped: GroupedSeries;
   let rows: LegendRow[];
@@ -73,6 +105,42 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
     );
   }
 
+  // The pinned step: where it is across the chart, and every group in it.
+  const stepMs = grouped.series.stepSeconds * 1000;
+  const pinIndex = pinnedAt === undefined ? -1 : Math.round((pinnedAt - Date.parse(grouped.series.start)) / stepMs);
+  const pinShown = pinIndex >= 0 && pinIndex < grouped.series.steps;
+  let entries: MomentEntry[] | undefined;
+  if (pinShown && by === 'provider') {
+    entries = grouped.series.providers
+      .map((entry, index) => ({
+        group: grouped.groups[index]!,
+        drawn: true,
+        value: valueIn(
+          {
+            requests: entry.requests[pinIndex] ?? 0,
+            inputTokens: entry.inputTokens[pinIndex] ?? 0,
+            outputTokens: entry.outputTokens[pinIndex] ?? 0,
+            cacheReadTokens: entry.cacheReadTokens[pinIndex] ?? 0,
+            cacheWriteTokens: entry.cacheWriteTokens[pinIndex] ?? 0,
+            costUsd: entry.costUsd[pinIndex] ?? 0,
+          },
+          metric
+        ),
+      }))
+      .filter(entry => entry.value !== undefined && entry.value > 0);
+  } else if (pinShown && breakdown.data && listed.data) {
+    entries = rowGroups(listed.data.rows, breakdown.data, grouped, by)
+      .map(({ group, counts, drawn }) => ({ group, drawn, value: valueIn(counts, metric) }))
+      .filter(entry => entry.value !== undefined && (metric === 'cache' || entry.value > 0));
+  }
+  const hourly = stepMs >= 3_600_000;
+  const pinTitle =
+    pinnedAt === undefined
+      ? ''
+      : hourly
+        ? `${formatDateTime(pinnedAt)} · the hour`
+        : `${formatClock(pinnedAt)}–${formatClock(pinnedAt + stepMs)}`;
+
   // A pick holds only for the grouping it was made in.
   const alone = isolated?.by === by ? isolated.key : undefined;
   const shown = onlyGroup(grouped, alone);
@@ -81,13 +149,35 @@ export function TrafficHistory({ traffic, by, metric, range }: TrafficHistoryPro
 
   return (
     <div className="flex flex-col gap-3">
-      <TrafficBars
-        series={shown.series}
-        groups={shown.groups}
-        metric={metric}
-        label={`${title} by ${words.step}, ${words.span}, by ${by}`}
-        measuredSince={by === 'provider' ? traffic.measuredSince : undefined}
-      />
+      <div ref={chartRef}>
+        <TrafficBars
+          series={shown.series}
+          groups={shown.groups}
+          metric={metric}
+          label={`${title} by ${words.step}, ${words.span}, by ${by}`}
+          measuredSince={by === 'provider' ? traffic.measuredSince : undefined}
+          pinnedAt={pinShown ? pinnedAt : undefined}
+          onPin={at => setPin(at === undefined ? undefined : { at, range, by })}
+        />
+      </div>
+      {pinShown && (
+        <Floating
+          anchor={chartRef}
+          across={(pinIndex + 1) / grouped.series.steps}
+          top={() => chartRef.current?.querySelector('svg[role="img"]')?.getBoundingClientRect().top ?? 0}
+        >
+          <MomentList
+            title={pinTitle}
+            entries={entries}
+            noun={NOUNS[by]}
+            format={info.format}
+            suffix=""
+            adds={metric !== 'cache'}
+            failed={listed.isError}
+            onRelease={() => setPin(undefined)}
+          />
+        </Floating>
+      )}
       {estimated && (
         <p className="text-micro text-muted">
           Measured since {formatDateTime(measuredFrom)}. Before that the broker only kept each burst of traffic as one

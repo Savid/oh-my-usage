@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@/test-utils';
+import { fireEvent, render, screen, within } from '@/test-utils';
 import { longSessionFixture, sessionFixture } from '@/test-utils/handlers';
 import { SessionRequests } from './SessionRequests';
 
@@ -23,6 +23,27 @@ describe('SessionRequests', () => {
         .map(cell => cell.textContent)
     ).toEqual(['claude-opus-5', '▲ started over', '468K', '0', '468K', '480', '$8.80']);
     expect(rows[4]).toHaveAttribute('title', 'req-4');
+  });
+
+  it('sorts by the header picked, the most first, and the other way when picked again', () => {
+    render(<SessionRequests requests={sessionFixture.requests} />);
+    const ids = (): (string | null)[] =>
+      within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.getAttribute('title'));
+    const given = ids();
+    expect(screen.getByRole('columnheader', { name: 'Started' })).toHaveAttribute('aria-sort', 'none');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cache write' }));
+    expect(screen.getByRole('columnheader', { name: 'Cache write' })).toHaveAttribute('aria-sort', 'descending');
+    const writes = (): number[] =>
+      ids().map(id => sessionFixture.requests.find(request => request.requestId === id)!.usage.cacheWriteTokens);
+    expect(writes()).toEqual([...writes()].sort((a, b) => b - a));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cache write' }));
+    expect(writes()).toEqual([...writes()].sort((a, b) => a - b));
+    expect(ids()).not.toEqual(given);
   });
 
   it('marks a request that went on yet wrote much of its context again', () => {

@@ -27,4 +27,13 @@ export interface TrafficBarsProps {
    * session or client; without them it is by provider.
    */
   groups?: readonly ChartGroup[];
+
+  /** The step pinned, by when it starts in milliseconds: read in place of the one under the pointer. */
+  pinnedAt?: number;
+
+  /**
+   * Called with the start of the step clicked (or tapped), or with nothing
+   * when it is the one already pinned; with it the bars read as clickable.
+   */
+  onPin?: (start: number | undefined) => void;
 }

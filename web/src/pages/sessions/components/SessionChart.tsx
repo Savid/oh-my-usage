@@ -1,10 +1,12 @@
-import { useId, useState, type JSX, type PointerEvent } from 'react';
+import { useEffect, useId, useState, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
 import type { SessionRequest } from '@/api';
+import { Floating } from '@/components/Data/Floating';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { formatClock, formatCount, formatDateTime, formatTime, formatUsd } from '@/lib/format';
 import { contextTokens, isCacheMiss, requestContinuity } from '@/lib/sessions';
 import { niceCeiling } from '@/lib/traffic';
+import { RequestTip } from './RequestTip';
 import type { SessionChartMetric, SessionChartProps } from './SessionChart.types';
 
 // Laid out in CSS pixels to the width it is given, as the traffic charts are.
@@ -50,12 +52,26 @@ function formatValue(metric: SessionChartMetric, value: number): string {
  * conversation over (`▲` above it), writes most of its bar. By cost each
  * bar is what the request cost, a miss in the warning colour; spent, the
  * cost so far as a line, each restart a dot on it. The line above is the
- * readout: the newest request, or the one under the pointer.
+ * readout: the newest request, or the one under the pointer, which a card
+ * beside its bar breaks down; a click pins it, until it is clicked again,
+ * released, or Escape is pressed.
  */
 export function SessionChart({ requests, metric = 'context', label }: SessionChartProps): JSX.Element {
   const [hovered, setHovered] = useState<number>();
+  // A click pins a request, by its id, so it holds as more come in.
+  const [pinnedId, setPinnedId] = useState<string>();
   const [frame, width] = useElementWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const glowId = useId();
+  const pinnedIndex = pinnedId === undefined ? -1 : requests.findIndex(request => request.requestId === pinnedId);
+  const pinned = pinnedIndex !== -1;
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPinnedId(undefined);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinned]);
 
   if (requests.length === 0) {
     return <p className="flex min-h-40 items-center text-caption text-muted">No request of this session is stored.</p>;
@@ -79,7 +95,7 @@ export function SessionChart({ requests, metric = 'context', label }: SessionCha
   const xOf = (index: number): number => index * step + gap / 2;
   const glow = (key: string): string => `url(#${glowId}-${key})`;
 
-  const active = hovered !== undefined && hovered < requests.length ? hovered : undefined;
+  const active = pinned ? pinnedIndex : hovered !== undefined && hovered < requests.length ? hovered : undefined;
   const shownIndex = active ?? requests.length - 1;
   const shown = requests[shownIndex]!;
   const continuity = requestContinuity(shown);
@@ -90,18 +106,23 @@ export function SessionChart({ requests, metric = 'context', label }: SessionCha
   const long = last - first > 20 * 60 * 60_000;
   const tickEvery = Math.max(1, Math.ceil(requests.length / TICKS));
 
-  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+  /** The request under the pointer, or nothing on a plot with no width. */
+  const indexAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
     const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0) return;
+    if (box.width === 0) return undefined;
     const index = Math.floor(((event.clientX - box.left) / box.width) * requests.length);
-    setHovered(Math.min(requests.length - 1, Math.max(0, index)));
+    return Math.min(requests.length - 1, Math.max(0, index));
+  };
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const index = indexAt(event);
+    if (index !== undefined) setHovered(index);
   };
 
   return (
     <figure className="flex min-w-0 flex-col gap-1.5">
       <figcaption className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption">
         <span className="text-micro tracking-caps text-muted uppercase">
-          {active === undefined ? 'Latest' : 'At'} #{shownIndex + 1} ·{' '}
+          {pinned ? 'Pinned' : active === undefined ? 'Latest' : 'At'} #{shownIndex + 1} ·{' '}
           {long ? formatDateTime(Date.parse(shown.startedAt)) : formatTime(Date.parse(shown.startedAt))}
         </span>
         <span className="tabular-nums">
@@ -190,7 +211,8 @@ export function SessionChart({ requests, metric = 'context', label }: SessionCha
               y={PLOT.top}
               width={step}
               height={plotHeight}
-              className="fill-raised"
+              strokeWidth={pinned ? 1 : 0}
+              className={clsx('fill-raised', pinned && 'stroke-accent')}
             />
           )}
 
@@ -322,11 +344,35 @@ export function SessionChart({ requests, metric = 'context', label }: SessionCha
             height={plotHeight}
             fill="none"
             pointerEvents="all"
+            className="cursor-pointer"
+            onClick={event => {
+              const index = indexAt(event);
+              const id = index === undefined ? undefined : requests[index]?.requestId;
+              setPinnedId(id === undefined || id === pinnedId ? undefined : id);
+            }}
             onPointerMove={onPointerMove}
             onPointerLeave={() => setHovered(undefined)}
           />
         </svg>
       </div>
+
+      {/* Beside the bar read: following the pointer, or pinned there by a click. */}
+      {active !== undefined && (
+        <Floating
+          anchor={frame}
+          across={(active + 1) / requests.length}
+          top={() => (frame.current?.getBoundingClientRect().top ?? 0) + PLOT.top}
+          interactive={pinned}
+        >
+          <RequestTip
+            request={shown}
+            index={shownIndex}
+            long={long}
+            pinned={pinned}
+            onRelease={() => setPinnedId(undefined)}
+          />
+        </Floating>
+      )}
     </figure>
   );
 }

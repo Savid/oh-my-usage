@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { ChipSwitch } from '@/components/Data/ChipSwitch';
+import { Floating } from '@/components/Data/Floating';
 import { MomentList } from '@/components/Data/MomentList';
 import type { MomentEntry } from '@/components/Data/MomentList/MomentList.types';
 import { RollingNumber } from '@/components/Data/RollingNumber';
@@ -33,11 +33,8 @@ const NOUNS: Record<GroupBy, readonly [string, string]> = {
   provider: ['provider', 'providers'],
 };
 
-/** How far the pinned list keeps from the pinned line, the band's figures and the window's edges, in pixels. */
-const GAP = 8;
-
-/** How tall the pinned list grows before it scrolls, in pixels: max-h-96. */
-const LIST_MAX = 384;
+/** How far the pinned list keeps under the band's figures, in pixels. */
+const FLOAT_GAP = 8;
 
 /** How long one ring of the live dot's pulse takes. */
 const PULSE = '1.6s';
@@ -191,36 +188,10 @@ export function LiveTraffic({
       .map(({ group, counts, drawn }) => ({ group, drawn, value: rateOf(counts, metric, seconds) }))
       .filter(entry => view.share || (entry.value ?? 0) > 0);
   }
-  // The list floats above the page beside the pinned line, free of the band's edges: right
-  // of the line where there is room, left of it where not, from under the figures down.
+  // The list floats above the page beside the pinned line, from under the figures down.
   const sectionRef = useRef<HTMLElement>(null);
   const figuresRef = useRef<HTMLDivElement>(null);
-  const floatRef = useRef<HTMLDivElement>(null);
   const across = pin === undefined ? undefined : liveFraction(view.times[pin] ?? 0, end, span);
-  useLayoutEffect(() => {
-    const float = floatRef.current;
-    const section = sectionRef.current;
-    const figures = figuresRef.current;
-    if (!float || !section || !figures || across === undefined) return undefined;
-
-    const place = (): void => {
-      const box = section.getBoundingClientRect();
-      const x = box.left + across * box.width;
-      const width = float.offsetWidth;
-      const left = x + GAP + width <= window.innerWidth - GAP ? x + GAP : Math.max(GAP, x - GAP - width);
-      const top = Math.max(GAP, figures.getBoundingClientRect().bottom + GAP);
-      float.style.left = `${left}px`;
-      float.style.top = `${top}px`;
-      float.style.maxHeight = `${Math.min(LIST_MAX, Math.max(160, window.innerHeight - top - GAP))}px`;
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
-  }, [across]);
 
   useEffect(() => {
     if (!pinned) return undefined;
@@ -366,22 +337,24 @@ export function LiveTraffic({
         )}
       </div>
 
-      {pin !== undefined &&
-        createPortal(
-          <div ref={floatRef} className="fixed z-50 flex max-h-96 w-80 flex-col">
-            <MomentList
-              title={when(pin)}
-              entries={entries}
-              noun={NOUNS[by]}
-              format={selected.format}
-              suffix={selected.suffix}
-              adds={!view.share}
-              failed={listed.isError}
-              onRelease={() => setPinnedAt(undefined)}
-            />
-          </div>,
-          document.body
-        )}
+      {pin !== undefined && across !== undefined && (
+        <Floating
+          anchor={sectionRef}
+          across={across}
+          top={() => (figuresRef.current?.getBoundingClientRect().bottom ?? 0) + FLOAT_GAP}
+        >
+          <MomentList
+            title={when(pin)}
+            entries={entries}
+            noun={NOUNS[by]}
+            format={selected.format}
+            suffix={selected.suffix}
+            adds={!view.share}
+            failed={listed.isError}
+            onRelease={() => setPinnedAt(undefined)}
+          />
+        </Floating>
+      )}
     </section>
   );
 }

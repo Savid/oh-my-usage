@@ -38,7 +38,7 @@ describe('TrafficSessions', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('sorts to find the costly, the large and those that miss the cache', () => {
+  it('sorts by the header picked, the latest first until one is, to find the costly, the large and the poorly cached', () => {
     const big = { ...sessionsFixture.sessions[1]!, sessionId: 'big', peakContextTokens: 900_000 };
     const list = { ...sessionsFixture, sessions: [...sessionsFixture.sessions, big] };
     render(<TrafficSessions list={list} pending={false} failed={false} now={NOW_MS} />);
@@ -47,13 +47,22 @@ describe('TrafficSessions', () => {
       within(screen.getByRole('table'))
         .getAllByRole('rowheader')
         .map(cell => cell.textContent ?? '');
-    expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-pressed', 'true');
+    const header = (name: string): HTMLElement => screen.getByRole('columnheader', { name });
+    // The latest first, until a header is picked.
+    expect(header('Last')).toHaveAttribute('aria-sort', 'descending');
+    expect(header('Peak context')).toHaveAttribute('aria-sort', 'none');
     expect(order()[2]).toMatch(/^big/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Largest' }));
+    // Picked, a figure sorts the most first; picked again, the least.
+    fireEvent.click(screen.getByRole('button', { name: 'Peak context' }));
+    expect(header('Peak context')).toHaveAttribute('aria-sort', 'descending');
+    expect(header('Last')).toHaveAttribute('aria-sort', 'none');
     expect(order()[0]).toMatch(/^big/);
+    fireEvent.click(screen.getByRole('button', { name: 'Peak context' }));
+    expect(header('Peak context')).toHaveAttribute('aria-sort', 'ascending');
+    expect(order().at(-1)).toMatch(/^big/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Most restarts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restarts' }));
     expect(order()[0]).toMatch(/^T-01a22ffc/);
   });
 

@@ -121,4 +121,27 @@ describe('TrafficBars', () => {
     expect(container.querySelectorAll('[data-step] rect')).toHaveLength(0);
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
+
+  it('pins the step clicked, reading it whatever the pointer is on, and lets go when it is clicked again', () => {
+    const onPin = vi.fn();
+    const series = trafficFixture.minutes;
+    const { rerender } = render(<TrafficBars series={series} label="Traffic" onPin={onPin} />);
+    const plot = screen.getByTestId('plot');
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 600, 80));
+
+    // 60 steps over 600 pixels: 65 pixels in is step 6.
+    fireEvent.click(plot, { clientX: 165 });
+    const start = Date.parse(series.start) + 6 * 60_000;
+    expect(onPin).toHaveBeenLastCalledWith(start);
+
+    rerender(<TrafficBars series={series} label="Traffic" onPin={onPin} pinnedAt={start} />);
+    fireEvent.pointerMove(plot, { clientX: 600 });
+    expect(screen.getByText(/^Pinned /)).toBeInTheDocument();
+    // The chart's own width is its fallback in a test, 720: twelve a step.
+    expect(screen.getByTestId('highlight')).toHaveAttribute('x', String(6 * 12));
+    expect(screen.getByTestId('highlight')).toHaveClass('stroke-accent');
+
+    fireEvent.click(plot, { clientX: 165 });
+    expect(onPin).toHaveBeenLastCalledWith(undefined);
+  });
 });
