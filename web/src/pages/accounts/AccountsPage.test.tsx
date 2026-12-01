@@ -83,6 +83,34 @@ describe('AccountsPage', () => {
     expect(screen.queryByRole('button', { name: /^(Pause|Resume)$/ })).not.toBeInTheDocument();
   });
 
+  it('pins the moment clicked on every lane, holds it as the pointer moves on, and lets go', async () => {
+    server.use(accountsHandlers.ok, trendsHandlers.ok);
+    renderPage();
+    await screen.findByRole('region', { name: 'Every account' });
+
+    const targets = [...document.querySelectorAll<SVGRectElement>('[data-testid="lane"] rect[pointer-events="all"]')];
+    expect(targets.length).toBeGreaterThan(1);
+    for (const target of targets) {
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 96));
+    }
+
+    fireEvent.click(targets[0]!, { clientX: 720 });
+    fireEvent.pointerMove(targets[1]!, { clientX: 100 });
+    fireEvent.pointerLeave(targets[1]!);
+    expect(screen.getByTestId('axis-cursor')).toHaveTextContent(/^PINNED /);
+    for (const cursor of screen.getAllByTestId('cursor')) expect(cursor).toHaveAttribute('data-pinned', 'true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('axis-cursor')).not.toBeInTheDocument();
+
+    // A second click lets go too.
+    fireEvent.click(targets[1]!, { clientX: 720 });
+    expect(screen.getByTestId('axis-cursor')).toHaveTextContent(/^PINNED /);
+    fireEvent.click(targets[0]!, { clientX: 300 });
+    fireEvent.pointerLeave(targets[0]!);
+    expect(screen.queryByTestId('axis-cursor')).not.toBeInTheDocument();
+  });
+
   it('shows what is passing through the gateway when a broker is configured', async () => {
     server.use(accountsHandlers.ok, trendsHandlers.ok, trafficHandlers.ok);
     renderPage();

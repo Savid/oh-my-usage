@@ -25,4 +25,10 @@ describe('TimelineAxis', () => {
 
     expect(screen.getByTestId('axis-cursor')).toHaveTextContent(formatDateTime(NOW_MS + DAY));
   });
+
+  it('names a pinned moment as pinned', () => {
+    render(<TimelineAxis span={span} now={NOW_MS} cursor={NOW_MS + DAY} pinned />);
+
+    expect(screen.getByTestId('axis-cursor')).toHaveTextContent(`PINNED ${formatDateTime(NOW_MS + DAY)}`);
+  });
 });

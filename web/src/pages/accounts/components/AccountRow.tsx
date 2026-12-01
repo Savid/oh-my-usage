@@ -134,6 +134,8 @@ export function AccountRow({
   forecast,
   cursor,
   onCursor,
+  pinned,
+  onPin,
   traffic,
 }: AccountRowProps): JSX.Element {
   const pause = usePause(account);
@@ -247,6 +249,8 @@ export function AccountRow({
           forecast={forecast}
           cursor={cursor}
           onCursor={onCursor}
+          pinned={pinned}
+          onPin={onPin}
           traffic={traffic}
         />
       </div>

@@ -124,4 +124,18 @@ describe('UsageLane', () => {
     fireEvent.pointerLeave(target);
     expect(onCursor).toHaveBeenLastCalledWith(undefined);
   });
+
+  it('pins the moment clicked, and draws a pinned moment in the accent', () => {
+    const onPin = vi.fn();
+    const { rerender } = render(<UsageLane {...base} account={keyFixture} onPin={onPin} />);
+
+    const target = screen.getByTestId('lane').querySelector('rect[pointer-events="all"]')!;
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 960, 96));
+    fireEvent.click(target, { clientX: 720 });
+    expect(onPin).toHaveBeenLastCalledWith(NOW_MS + 3.5 * DAY);
+
+    rerender(<UsageLane {...base} account={keyFixture} onPin={onPin} cursor={NOW_MS + DAY} pinned />);
+    expect(screen.getByTestId('cursor')).toHaveAttribute('data-pinned', 'true');
+    expect(screen.getByTestId('cursor').querySelector('line')).toHaveClass('stroke-accent');
+  });
 });

@@ -26,6 +26,12 @@ export interface AccountRowProps {
   /** Called with the moment under the pointer on this row's lane, and with undefined when it leaves. */
   onCursor?: (time: number | undefined) => void;
 
+  /** Whether the moment read is pinned there by a click, holding as the pointer moves on: drawn in the accent. */
+  pinned?: boolean;
+
+  /** Called with the moment clicked: it pins it, or lets a pinned one go. */
+  onPin?: (time: number | undefined) => void;
+
   /** The gateway's traffic by hour, drawn in the lane of an account that reports no usage window. */
   traffic?: TrafficSeries;
 }

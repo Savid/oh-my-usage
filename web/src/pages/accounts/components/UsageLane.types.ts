@@ -26,6 +26,12 @@ export interface UsageLaneProps {
   /** Called with the moment under the pointer, and with undefined when it leaves. */
   onCursor?: (time: number | undefined) => void;
 
+  /** Whether the moment read is pinned there by a click, holding as the pointer moves on: drawn in the accent. */
+  pinned?: boolean;
+
+  /** Called with the moment clicked: it pins it, or lets a pinned one go. */
+  onPin?: (time: number | undefined) => void;
+
   /** The gateway's traffic by hour, drawn for an account that reports no usage window. */
   traffic?: TrafficSeries;
 }

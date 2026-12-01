@@ -9,4 +9,7 @@ export interface TimelineAxisProps {
 
   /** The moment under the pointer on any lane, named on the axis; undefined when none is pointed at. */
   cursor?: number;
+
+  /** Whether that moment is pinned by a click: named as pinned, in the accent. */
+  pinned?: boolean;
 }

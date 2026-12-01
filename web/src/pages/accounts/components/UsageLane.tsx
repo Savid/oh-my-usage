@@ -370,6 +370,8 @@ export function UsageLane({
   forecast,
   cursor,
   onCursor,
+  pinned = false,
+  onPin,
   traffic,
 }: UsageLaneProps): JSX.Element {
   const id = useId();
@@ -512,10 +514,14 @@ export function UsageLane({
         ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
         : place(width - STEP, bottom - 6, 'end', `${lapsingText} →`);
 
-  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+  /** The moment under the pointer, or nothing on a lane with no width. */
+  const timeAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0) return;
-    onCursor?.(scale.at(((event.clientX - rect.left) / rect.width) * width));
+    return rect.width === 0 ? undefined : scale.at(((event.clientX - rect.left) / rect.width) * width);
+  };
+  const onPointerMove = (event: PointerEvent<SVGRectElement>): void => {
+    const time = timeAt(event);
+    if (time !== undefined) onCursor?.(time);
   };
 
   const hatch = (key: string, className: string): JSX.Element => (
@@ -814,14 +820,14 @@ export function UsageLane({
         )}
 
         {cursorIn !== undefined && (
-          <g data-testid="cursor">
+          <g data-testid="cursor" data-pinned={pinned || undefined}>
             <line
               x1={scale.x(cursorIn)}
               x2={scale.x(cursorIn)}
               y1={0}
               y2={height}
-              strokeWidth="1"
-              className="stroke-border-strong"
+              strokeWidth={pinned ? 1.5 : 1}
+              className={pinned ? 'stroke-accent' : 'stroke-border-strong'}
             />
             {reading !== undefined && (
               <circle
@@ -858,7 +864,8 @@ export function UsageLane({
           </g>
         )}
 
-        {/* The whole lane is the hover target: the pointer finds a moment, never a line. */}
+        {/* The whole lane is the hover target: the pointer finds a moment, never a line. A click
+            (or tap) pins it on every lane. */}
         <rect
           x={0}
           y={0}
@@ -866,6 +873,8 @@ export function UsageLane({
           height={height}
           fill="none"
           pointerEvents="all"
+          className={clsx(onPin && 'cursor-pointer')}
+          onClick={onPin && (event => onPin(timeAt(event)))}
           onPointerMove={onPointerMove}
           onPointerLeave={() => onCursor?.(undefined)}
         />
