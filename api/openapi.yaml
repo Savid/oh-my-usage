@@ -20,10 +20,10 @@ tags:
     description: The logins and API keys an omp auth gateway serves, with their usage.
   - name: traffic
     description: Requests, tokens and cost passing through the gateway, read from the broker.
-  - name: threads
+  - name: sessions
     description: >-
-      The conversations clients name (Amp threads, Claude Code sessions, Codex conversations), read from the gateway's request
-      log.
+      The sessions clients name (Amp threads, Claude Code sessions, Codex conversations), read from the gateway's
+      request log.
 paths:
   /api/v1/config:
     get:
@@ -196,14 +196,14 @@ paths:
                 $ref: '#/components/schemas/Traffic'
         default:
           $ref: '#/components/responses/Problem'
-  /api/v1/threads:
+  /api/v1/sessions:
     get:
-      operationId: listThreads
-      tags: [threads]
-      summary: Read the conversations the gateway served
+      operationId: listSessions
+      tags: [sessions]
+      summary: Read the sessions the gateway served
       description: >-
-        Each conversation a client named (an Amp thread, a Claude Code
-        session) with a request that ended at or after `since`, the most
+        Each session a client named (an Amp thread, a Claude Code session, a
+        Codex conversation) with a request that ended at or after `since`, the most
         recent first, at most 200, with its requests from `since` on added up.
         Read from the gateway's request log, which a stock omp gateway does
         not serve (omp-patches 0009 adds it): then `available` is false and
@@ -221,28 +221,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ThreadList'
+                $ref: '#/components/schemas/SessionList'
         default:
           $ref: '#/components/responses/Problem'
-  /api/v1/threads/{source}/{threadId}:
+  /api/v1/sessions/{source}/{sessionId}:
     get:
-      operationId: getThread
-      tags: [threads]
-      summary: Read one conversation's requests
+      operationId: getSession
+      tags: [sessions]
+      summary: Read one session's requests
       description: >-
-        Every stored request of the conversation added up (unlike the list,
-        which counts the last 7 days), and the newest 500 one by one, oldest
-        first. A conversation with nothing stored answers 404.
+        Every stored request of the session added up (unlike the list, which
+        counts the last 7 days), and the newest 500 one by one, oldest first.
+        A session with nothing stored answers 404.
       parameters:
-        - $ref: '#/components/parameters/ThreadSource'
-        - $ref: '#/components/parameters/ThreadId'
+        - $ref: '#/components/parameters/SessionSource'
+        - $ref: '#/components/parameters/SessionId'
       responses:
         '200':
           description: The conversation.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Thread'
+                $ref: '#/components/schemas/Session'
         default:
           $ref: '#/components/responses/Problem'
   /api/v1/stream:
@@ -275,20 +275,20 @@ components:
       schema:
         type: string
         pattern: '^[0-9a-f]{16}$'
-    ThreadSource:
+    SessionSource:
       name: source
       in: path
       required: true
-      description: The client that named the conversation, a thread's `source`.
+      description: The client that named the session, a session's `source`.
       schema:
         type: string
         pattern: '^[a-z][a-z0-9-]{0,31}$'
-    ThreadId:
-      name: threadId
+    SessionId:
+      name: sessionId
       in: path
       required: true
       description: >-
-        A thread's `threadId`. The gateway takes any visible ASCII; one with
+        A session's `sessionId`. The gateway takes any visible ASCII; one with
         a `/` cannot be addressed here.
       schema:
         type: string
@@ -883,10 +883,10 @@ components:
           type: string
         counts:
           $ref: '#/components/schemas/TrafficCounts'
-    ThreadList:
+    SessionList:
       type: object
-      description: The conversations clients named, from the gateway's request log.
-      required: [available, missedRequests, threads]
+      description: The sessions clients named, from the gateway's request log.
+      required: [available, missedRequests, sessions]
       properties:
         available:
           type: boolean
@@ -907,21 +907,21 @@ components:
           description: >-
             Requests the gateway dropped from its log before they were read,
             since the daemon started: while it was stopped for long, say.
-            They are in the traffic, not in any thread.
-        threads:
+            They are in the traffic, not in any session.
+        sessions:
           type: array
           items:
-            $ref: '#/components/schemas/ThreadSummary'
-    ThreadSummary:
+            $ref: '#/components/schemas/SessionSummary'
+    SessionSummary:
       type: object
-      description: One conversation's requests, added up.
-      required: [source, threadId, app, hostname, models, firstAt, lastAt, restarts, peakContextTokens, counts]
+      description: One session's requests, added up.
+      required: [source, sessionId, app, hostname, models, firstAt, lastAt, restarts, peakContextTokens, counts]
       properties:
         source:
           type: string
           description: The client that named it.
           examples: [amp, claude-code, codex]
-        threadId:
+        sessionId:
           type: string
           description: Its name in that client, e.g. Amp's `T-…`.
         app:
@@ -957,21 +957,21 @@ components:
             read and cache write tokens. How large the conversation grew.
         counts:
           $ref: '#/components/schemas/TrafficCounts'
-    Thread:
+    Session:
       type: object
-      description: One conversation and its newest requests.
+      description: One session and its newest requests.
       required: [summary, requests]
       properties:
         summary:
-          $ref: '#/components/schemas/ThreadSummary'
+          $ref: '#/components/schemas/SessionSummary'
         requests:
           type: array
           description: The newest 500 requests, oldest first; `summary` counts them all.
           items:
-            $ref: '#/components/schemas/ThreadRequest'
-    ThreadRequest:
+            $ref: '#/components/schemas/SessionRequest'
+    SessionRequest:
       type: object
-      description: One finished request of a conversation.
+      description: One finished request of a session.
       required:
         - requestId
         - startedAt
@@ -982,7 +982,7 @@ components:
         - provider
         - model
         - stopReason
-        - session
+        - state
         - restart
         - usage
       properties:
@@ -1015,8 +1015,8 @@ components:
         stopReason:
           type: string
           examples: [stop, length, toolUse, error, aborted]
-        session:
-          $ref: '#/components/schemas/ThreadRequestSession'
+        state:
+          $ref: '#/components/schemas/GatewayState'
         restart:
           type: boolean
           description: >-
@@ -1027,14 +1027,17 @@ components:
             starts one and is no restart.
         usage:
           $ref: '#/components/schemas/RequestUsage'
-    ThreadRequestSession:
+    GatewayState:
       type: object
-      description: The gateway's state for the conversation, as this request found it.
+      description: >-
+        The gateway's own state for the session (what it learned of the
+        provider, the cache thread it continues), as this request found it.
+        The gateway keeps it per model.
       required: [id, found, appended]
       properties:
         id:
           type: string
-          description: The gateway's session id.
+          description: The gateway's id for the state.
         found:
           type: string
           description: >-

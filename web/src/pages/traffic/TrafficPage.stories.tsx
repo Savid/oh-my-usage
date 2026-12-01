@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { AppShell } from '@/components/Layout/AppShell';
-import { configHandlers, showcaseHandlers, threadsHandlers, trafficHandlers } from '@/test-utils/handlers';
+import { configHandlers, showcaseHandlers, sessionsHandlers, trafficHandlers } from '@/test-utils/handlers';
 import { TrafficPage } from './TrafficPage';
 import { freezeClock } from '@/test-utils/time';
 
@@ -9,7 +9,7 @@ const meta = {
   title: 'Pages/Traffic/TrafficPage',
   component: TrafficPage,
   tags: ['!autodocs'],
-  parameters: { layout: 'fullscreen', msw: { handlers: [configHandlers.ok, trafficHandlers.ok, threadsHandlers.ok] } },
+  parameters: { layout: 'fullscreen', msw: { handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.ok] } },
   decorators: [
     // The page as the app frames it; a story that draws the frame brings its own.
     (Story, { parameters }) =>
@@ -36,8 +36,8 @@ export const Default: Story = {
     await expect(
       within(canvas.getByRole('region', { name: 'Clients, last 7 days' })).getByRole('table')
     ).toBeInTheDocument();
-    const threads = canvas.getByRole('region', { name: 'Threads, last 7 days' });
-    await expect(await within(threads).findByRole('link', { name: 'T-01a22ffc-571c…' })).toBeInTheDocument();
+    const sessions = canvas.getByRole('region', { name: 'Sessions, last 7 days' });
+    await expect(await within(sessions).findByRole('link', { name: 'T-01a22ffc-571c…' })).toBeInTheDocument();
   },
 };
 
@@ -59,8 +59,8 @@ export const Showcase: Story = {
     await expect(
       within(canvas.getByRole('region', { name: 'Clients, last 7 days' })).getByRole('table')
     ).toBeInTheDocument();
-    const threads = canvas.getByRole('region', { name: 'Threads, last 7 days' });
-    await expect(await within(threads).findByRole('table')).toBeInTheDocument();
+    const sessions = canvas.getByRole('region', { name: 'Sessions, last 7 days' });
+    await expect(await within(sessions).findByRole('table')).toBeInTheDocument();
     // No bar of pages: the mark and the trail lead back.
     await expect(canvas.queryByRole('navigation')).not.toBeInTheDocument();
     await expect(canvas.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/');
@@ -87,43 +87,43 @@ export const Cached: Story = {
 };
 
 export const Loading: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.pending, threadsHandlers.ok] } },
+  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.pending, sessionsHandlers.ok] } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading the traffic…');
   },
 };
 
 export const Empty: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.quiet, threadsHandlers.ok] } },
+  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.quiet, sessionsHandlers.ok] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No client has sent anything in the last 7 days.')).toBeInTheDocument();
   },
 };
 
 export const Unreachable: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.down, threadsHandlers.ok] } },
+  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.down, sessionsHandlers.ok] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('Could not reach oh-my-usage');
   },
 };
 
 export const BrokerUnreachable: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.stale, threadsHandlers.ok] } },
+  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.stale, sessionsHandlers.ok] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('alert')).toHaveTextContent('The broker is not answering');
   },
 };
 
-/** A stock omp gateway keeps no request log, so there are no threads to list. */
+/** A stock omp gateway keeps no request log, so there are no sessions to list. */
 export const WithoutRequestLog: Story = {
-  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.ok, threadsHandlers.unavailable] } },
+  parameters: { msw: { handlers: [configHandlers.ok, trafficHandlers.ok, sessionsHandlers.unavailable] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/this gateway keeps none/)).toBeInTheDocument();
   },
 };
 
 export const WithoutBroker: Story = {
-  parameters: { msw: { handlers: [configHandlers.readOnly, trafficHandlers.unavailable, threadsHandlers.ok] } },
+  parameters: { msw: { handlers: [configHandlers.readOnly, trafficHandlers.unavailable, sessionsHandlers.ok] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/none is configured/)).toBeInTheDocument();
   },

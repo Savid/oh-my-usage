@@ -3,7 +3,7 @@ import type {
   AccountList,
   ForecastList,
   Limit,
-  ThreadList,
+  SessionList,
   Traffic,
   TrafficCounts,
   TrafficSeries,
@@ -12,7 +12,7 @@ import type {
   UsageTrendList,
 } from '@/api';
 import { configFixture } from './config';
-import { buildLongThread } from './threads';
+import { buildLongSession } from './sessions';
 import { buildForecast } from './forecasts';
 
 // A gateway in full use, for looking at rather than testing against: two
@@ -588,11 +588,11 @@ const showcaseForecasts: ForecastList = {
 
 /** Everything the homepage asks for, answered with the showcase. */
 /** The conversations the clients named: Amp threads and a Claude Code session, one starting over now and then. */
-const showcaseThreads: ThreadList = {
+const showcaseSessions: SessionList = {
   available: true,
   updatedAt: at(-4000),
   missedRequests: 0,
-  threads: [
+  sessions: [
     ['amp', 'T-01a2300a-e980-766e-9dad-8d2f52c11d1c', 'amp', ['claude-opus-5'], 2, 2 * MINUTE, 3 * HOUR, 388, 104.2],
     ['amp', 'T-01a22ffb-e7e5-71a2-8584-756585deb631', 'amp', ['claude-opus-5'], 0, 9 * MINUTE, 50 * MINUTE, 141, 31.85],
     ['codex', '0199a1b2-7c3d-7e4f-9a8b-1c2d3e4f5a6b', 'codex', ['gpt-5.2'], 0, 25 * MINUTE, 2 * HOUR, 164, 9.8],
@@ -608,9 +608,9 @@ const showcaseThreads: ThreadList = {
       18.6,
     ],
     ['amp', 'T-01a21d8b-4fd5-772a-b94a-52a7814b5b2f', 'amp', ['claude-opus-5', 'gpt-5.2'], 1, 6 * HOUR, DAY, 96, 12.4],
-  ].map(([source, threadId, app, models, restarts, last, span, requests, costUsd]) => ({
+  ].map(([source, sessionId, app, models, restarts, last, span, requests, costUsd]) => ({
     source: source as string,
-    threadId: threadId as string,
+    sessionId: sessionId as string,
     app: app as string,
     hostname: 'omp-key-proxy',
     models: models as string[],
@@ -631,9 +631,9 @@ const showcaseThreads: ThreadList = {
 
 export const showcaseHandlers = [
   http.get('/api/v1/config', () => HttpResponse.json(configFixture)),
-  http.get('/api/v1/threads', () => HttpResponse.json(showcaseThreads)),
-  http.get('/api/v1/threads/:source/:threadId', ({ params }) =>
-    HttpResponse.json(buildLongThread(at, String(params.threadId)))
+  http.get('/api/v1/sessions', () => HttpResponse.json(showcaseSessions)),
+  http.get('/api/v1/sessions/:source/:sessionId', ({ params }) =>
+    HttpResponse.json(buildLongSession(at, String(params.sessionId)))
   ),
   http.get('/api/v1/accounts', () => HttpResponse.json(showcaseAccounts)),
   http.get('/api/v1/trends', () => HttpResponse.json(showcaseTrends)),

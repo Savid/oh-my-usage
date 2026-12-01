@@ -9,16 +9,16 @@ const options = [
 
 describe('ChipSwitch', () => {
   it('lights the choice made and says which it is', () => {
-    render(<ChipSwitch label="Sort threads by" options={options} value="cost" onChange={() => {}} />);
+    render(<ChipSwitch label="Sort sessions by" options={options} value="cost" onChange={() => {}} />);
 
-    expect(screen.getByRole('group', { name: 'Sort threads by' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Sort sessions by' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Cost $96' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('calls back with the choice picked', () => {
     const onChange = vi.fn();
-    render(<ChipSwitch label="Sort threads by" options={options} value="cost" onChange={onChange} />);
+    render(<ChipSwitch label="Sort sessions by" options={options} value="cost" onChange={onChange} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
     expect(onChange).toHaveBeenCalledWith('recent');

@@ -36,7 +36,7 @@ type operations struct {
 	trafficRecord TrafficRecord
 	forecasts     forecasts
 	requestLog    RequestLog
-	threadRecord  ThreadRecord
+	sessionRecord SessionRecord
 }
 
 var _ rest.Handler = (*operations)(nil)

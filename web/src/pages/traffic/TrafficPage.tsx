@@ -9,10 +9,10 @@ import { formatDateTime } from '@/lib/format';
 import { metricInfo, type Metric } from '@/lib/metrics';
 import { LiveTraffic } from '@/components/Data/LiveTraffic';
 import { TrafficClients } from './components/TrafficClients';
-import { TrafficThreads } from './components/TrafficThreads';
-import { useThreads } from './hooks/useThreads';
+import { TrafficSessions } from './components/TrafficSessions';
+import { useSessions } from './hooks/useSessions';
 
-/** How many threads the daemon lists at most. */
+/** How many sessions the daemon lists at most. */
 const THREAD_LIST_LIMIT = 200;
 import { TrafficWindowTile } from './components/TrafficWindowTile';
 import type { TrafficPageProps } from './TrafficPage.types';
@@ -28,26 +28,26 @@ import type { TrafficPageProps } from './TrafficPage.types';
 export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX.Element {
   const now = useNow();
   const traffic = useTraffic();
-  const threads = useThreads();
+  const sessions = useSessions();
   const [own, setOwn] = useState<Metric>('output');
   const metric = chosen ?? own;
   const setMetric = onMetric ?? setOwn;
   const data = traffic.data;
-  // Threads are read from the gateway, not the broker: they show with or without one.
-  const threadsPanel = (
+  // Sessions are read from the gateway, not the broker: they show with or without one.
+  const sessionsPanel = (
     <Panel
-      title="Threads"
-      count={threads.data?.available ? threads.data.threads.length : undefined}
+      title="Sessions"
+      count={sessions.data?.available ? sessions.data.sessions.length : undefined}
       // The daemon answers at most 200; a list that long is cut, and says so.
       aside={
-        threads.data && threads.data.threads.length >= THREAD_LIST_LIMIT
+        sessions.data && sessions.data.sessions.length >= THREAD_LIST_LIMIT
           ? 'most recent 200, last 7 days'
           : 'last 7 days'
       }
-      label="Threads, last 7 days"
+      label="Sessions, last 7 days"
     >
       <div className="px-4 py-3">
-        <TrafficThreads list={threads.data} pending={threads.isPending} failed={threads.isError} now={now} />
+        <TrafficSessions list={sessions.data} pending={sessions.isPending} failed={sessions.isError} now={now} />
       </div>
     </Panel>
   );
@@ -77,7 +77,7 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
             The traffic shows once it answers.
           </Notice>
         )}
-        {!traffic.isPending && threadsPanel}
+        {!traffic.isPending && sessionsPanel}
       </section>
     );
   }
@@ -136,7 +136,7 @@ export function TrafficPage({ metric: chosen, onMetric }: TrafficPageProps): JSX
         </div>
       </Panel>
 
-      {threadsPanel}
+      {sessionsPanel}
     </section>
   );
 }

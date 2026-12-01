@@ -6,11 +6,11 @@ import { client } from '../client.gen';
 import {
   getAccountHistory,
   getConfig,
-  getThread,
+  getSession,
   getTraffic,
   listAccounts,
   listForecasts,
-  listThreads,
+  listSessions,
   listUsageTrends,
   type Options,
   setAccountPaused,
@@ -22,9 +22,9 @@ import type {
   GetConfigData,
   GetConfigError,
   GetConfigResponse,
-  GetThreadData,
-  GetThreadError,
-  GetThreadResponse,
+  GetSessionData,
+  GetSessionError,
+  GetSessionResponse,
   GetTrafficData,
   GetTrafficError,
   GetTrafficResponse,
@@ -34,9 +34,9 @@ import type {
   ListForecastsData,
   ListForecastsError,
   ListForecastsResponse,
-  ListThreadsData,
-  ListThreadsError,
-  ListThreadsResponse,
+  ListSessionsData,
+  ListSessionsError,
+  ListSessionsResponse,
   ListUsageTrendsData,
   ListUsageTrendsError,
   ListUsageTrendsResponse,
@@ -252,17 +252,17 @@ export const getTrafficOptions = (options?: Options<GetTrafficData>) =>
     queryKey: getTrafficQueryKey(options),
   });
 
-export const listThreadsQueryKey = (options?: Options<ListThreadsData>) => createQueryKey('listThreads', options);
+export const listSessionsQueryKey = (options?: Options<ListSessionsData>) => createQueryKey('listSessions', options);
 
 /**
- * Read the conversations the gateway served
+ * Read the sessions the gateway served
  *
- * Each conversation a client named (an Amp thread, a Claude Code session) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
+ * Each session a client named (an Amp thread, a Claude Code session, a Codex conversation) with a request that ended at or after `since`, the most recent first, at most 200, with its requests from `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds it): then `available` is false and the list is empty.
  */
-export const listThreadsOptions = (options?: Options<ListThreadsData>) =>
-  queryOptions<ListThreadsResponse, ListThreadsError, ListThreadsResponse, ReturnType<typeof listThreadsQueryKey>>({
+export const listSessionsOptions = (options?: Options<ListSessionsData>) =>
+  queryOptions<ListSessionsResponse, ListSessionsError, ListSessionsResponse, ReturnType<typeof listSessionsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-      const { data } = await listThreads({
+      const { data } = await listSessions({
         ...options,
         ...queryKey[0],
         signal,
@@ -270,20 +270,20 @@ export const listThreadsOptions = (options?: Options<ListThreadsData>) =>
       });
       return data;
     },
-    queryKey: listThreadsQueryKey(options),
+    queryKey: listSessionsQueryKey(options),
   });
 
-export const getThreadQueryKey = (options: Options<GetThreadData>) => createQueryKey('getThread', options);
+export const getSessionQueryKey = (options: Options<GetSessionData>) => createQueryKey('getSession', options);
 
 /**
- * Read one conversation's requests
+ * Read one session's requests
  *
- * Every stored request of the conversation added up (unlike the list, which counts the last 7 days), and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
+ * Every stored request of the session added up (unlike the list, which counts the last 7 days), and the newest 500 one by one, oldest first. A session with nothing stored answers 404.
  */
-export const getThreadOptions = (options: Options<GetThreadData>) =>
-  queryOptions<GetThreadResponse, GetThreadError, GetThreadResponse, ReturnType<typeof getThreadQueryKey>>({
+export const getSessionOptions = (options: Options<GetSessionData>) =>
+  queryOptions<GetSessionResponse, GetSessionError, GetSessionResponse, ReturnType<typeof getSessionQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-      const { data } = await getThread({
+      const { data } = await getSession({
         ...options,
         ...queryKey[0],
         signal,
@@ -291,5 +291,5 @@ export const getThreadOptions = (options: Options<GetThreadData>) =>
       });
       return data;
     },
-    queryKey: getThreadQueryKey(options),
+    queryKey: getSessionQueryKey(options),
   });

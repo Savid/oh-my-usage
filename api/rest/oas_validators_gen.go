@@ -457,6 +457,39 @@ func (s *ForecastPoint) Validate() error {
 	return nil
 }
 
+func (s *GatewayState) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := (validate.Int{
+			MinSet:        true,
+			Min:           0,
+			MaxSet:        false,
+			Max:           0,
+			MinExclusive:  false,
+			MaxExclusive:  false,
+			MultipleOfSet: false,
+			MultipleOf:    0,
+			Pattern:       nil,
+		}).Validate(int64(s.Appended)); err != nil {
+			return errors.Wrap(err, "int")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "appended",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s *Limit) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -977,43 +1010,7 @@ func (s *SavedReset) Validate() error {
 	return nil
 }
 
-func (s *SkippedPool) Validate() error {
-	if s == nil {
-		return validate.ErrNilPointer
-	}
-
-	var failures []validate.FieldError
-	if err := func() error {
-		if err := s.Reason.Validate(); err != nil {
-			return err
-		}
-		return nil
-	}(); err != nil {
-		failures = append(failures, validate.FieldError{
-			Name:  "reason",
-			Error: err,
-		})
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-	return nil
-}
-
-func (s SkippedPoolReason) Validate() error {
-	switch s {
-	case "mixed-plans":
-		return nil
-	case "insufficient-history":
-		return nil
-	case "stale-usage":
-		return nil
-	default:
-		return errors.Errorf("invalid value: %v", s)
-	}
-}
-
-func (s *Thread) Validate() error {
+func (s *Session) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}
@@ -1064,7 +1061,7 @@ func (s *Thread) Validate() error {
 	return nil
 }
 
-func (s *ThreadList) Validate() error {
+func (s *SessionList) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}
@@ -1092,11 +1089,11 @@ func (s *ThreadList) Validate() error {
 		})
 	}
 	if err := func() error {
-		if s.Threads == nil {
+		if s.Sessions == nil {
 			return errors.New("nil is invalid value")
 		}
 		var failures []validate.FieldError
-		for i, elem := range s.Threads {
+		for i, elem := range s.Sessions {
 			if err := func() error {
 				if err := elem.Validate(); err != nil {
 					return err
@@ -1115,7 +1112,7 @@ func (s *ThreadList) Validate() error {
 		return nil
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
-			Name:  "threads",
+			Name:  "sessions",
 			Error: err,
 		})
 	}
@@ -1125,20 +1122,20 @@ func (s *ThreadList) Validate() error {
 	return nil
 }
 
-func (s *ThreadRequest) Validate() error {
+func (s *SessionRequest) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}
 
 	var failures []validate.FieldError
 	if err := func() error {
-		if err := s.Session.Validate(); err != nil {
+		if err := s.State.Validate(); err != nil {
 			return err
 		}
 		return nil
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
-			Name:  "session",
+			Name:  "state",
 			Error: err,
 		})
 	}
@@ -1159,40 +1156,7 @@ func (s *ThreadRequest) Validate() error {
 	return nil
 }
 
-func (s *ThreadRequestSession) Validate() error {
-	if s == nil {
-		return validate.ErrNilPointer
-	}
-
-	var failures []validate.FieldError
-	if err := func() error {
-		if err := (validate.Int{
-			MinSet:        true,
-			Min:           0,
-			MaxSet:        false,
-			Max:           0,
-			MinExclusive:  false,
-			MaxExclusive:  false,
-			MultipleOfSet: false,
-			MultipleOf:    0,
-			Pattern:       nil,
-		}).Validate(int64(s.Appended)); err != nil {
-			return errors.Wrap(err, "int")
-		}
-		return nil
-	}(); err != nil {
-		failures = append(failures, validate.FieldError{
-			Name:  "appended",
-			Error: err,
-		})
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-	return nil
-}
-
-func (s *ThreadSummary) Validate() error {
+func (s *SessionSummary) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
 	}
@@ -1266,6 +1230,42 @@ func (s *ThreadSummary) Validate() error {
 		return &validate.Error{Fields: failures}
 	}
 	return nil
+}
+
+func (s *SkippedPool) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Reason.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "reason",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s SkippedPoolReason) Validate() error {
+	switch s {
+	case "mixed-plans":
+		return nil
+	case "insufficient-history":
+		return nil
+	case "stale-usage":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
 }
 
 func (s *Traffic) Validate() error {

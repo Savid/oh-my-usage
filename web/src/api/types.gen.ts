@@ -445,9 +445,9 @@ export type TrafficClient = {
 };
 
 /**
- * The conversations clients named, from the gateway's request log.
+ * The sessions clients named, from the gateway's request log.
  */
-export type ThreadList = {
+export type SessionList = {
   /**
    * False once the gateway has answered that it serves no request log: a stock omp gateway does not. It is asked again every ten minutes. Without the log the rest is empty.
    */
@@ -461,16 +461,16 @@ export type ThreadList = {
    */
   error?: string;
   /**
-   * Requests the gateway dropped from its log before they were read, since the daemon started: while it was stopped for long, say. They are in the traffic, not in any thread.
+   * Requests the gateway dropped from its log before they were read, since the daemon started: while it was stopped for long, say. They are in the traffic, not in any session.
    */
   missedRequests: number;
-  threads: Array<ThreadSummary>;
+  sessions: Array<SessionSummary>;
 };
 
 /**
- * One conversation's requests, added up.
+ * One session's requests, added up.
  */
-export type ThreadSummary = {
+export type SessionSummary = {
   /**
    * The client that named it.
    */
@@ -478,7 +478,7 @@ export type ThreadSummary = {
   /**
    * Its name in that client, e.g. Amp's `T-…`.
    */
-  threadId: string;
+  sessionId: string;
   /**
    * The application that sent it; when that changed, the greatest by name.
    */
@@ -508,20 +508,20 @@ export type ThreadSummary = {
 };
 
 /**
- * One conversation and its newest requests.
+ * One session and its newest requests.
  */
-export type Thread = {
-  summary: ThreadSummary;
+export type Session = {
+  summary: SessionSummary;
   /**
    * The newest 500 requests, oldest first; `summary` counts them all.
    */
-  requests: Array<ThreadRequest>;
+  requests: Array<SessionRequest>;
 };
 
 /**
- * One finished request of a conversation.
+ * One finished request of a session.
  */
-export type ThreadRequest = {
+export type SessionRequest = {
   /**
    * The gateway's `x-request-id` for it.
    */
@@ -547,7 +547,7 @@ export type ThreadRequest = {
    */
   credentialId?: number;
   stopReason: string;
-  session: ThreadRequestSession;
+  state: GatewayState;
   /**
    * Whether it started the conversation over: it found none of the gateway's state although an earlier stored request of the conversation went to the same provider and model. The gateway keeps its state per model, so the first request to each model starts one and is no restart.
    */
@@ -556,11 +556,11 @@ export type ThreadRequest = {
 };
 
 /**
- * The gateway's state for the conversation, as this request found it.
+ * The gateway's own state for the session (what it learned of the provider, the cache thread it continues), as this request found it. The gateway keeps it per model.
  */
-export type ThreadRequestSession = {
+export type GatewayState = {
   /**
-   * The gateway's session id.
+   * The gateway's id for the state.
    */
   id: string;
   /**
@@ -604,14 +604,14 @@ export type Problem = {
 export type AccountId = string;
 
 /**
- * The client that named the conversation, a thread's `source`.
+ * The client that named the session, a session's `source`.
  */
-export type ThreadSource = string;
+export type SessionSource = string;
 
 /**
- * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+ * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
  */
-export type ThreadId = string;
+export type SessionId = string;
 
 export type GetConfigData = {
   body?: never;
@@ -808,7 +808,7 @@ export type GetTrafficResponses = {
 
 export type GetTrafficResponse = GetTrafficResponses[keyof GetTrafficResponses];
 
-export type ListThreadsData = {
+export type ListSessionsData = {
   body?: never;
   path?: never;
   query?: {
@@ -817,60 +817,60 @@ export type ListThreadsData = {
      */
     since?: string;
   };
-  url: '/api/v1/threads';
+  url: '/api/v1/sessions';
 };
 
-export type ListThreadsErrors = {
+export type ListSessionsErrors = {
   /**
    * An error, as an RFC 9457 problem.
    */
   default: Problem;
 };
 
-export type ListThreadsError = ListThreadsErrors[keyof ListThreadsErrors];
+export type ListSessionsError = ListSessionsErrors[keyof ListSessionsErrors];
 
-export type ListThreadsResponses = {
+export type ListSessionsResponses = {
   /**
    * The conversations.
    */
-  200: ThreadList;
+  200: SessionList;
 };
 
-export type ListThreadsResponse = ListThreadsResponses[keyof ListThreadsResponses];
+export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsResponses];
 
-export type GetThreadData = {
+export type GetSessionData = {
   body?: never;
   path: {
     /**
-     * The client that named the conversation, a thread's `source`.
+     * The client that named the session, a session's `source`.
      */
     source: string;
     /**
-     * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+     * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
      */
-    threadId: string;
+    sessionId: string;
   };
   query?: never;
-  url: '/api/v1/threads/{source}/{threadId}';
+  url: '/api/v1/sessions/{source}/{sessionId}';
 };
 
-export type GetThreadErrors = {
+export type GetSessionErrors = {
   /**
    * An error, as an RFC 9457 problem.
    */
   default: Problem;
 };
 
-export type GetThreadError = GetThreadErrors[keyof GetThreadErrors];
+export type GetSessionError = GetSessionErrors[keyof GetSessionErrors];
 
-export type GetThreadResponses = {
+export type GetSessionResponses = {
   /**
    * The conversation.
    */
-  200: Thread;
+  200: Session;
 };
 
-export type GetThreadResponse = GetThreadResponses[keyof GetThreadResponses];
+export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
 
 export type StreamEventsData = {
   body?: never;

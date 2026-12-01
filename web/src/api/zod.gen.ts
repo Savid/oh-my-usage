@@ -266,11 +266,11 @@ export const zTraffic = z.object({
 });
 
 /**
- * One conversation's requests, added up.
+ * One session's requests, added up.
  */
-export const zThreadSummary = z.object({
+export const zSessionSummary = z.object({
   source: z.string(),
-  threadId: z.string(),
+  sessionId: z.string(),
   app: z.string(),
   hostname: z.string(),
   models: z.array(z.string()),
@@ -282,20 +282,20 @@ export const zThreadSummary = z.object({
 });
 
 /**
- * The conversations clients named, from the gateway's request log.
+ * The sessions clients named, from the gateway's request log.
  */
-export const zThreadList = z.object({
+export const zSessionList = z.object({
   available: z.boolean(),
   updatedAt: z.optional(z.iso.datetime()),
   error: z.optional(z.string()),
   missedRequests: z.int().check(z.gte(0)),
-  threads: z.array(zThreadSummary),
+  sessions: z.array(zSessionSummary),
 });
 
 /**
- * The gateway's state for the conversation, as this request found it.
+ * The gateway's own state for the session (what it learned of the provider, the cache thread it continues), as this request found it. The gateway keeps it per model.
  */
-export const zThreadRequestSession = z.object({
+export const zGatewayState = z.object({
   id: z.string(),
   found: z.string(),
   appended: z.int().check(z.gte(0)),
@@ -313,9 +313,9 @@ export const zRequestUsage = z.object({
 });
 
 /**
- * One finished request of a conversation.
+ * One finished request of a session.
  */
-export const zThreadRequest = z.object({
+export const zSessionRequest = z.object({
   requestId: z.string(),
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime(),
@@ -326,17 +326,17 @@ export const zThreadRequest = z.object({
   model: z.string(),
   credentialId: z.optional(z.int()),
   stopReason: z.string(),
-  session: zThreadRequestSession,
+  state: zGatewayState,
   restart: z.boolean(),
   usage: zRequestUsage,
 });
 
 /**
- * One conversation and its newest requests.
+ * One session and its newest requests.
  */
-export const zThread = z.object({
-  summary: zThreadSummary,
-  requests: z.array(zThreadRequest),
+export const zSession = z.object({
+  summary: zSessionSummary,
+  requests: z.array(zSessionRequest),
 });
 
 /**
@@ -356,14 +356,14 @@ export const zProblem = z.object({
 export const zAccountId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
 
 /**
- * The client that named the conversation, a thread's `source`.
+ * The client that named the session, a session's `source`.
  */
-export const zThreadSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
+export const zSessionSource = z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/));
 
 /**
- * A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
+ * A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
  */
-export const zThreadId = z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/));
+export const zSessionId = z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/));
 
 /**
  * The public configuration.
@@ -418,24 +418,24 @@ export const zListForecastsResponse = zForecastList;
  */
 export const zGetTrafficResponse = zTraffic;
 
-export const zListThreadsQuery = z.object({
+export const zListSessionsQuery = z.object({
   since: z.optional(z.iso.datetime()),
 });
 
 /**
  * The conversations.
  */
-export const zListThreadsResponse = zThreadList;
+export const zListSessionsResponse = zSessionList;
 
-export const zGetThreadPath = z.object({
+export const zGetSessionPath = z.object({
   source: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,31}$/)),
-  threadId: z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/)),
+  sessionId: z.string().check(z.regex(/^[\x21-\x2e\x30-\x7e]{1,128}$/)),
 });
 
 /**
  * The conversation.
  */
-export const zGetThreadResponse = zThread;
+export const zGetSessionResponse = zSession;
 
 /**
  * Server-sent `accounts` and `traffic` events.

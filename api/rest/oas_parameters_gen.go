@@ -154,15 +154,16 @@ func decodeGetAccountHistoryParams(args [1]string, argsEscaped bool, r *http.Req
 	return params, nil
 }
 
-// GetThreadParams is parameters of getThread operation.
-type GetThreadParams struct {
-	// The client that named the conversation, a thread's `source`.
+// GetSessionParams is parameters of getSession operation.
+type GetSessionParams struct {
+	// The client that named the session, a session's `source`.
 	Source string
-	// A thread's `threadId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed here.
-	ThreadId string
+	// A session's `sessionId`. The gateway takes any visible ASCII; one with a `/` cannot be addressed
+	// here.
+	SessionId string
 }
 
-func unpackGetThreadParams(packed middleware.Parameters) (params GetThreadParams) {
+func unpackGetSessionParams(packed middleware.Parameters) (params GetSessionParams) {
 	{
 		key := middleware.ParameterKey{
 			Name: "source",
@@ -172,15 +173,15 @@ func unpackGetThreadParams(packed middleware.Parameters) (params GetThreadParams
 	}
 	{
 		key := middleware.ParameterKey{
-			Name: "threadId",
+			Name: "sessionId",
 			In:   "path",
 		}
-		params.ThreadId = packed[key].(string)
+		params.SessionId = packed[key].(string)
 	}
 	return params
 }
 
-func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (params GetThreadParams, _ error) {
+func decodeGetSessionParams(args [2]string, argsEscaped bool, r *http.Request) (params GetSessionParams, _ error) {
 	// Decode path: source.
 	if err := func() error {
 		param := args[0]
@@ -246,7 +247,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 			Err:  err,
 		}
 	}
-	// Decode path: threadId.
+	// Decode path: sessionId.
 	if err := func() error {
 		param := args[1]
 		if argsEscaped {
@@ -258,7 +259,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 		}
 		if len(param) > 0 {
 			d := uri.NewPathDecoder(uri.PathDecoderConfig{
-				Param:   "threadId",
+				Param:   "sessionId",
 				Value:   param,
 				Style:   uri.PathStyleSimple,
 				Explode: false,
@@ -275,7 +276,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 					return err
 				}
 
-				params.ThreadId = c
+				params.SessionId = c
 				return nil
 			}(); err != nil {
 				return err
@@ -293,7 +294,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 					MinNumericSet: false,
 					MaxNumeric:    0,
 					MaxNumericSet: false,
-				}).Validate(string(params.ThreadId)); err != nil {
+				}).Validate(string(params.SessionId)); err != nil {
 					return errors.Wrap(err, "string")
 				}
 				return nil
@@ -306,7 +307,7 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 		return nil
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
-			Name: "threadId",
+			Name: "sessionId",
 			In:   "path",
 			Err:  err,
 		}
@@ -314,13 +315,13 @@ func decodeGetThreadParams(args [2]string, argsEscaped bool, r *http.Request) (p
 	return params, nil
 }
 
-// ListThreadsParams is parameters of listThreads operation.
-type ListThreadsParams struct {
+// ListSessionsParams is parameters of listSessions operation.
+type ListSessionsParams struct {
 	// Only requests that ended at or after this time. Defaults to 7 days ago.
 	Since OptDateTime `json:",omitempty,omitzero"`
 }
 
-func unpackListThreadsParams(packed middleware.Parameters) (params ListThreadsParams) {
+func unpackListSessionsParams(packed middleware.Parameters) (params ListSessionsParams) {
 	{
 		key := middleware.ParameterKey{
 			Name: "since",
@@ -333,7 +334,7 @@ func unpackListThreadsParams(packed middleware.Parameters) (params ListThreadsPa
 	return params
 }
 
-func decodeListThreadsParams(args [0]string, argsEscaped bool, r *http.Request) (params ListThreadsParams, _ error) {
+func decodeListSessionsParams(args [0]string, argsEscaped bool, r *http.Request) (params ListSessionsParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
 	// Decode query: since.
 	if err := func() error {

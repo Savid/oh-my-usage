@@ -32,7 +32,7 @@ func TestEveryOperationIsServed(t *testing.T) {
 	// Request bodies, for the operations that take one.
 	bodies := map[string]string{"/api/v1/accounts/{accountId}/pause": `{"paused":true}`}
 	// Path parameters, filled with values the test server knows.
-	params := strings.NewReplacer("{accountId}", seatID, "{source}", ampThread.Source, "{threadId}", ampThread.ID)
+	params := strings.NewReplacer("{accountId}", seatID, "{source}", ampThread.Source, "{sessionId}", ampThread.ID)
 
 	for path, item := range spec.Paths {
 		for method, raw := range item {

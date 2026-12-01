@@ -25,10 +25,10 @@ export {
   warmingTrafficFixture,
 } from './traffic';
 export {
-  longThreadFixture,
-  staleThreadsFixture,
-  threadFixture,
-  threadHandlers,
-  threadsFixture,
-  threadsHandlers,
-} from './threads';
+  longSessionFixture,
+  staleSessionsFixture,
+  sessionFixture,
+  sessionHandlers,
+  sessionsFixture,
+  sessionsHandlers,
+} from './sessions';

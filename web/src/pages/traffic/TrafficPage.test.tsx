@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, server, within } from '@/test-utils';
-import { threadsHandlers, trafficHandlers } from '@/test-utils/handlers';
+import { sessionsHandlers, trafficHandlers } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { TrafficPage } from './TrafficPage';
 
@@ -13,7 +13,7 @@ describe('TrafficPage', () => {
     // The fixture counts from NOW_MS; the page reads the clock.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
-    server.use(trafficHandlers.ok, threadsHandlers.ok);
+    server.use(trafficHandlers.ok, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Traffic' })).toBeInTheDocument();
@@ -43,21 +43,21 @@ describe('TrafficPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('lists the threads clients named, each leading to its requests', async () => {
-    server.use(trafficHandlers.ok, threadsHandlers.ok);
+  it('lists the sessions clients named, each leading to its requests', async () => {
+    server.use(trafficHandlers.ok, sessionsHandlers.ok);
     render(<TrafficPage />);
 
-    const threads = within(await screen.findByRole('region', { name: 'Threads, last 7 days' }));
-    expect(await threads.findByRole('link', { name: 'T-01a22ffc-571c…' })).toHaveAttribute(
+    const sessions = within(await screen.findByRole('region', { name: 'Sessions, last 7 days' }));
+    expect(await sessions.findByRole('link', { name: 'T-01a22ffc-571c…' })).toHaveAttribute(
       'href',
-      '/threads/amp/T-01a22ffc-571c-7628-8229-fd8109e1a25f'
+      '/sessions/amp/T-01a22ffc-571c-7628-8229-fd8109e1a25f'
     );
-    expect(threads.getAllByRole('row')).toHaveLength(3);
+    expect(sessions.getAllByRole('row')).toHaveLength(3);
   });
 
   it('redraws every chart for the choice, and opens on the one it is given', async () => {
     const chosen: string[] = [];
-    server.use(trafficHandlers.ok, threadsHandlers.ok);
+    server.use(trafficHandlers.ok, sessionsHandlers.ok);
     const { rerender } = render(<TrafficPage metric="cost" onMetric={metric => chosen.push(metric)} />);
 
     expect(await screen.findByRole('img', { name: 'Cost at API prices by minute, last hour' })).toBeInTheDocument();
@@ -72,44 +72,44 @@ describe('TrafficPage', () => {
   });
 
   it('says while it is loading', () => {
-    server.use(trafficHandlers.pending, threadsHandlers.ok);
+    server.use(trafficHandlers.pending, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading the traffic…');
   });
 
   it('says when the daemon cannot be reached', async () => {
-    server.use(trafficHandlers.down, threadsHandlers.ok);
+    server.use(trafficHandlers.down, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach oh-my-usage');
   });
 
   it('says what is missing when no broker is configured', async () => {
-    server.use(trafficHandlers.unavailable, threadsHandlers.ok);
+    server.use(trafficHandlers.unavailable, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(
       await screen.findByText(/Traffic is read from the omp auth broker, and none is configured\./)
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Totals' })).not.toBeInTheDocument();
-    // Threads come from the gateway, not the broker: they show without one.
-    const threads = within(screen.getByRole('region', { name: 'Threads, last 7 days' }));
-    expect(await threads.findByRole('table')).toBeInTheDocument();
+    // Sessions come from the gateway, not the broker: they show without one.
+    const sessions = within(screen.getByRole('region', { name: 'Sessions, last 7 days' }));
+    expect(await sessions.findByRole('table')).toBeInTheDocument();
   });
 
   it('says when the gateway keeps no request log', async () => {
-    server.use(trafficHandlers.ok, threadsHandlers.unavailable);
+    server.use(trafficHandlers.ok, sessionsHandlers.unavailable);
     render(<TrafficPage />);
 
-    const threads = within(await screen.findByRole('region', { name: 'Threads, last 7 days' }));
-    expect(await threads.findByText(/this gateway keeps none/)).toBeInTheDocument();
+    const sessions = within(await screen.findByRole('region', { name: 'Sessions, last 7 days' }));
+    expect(await sessions.findByText(/this gateway keeps none/)).toBeInTheDocument();
   });
 
   it('keeps the last traffic and says so when the broker stops answering', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW_MS);
-    server.use(trafficHandlers.stale, threadsHandlers.ok);
+    server.use(trafficHandlers.stale, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -119,7 +119,7 @@ describe('TrafficPage', () => {
   });
 
   it('shows a broker with nothing passing through it', async () => {
-    server.use(trafficHandlers.quiet, threadsHandlers.ok);
+    server.use(trafficHandlers.quiet, sessionsHandlers.ok);
     render(<TrafficPage />);
 
     expect(await screen.findAllByText('Nothing passed.')).toHaveLength(3);

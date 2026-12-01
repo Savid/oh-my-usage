@@ -86,10 +86,10 @@ type Deps struct {
 	// traffic to serve.
 	Collector Collector
 	Traffic   TrafficRecord
-	// RequestLog reads the gateway's request log, and Threads the requests
+	// RequestLog reads the gateway's request log, and Sessions the requests
 	// it stored. A gateway without the log leaves them empty.
 	RequestLog RequestLog
-	Threads    ThreadRecord
+	Sessions   SessionRecord
 }
 
 // Server serves /api/v1, the OpenAPI spec and the web UI on one listener.
@@ -112,7 +112,7 @@ func New(log *slog.Logger, cfg Config, assets fs.FS, deps Deps) (*Server, error)
 	s.ops = &operations{
 		log: log, name: cfg.Name, version: cfg.Version, pollInterval: cfg.PollInterval, now: cfg.Now, prices: cfg.Prices,
 		monitor: deps.Monitor, history: deps.History, collector: deps.Collector, trafficRecord: deps.Traffic,
-		requestLog: deps.RequestLog, threadRecord: deps.Threads,
+		requestLog: deps.RequestLog, sessionRecord: deps.Sessions,
 	}
 
 	generated, err := rest.NewServer(

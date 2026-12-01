@@ -36,7 +36,7 @@ func encodeGetConfigResponse(response *Config, w http.ResponseWriter) error {
 	return nil
 }
 
-func encodeGetThreadResponse(response *Thread, w http.ResponseWriter) error {
+func encodeGetSessionResponse(response *Session, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 
@@ -88,7 +88,7 @@ func encodeListForecastsResponse(response *ForecastList, w http.ResponseWriter) 
 	return nil
 }
 
-func encodeListThreadsResponse(response *ThreadList, w http.ResponseWriter) error {
+func encodeListSessionsResponse(response *SessionList, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 

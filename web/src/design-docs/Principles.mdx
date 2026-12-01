@@ -137,14 +137,14 @@ each midnight, and a table on request. Under the band, its saved resets and what
 
 **The Traffic page** opens on the traffic as it happens, filling the band under the mark, with the switch that redraws
 every chart on the page. Then the last hour, day and week, the hour by minute, the week by hour, the clients and the
-threads, a panel each. The threads panel is read from the gateway, not the broker, so it shows without one; a gateway
-that keeps no request log is named in a sentence. Each thread is a line: its id leading to its page, when it was last at
+sessions, a panel each. The sessions panel is read from the gateway, not the broker, so it shows without one; a gateway
+that keeps no request log is named in a sentence. Each session is a line: its id leading to its page, when it was last at
 work, what it read and wrote to the cache, what it cost, and how often it started over at the provider, `▲ 2` in the
-warning colour, the one trouble a thread has; `0` stays quiet. The first request to a model starts that model's state
+warning colour, the one trouble a session has; `0` stays quiet. The first request to a model starts that model's state
 and is no restart.
 
-**A thread's page** is read to find what a conversation cost and where its cache missed. Its band opens, on the left,
-on which thread it is: the client's name for it on a chip, the id, and a way to open it in the client (`Open in Amp ↗`);
+**A session's page** is read to find what a conversation cost and where its cache missed. Its band opens, on the left,
+on which session it is: the client's name for it on a chip, the id, and a way to open it in the client (`Open in Amp ↗`);
 what every stored request cost as the large figure; then six tiles: requests and over how long, the peak context, the
 share read from the cache (`▲` under four fifths), cache writes, output, and restarts (`▲` when any). On the right,
 filling the band, the requests one bar each, oldest on the left: by context, stacked as the cache saw it (read in the
@@ -156,8 +156,8 @@ tokens can be a third of the cost, and the page says so); and the biggest misses
 requests, newest first, thirty until all are asked for or only the misses, each with its context as a bar against the
 largest, a miss on a tinted line.
 
-On the Traffic page the threads can be sorted to find the costly, the largest, or those writing most to the cache or
-starting over most; a thread the cache serves under four fifths of its context is marked `▲`.
+On the Traffic page the sessions can be sorted to find the costly, the largest, or those writing most to the cache or
+starting over most; a session the cache serves under four fifths of its context is marked `▲`.
 
 ## Before you change a page
 

@@ -206,13 +206,13 @@ func (s *Server) handleGetConfigRequest(args [0]string, argsEscaped bool, w http
 	}
 }
 
-// handleGetThreadRequest handles getThread operation.
+// handleGetSessionRequest handles getSession operation.
 //
-// Every stored request of the conversation added up (unlike the list, which counts the last 7 days),
-// and the newest 500 one by one, oldest first. A conversation with nothing stored answers 404.
+// Every stored request of the session added up (unlike the list, which counts the last 7 days), and
+// the newest 500 one by one, oldest first. A session with nothing stored answers 404.
 //
-// GET /api/v1/threads/{source}/{threadId}
-func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+// GET /api/v1/sessions/{source}/{sessionId}
+func (s *Server) handleGetSessionRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	ctx := r.Context()
@@ -220,11 +220,11 @@ func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http
 	var (
 		err          error
 		opErrContext = ogenerrors.OperationContext{
-			Name: GetThreadOperation,
-			ID:   "getThread",
+			Name: GetSessionOperation,
+			ID:   "getSession",
 		}
 	)
-	params, err := decodeGetThreadParams(args, argsEscaped, r)
+	params, err := decodeGetSessionParams(args, argsEscaped, r)
 	if err != nil {
 		err = &ogenerrors.DecodeParamsError{
 			OperationContext: opErrContext,
@@ -237,13 +237,13 @@ func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http
 
 	var rawBody []byte
 
-	var response *Thread
+	var response *Session
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
-			OperationName:    GetThreadOperation,
-			OperationSummary: "Read one conversation's requests",
-			OperationID:      "getThread",
+			OperationName:    GetSessionOperation,
+			OperationSummary: "Read one session's requests",
+			OperationID:      "getSession",
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
@@ -252,17 +252,17 @@ func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http
 					In:   "path",
 				}: params.Source,
 				{
-					Name: "threadId",
+					Name: "sessionId",
 					In:   "path",
-				}: params.ThreadId,
+				}: params.SessionId,
 			},
 			Raw: r,
 		}
 
 		type (
 			Request  = struct{}
-			Params   = GetThreadParams
-			Response = *Thread
+			Params   = GetSessionParams
+			Response = *Session
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -271,14 +271,14 @@ func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http
 		](
 			m,
 			mreq,
-			unpackGetThreadParams,
+			unpackGetSessionParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.GetThread(ctx, params)
+				response, err = s.h.GetSession(ctx, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.GetThread(ctx, params)
+		response, err = s.h.GetSession(ctx, params)
 	}
 	if err != nil {
 		if errRes, ok := errors.Into[*ProblemStatusCode](err); ok {
@@ -297,7 +297,7 @@ func (s *Server) handleGetThreadRequest(args [2]string, argsEscaped bool, w http
 		return
 	}
 
-	if err := encodeGetThreadResponse(response, w); err != nil {
+	if err := encodeGetSessionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -550,15 +550,15 @@ func (s *Server) handleListForecastsRequest(args [0]string, argsEscaped bool, w 
 	}
 }
 
-// handleListThreadsRequest handles listThreads operation.
+// handleListSessionsRequest handles listSessions operation.
 //
-// Each conversation a client named (an Amp thread, a Claude Code session) with a request that ended at
-// or after `since`, the most recent first, at most 200, with its requests from `since` on added up.
-// Read from the gateway's request log, which a stock omp gateway does not serve (omp-patches 0009 adds
-// it): then `available` is false and the list is empty.
+// Each session a client named (an Amp thread, a Claude Code session, a Codex conversation) with a
+// request that ended at or after `since`, the most recent first, at most 200, with its requests from
+// `since` on added up. Read from the gateway's request log, which a stock omp gateway does not serve
+// (omp-patches 0009 adds it): then `available` is false and the list is empty.
 //
-// GET /api/v1/threads
-func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+// GET /api/v1/sessions
+func (s *Server) handleListSessionsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	ctx := r.Context()
@@ -566,11 +566,11 @@ func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w ht
 	var (
 		err          error
 		opErrContext = ogenerrors.OperationContext{
-			Name: ListThreadsOperation,
-			ID:   "listThreads",
+			Name: ListSessionsOperation,
+			ID:   "listSessions",
 		}
 	)
-	params, err := decodeListThreadsParams(args, argsEscaped, r)
+	params, err := decodeListSessionsParams(args, argsEscaped, r)
 	if err != nil {
 		err = &ogenerrors.DecodeParamsError{
 			OperationContext: opErrContext,
@@ -583,13 +583,13 @@ func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w ht
 
 	var rawBody []byte
 
-	var response *ThreadList
+	var response *SessionList
 	if m := s.cfg.Middleware; m != nil {
 		mreq := middleware.Request{
 			Context:          ctx,
-			OperationName:    ListThreadsOperation,
-			OperationSummary: "Read the conversations the gateway served",
-			OperationID:      "listThreads",
+			OperationName:    ListSessionsOperation,
+			OperationSummary: "Read the sessions the gateway served",
+			OperationID:      "listSessions",
 			Body:             nil,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
@@ -603,8 +603,8 @@ func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w ht
 
 		type (
 			Request  = struct{}
-			Params   = ListThreadsParams
-			Response = *ThreadList
+			Params   = ListSessionsParams
+			Response = *SessionList
 		)
 		response, err = middleware.HookMiddleware[
 			Request,
@@ -613,14 +613,14 @@ func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w ht
 		](
 			m,
 			mreq,
-			unpackListThreadsParams,
+			unpackListSessionsParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.ListThreads(ctx, params)
+				response, err = s.h.ListSessions(ctx, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.ListThreads(ctx, params)
+		response, err = s.h.ListSessions(ctx, params)
 	}
 	if err != nil {
 		if errRes, ok := errors.Into[*ProblemStatusCode](err); ok {
@@ -639,7 +639,7 @@ func (s *Server) handleListThreadsRequest(args [0]string, argsEscaped bool, w ht
 		return
 	}
 
-	if err := encodeListThreadsResponse(response, w); err != nil {
+	if err := encodeListSessionsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
