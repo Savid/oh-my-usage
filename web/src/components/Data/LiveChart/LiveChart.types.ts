@@ -14,8 +14,14 @@ export interface LiveChartProps {
   /** Called with the point nearest the pointer as it moves over the chart, and with nothing when it leaves. */
   onScrub: (index: number | undefined) => void;
 
-  /** Called when the chart is clicked; with it the chart reads as a way through to more. */
-  onSelect?: () => void;
+  /**
+   * Called with the point nearest where the chart was clicked or tapped, or
+   * nothing left of the first; with it the chart reads as clickable.
+   */
+  onSelect?: (index: number | undefined) => void;
+
+  /** Whether the point read is pinned there: its crosshair is drawn in the accent, not following the pointer. */
+  pinned?: boolean;
 
   /**
    * How each layer's key is coloured: a provider in its own colour unless the

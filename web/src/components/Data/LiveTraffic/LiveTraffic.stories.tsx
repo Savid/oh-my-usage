@@ -183,7 +183,7 @@ export const ScrubInteraction: Story = {
     const box = chart.getBoundingClientRect();
 
     fireEvent.pointerMove(chart, { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
-    await expect(await canvas.findByText(/before$/)).toBeVisible();
+    await expect(await canvas.findByText(/before · click to pin$/)).toBeVisible();
     await expect(canvasElement.querySelector('[data-testid="crosshair"]')).toBeInTheDocument();
 
     // React hears a pointer leaving through the pointerout it bubbles.
@@ -198,5 +198,19 @@ export const BySession: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('list', { name: 'By session' })).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Sessions' })).toHaveAttribute('aria-pressed', 'true');
+  },
+};
+
+/** Clicked at a moment: pinned there, every session named, each chip leading to its page. */
+export const PinnedBySession: Story = {
+  parameters: { msw: { handlers: [breakdownHandlers.ok] } },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('list', { name: 'By session' });
+    const chart = canvasElement.querySelector<HTMLElement>('[data-chart]');
+    if (!chart) throw new Error('no chart');
+    const box = chart.getBoundingClientRect();
+    fireEvent.click(chart, { clientX: box.left + box.width * 0.55, clientY: box.top + box.height / 2 });
+    await expect(await canvas.findByText('Pinned')).toBeVisible();
+    await expect(canvas.getAllByRole('link', { name: /^Open session/ }).length).toBeGreaterThan(0);
   },
 };

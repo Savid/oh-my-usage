@@ -1,5 +1,5 @@
 import { useState, type JSX, type ReactNode } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import type { TrafficWindow } from '@/api';
 import { ChipSwitch } from '@/components/Data/ChipSwitch';
@@ -12,7 +12,7 @@ import { providerName } from '@/lib/accounts';
 import { breakdownSeries, GROUP_BYS, toneLookup, type GroupBy } from '@/lib/breakdown';
 import { WEEKS_PER_MONTH } from '@/lib/fleet';
 import { formatPercent, formatShort, formatTime, formatUsd } from '@/lib/format';
-import { liveView, shareFloor } from '@/lib/live';
+import { liveView, nearestPoint, shareFloor } from '@/lib/live';
 import { METRICS, type Metric } from '@/lib/metrics';
 import { cacheShare } from '@/lib/traffic';
 import { LiveChart } from '@/components/Data/LiveChart';
@@ -105,8 +105,11 @@ const variantClasses = {
  * rest in grey; the cache share is one line. It opens by session when the
  * gateway keeps its request log, and by provider when it does not. Below,
  * what the last hour, day and week came to at API prices, and the switch for
- * what the traffic is broken down by. On the homepage it leads to the Traffic
- * page: its heading and its chart both go there, keeping both choices.
+ * what the traffic is broken down by. Pointing at the chart reads the moment
+ * under it; clicking (or tapping) pins it, every group then named on its chip
+ * and a session's chip leading to its page, until it is clicked again,
+ * released, or glides off the chart. On the homepage its heading leads to the
+ * Traffic page, keeping both choices.
  */
 export function LiveTraffic({
   traffic,
@@ -122,8 +125,10 @@ export function LiveTraffic({
   const metric = chosen ?? own;
   const setMetric = onMetric ?? setOwn;
   const [scrub, setScrub] = useState<number>();
+  // A click pins the moment it lands on, by its time, so it holds as the chart glides on; it lets go
+  // when that moment leaves the chart.
+  const [pinnedAt, setPinnedAt] = useState<number>();
   const still = usePrefersReducedMotion();
-  const navigate = useNavigate();
   const band = variant === 'band';
 
   // Sessions and clients come from the gateway's request log; without it, or
@@ -148,15 +153,24 @@ export function LiveTraffic({
   const { view } = selected;
 
   const last = view.times.length - 1;
-  const shown = scrub !== undefined && scrub <= last ? scrub : last;
+  const first = view.times[0];
+  const pin =
+    pinnedAt === undefined || first === undefined || pinnedAt < first - view.stepMs / 2
+      ? undefined
+      : nearestPoint(view, pinnedAt);
+  const pinned = pin !== undefined;
+  const read = pin ?? (scrub !== undefined && scrub <= last ? scrub : undefined);
+  const shown = read ?? last;
   const scrubbing = shown !== last;
   const figure = view.totals[shown] ?? 0;
   const parts = view.layers
     .map(layer => ({ provider: layer.provider, value: layer.rates[shown] ?? 0 }))
     .sort((one, other) => other.value - one.value);
-  const named = parts.slice(0, LEGEND_MAX);
+  // Pinned, every group is named, to be picked from; otherwise the busiest few.
+  const legendMax = pinned ? parts.length : LEGEND_MAX;
+  const named = parts.slice(0, legendMax);
   // Rates add up; shares do not.
-  const others = view.share ? 0 : parts.slice(LEGEND_MAX).reduce((sum, entry) => sum + entry.value, 0);
+  const others = view.share ? 0 : parts.slice(legendMax).reduce((sum, entry) => sum + entry.value, 0);
 
   const age = traffic.updatedAt === undefined ? undefined : now - Date.parse(traffic.updatedAt);
   const status: Status = traffic.error ? 'down' : age === undefined ? 'waiting' : age > STALE_MS ? 'stale' : 'live';
@@ -182,9 +196,10 @@ export function LiveTraffic({
           view={view}
           toneOf={grouped ? toneLookup(grouped.groups) : undefined}
           span={span}
-          scrub={scrub}
+          scrub={read}
           onScrub={setScrub}
-          onSelect={band ? () => void navigate({ to: '/traffic', search: { metric, by } }) : undefined}
+          pinned={pinned}
+          onSelect={index => setPinnedAt(pinned || index === undefined ? undefined : view.times[index])}
           className={clsx('absolute inset-x-0 bottom-0', variantClasses[variant].chart)}
         />
       )}
@@ -212,10 +227,25 @@ export function LiveTraffic({
             )}
           </h2>
 
-          {scrubbing ? (
+          {pinned ? (
+            <span className="pointer-events-auto flex items-center gap-1.5 text-micro tabular-nums">
+              <span className="font-semibold tracking-caps text-accent uppercase">Pinned</span>
+              <span className="text-muted">
+                {formatTime(view.times[shown] ?? 0)}
+                {scrubbing && ` · ${formatShort((view.times[last] ?? 0) - (view.times[shown] ?? 0))} before`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPinnedAt(undefined)}
+                className="rounded-sm border border-border bg-surface px-1.5 text-muted hover:border-border-strong hover:text-foreground"
+              >
+                Release
+              </button>
+            </span>
+          ) : scrubbing ? (
             <span className="text-micro text-muted tabular-nums">
               {formatTime(view.times[shown] ?? 0)} · {formatShort((view.times[last] ?? 0) - (view.times[shown] ?? 0))}{' '}
-              before
+              before · click to pin
             </span>
           ) : (
             <span className="flex items-center gap-1.5 text-micro">
@@ -279,14 +309,15 @@ export function LiveTraffic({
 
           {named.length > 0 && (
             <ul aria-label={`By ${by}`} className="ml-auto flex flex-wrap items-center gap-1.5">
-              {named.map(entry => (
-                <li key={entry.provider}>
-                  <Chip>
-                    {groupOf(entry.provider) ? (
+              {named.map(entry => {
+                const group = groupOf(entry.provider);
+                const chip = (
+                  <Chip className={clsx(group?.session && 'group-hover:border-accent group-hover:text-foreground')}>
+                    {group ? (
                       // A session or client is named on its chip: its colour alone would not say which.
                       <>
-                        <GroupMark group={groupOf(entry.provider)!} />
-                        <span className="max-w-28 truncate text-foreground">{groupOf(entry.provider)!.name}</span>
+                        <GroupMark group={group} />
+                        <span className="max-w-28 truncate text-foreground">{group.name}</span>
                       </>
                     ) : (
                       <>
@@ -298,14 +329,33 @@ export function LiveTraffic({
                       <Figure>{selected.format(entry.value)}</Figure>
                       {selected.suffix}
                     </span>
+                    {group?.session && <span aria-hidden="true">→</span>}
                   </Chip>
-                </li>
-              ))}
+                );
+                return (
+                  <li key={entry.provider}>
+                    {/* A session's chip leads to its page; pin the moment first to reach it. */}
+                    {group?.session ? (
+                      <Link
+                        to="/sessions/$source/$sessionId"
+                        params={group.session}
+                        className="group pointer-events-auto block rounded-sm"
+                      >
+                        {/* Named by what it shows, so a voice user can say what they see. */}
+                        <span className="sr-only">Open session </span>
+                        {chip}
+                      </Link>
+                    ) : (
+                      chip
+                    )}
+                  </li>
+                );
+              })}
               {others > 0 && (
                 <li>
                   <Chip>
                     <span>
-                      +{parts.length - LEGEND_MAX} more <Figure>{selected.format(others)}</Figure>
+                      +{parts.length - legendMax} more <Figure>{selected.format(others)}</Figure>
                       {selected.suffix}
                     </span>
                   </Chip>
