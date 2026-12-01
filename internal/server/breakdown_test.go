@@ -210,3 +210,17 @@ func TestBreakdownAndSessionsKeepToAnAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestGetBreakdownDrawsAsManyAsAsked(t *testing.T) {
+	t.Parallel()
+
+	// Three sessions: drawing one on its own adds the other two up as Other.
+	got := getBreakdown(t, newTestServer(t), "?by=session&range=hour&top=1")
+	if len(got.Groups) != 2 || got.Groups[0].Other || !got.Groups[1].Other || len(got.Rows) != 3 {
+		t.Errorf("breakdown = %d groups, %d rows", len(got.Groups), len(got.Rows))
+	}
+
+	if rec := get(t, newTestServer(t).Handler(), http.MethodGet, "/api/v1/breakdown?by=session&range=hour&top=65"); rec.Code != http.StatusBadRequest {
+		t.Errorf("top past 64: status %d", rec.Code)
+	}
+}

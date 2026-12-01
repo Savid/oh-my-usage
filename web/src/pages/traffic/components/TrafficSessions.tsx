@@ -90,7 +90,9 @@ export function TrafficSessions({ list, pending, failed, now }: TrafficSessionsP
                       direction={sort.direction(key)}
                       onSort={sort.sortBy(key)}
                       align={COLUMNS[key].figure ? 'end' : 'start'}
-                      className={COLUMNS[key].figure ? 'py-1 pl-4' : 'py-1 pr-4'}
+                      className={
+                        COLUMNS[key].figure ? 'py-1 pl-4' : key === 'session' ? 'w-full py-1 pr-4' : 'py-1 pr-4'
+                      }
                     >
                       {COLUMNS[key].name}
                     </SortHeader>
@@ -102,7 +104,13 @@ export function TrafficSessions({ list, pending, failed, now }: TrafficSessionsP
                   const { restarts } = session;
                   const hit = cacheHitRate(session.counts);
                   const lowHit = hit !== undefined && hit < LOW_HIT_RATE && session.counts.requests > 1;
-                  const short = shortSessionId(session.sessionId);
+                  // Short on a narrow screen; whole where the screen is wide enough to give it room.
+                  const short = (
+                    <>
+                      <span className="xl:hidden">{shortSessionId(session.sessionId)}</span>
+                      <span className="hidden xl:inline">{session.sessionId}</span>
+                    </>
+                  );
                   return (
                     <tr key={`${session.source} ${session.sessionId}`} className="border-b border-border">
                       <th scope="row" className="py-1 pr-4 font-medium whitespace-nowrap">

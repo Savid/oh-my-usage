@@ -510,6 +510,7 @@ export const zGetBreakdownQuery = z.object({
   by: z.enum(['session', 'client']),
   range: z.enum(['live', 'hour', 'day', 'week']),
   accountId: z.optional(z.string().check(z.regex(/^[0-9a-f]{16}$/))),
+  top: z.optional(z.int().check(z.gte(1), z.lte(64))),
 });
 
 /**

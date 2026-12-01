@@ -131,11 +131,11 @@ func (s *Server) handleGetAccountHistoryRequest(args [1]string, argsEscaped bool
 // handleGetBreakdownRequest handles getBreakdown operation.
 //
 // The requests in the gateway's request log over a stretch of time, in steps, grouped by the session a
-// client named or by the client that sent them: the four costliest groups each with their own series,
-// the rest added up as one, and the 25 costliest listed with their totals. `live` is the last ten
-// minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter hour, `week`
-// the last week by hour; the last step is the one still filling. A request counts in the step it ended
-// in. Without the log `available` is false and the rest is empty.
+// client named or by the client that sent them: the costliest groups (four, or `top`) each with their
+// own series, the rest added up as one, and the 64 costliest listed with their totals. `live` is the
+// last ten minutes by five seconds, `hour` the last hour by minute, `day` the last day by quarter
+// hour, `week` the last week by hour; the last step is the one still filling. A request counts in the
+// step it ended in. Without the log `available` is false and the rest is empty.
 //
 // GET /api/v1/breakdown
 func (s *Server) handleGetBreakdownRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -185,6 +185,10 @@ func (s *Server) handleGetBreakdownRequest(args [0]string, argsEscaped bool, w h
 					Name: "accountId",
 					In:   "query",
 				}: params.AccountId,
+				{
+					Name: "top",
+					In:   "query",
+				}: params.Top,
 			},
 			Raw: r,
 		}

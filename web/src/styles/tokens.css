@@ -23,9 +23,11 @@
   /* The 4px step every spacing and sizing class multiplies. */
   --spacing: 0.25rem;
 
-  /* Where a layout changes: sm stacks become rows, lg puts a row's cells beside its name. */
+  /* Where a layout changes: sm stacks become rows, lg puts a row's cells beside its name, xl has room to spare. */
   --breakpoint-sm: 40rem;
   --breakpoint-lg: 64rem;
+  /* A wide screen, with room to spare: a table may show what it shortens elsewhere. */
+  --breakpoint-xl: 96rem;
 
   /* Colours: each a light-dark(light, dark) pair, resolved by the colour scheme above.
    * Dark is the theme the app is drawn for. The greys are neutral with a trace
@@ -188,12 +190,36 @@
   --color-zhipu: light-dark(#3859ff, #3859ff);
   --color-zhipu-track: light-dark(#dfe8fe, #1f2b51);
   /* Chart series, in this fixed order; a series keeps its colour whatever else
-   * is drawn. The four stay apart for colour-blind readers, and none is a
-   * status colour. */
+   * is drawn. The first four stay apart for colour-blind readers, and none is
+   * a status colour. */
   --color-series-1: var(--color-meter);
   --color-series-2: light-dark(#0f9b89, #0daba5);
   --color-series-3: light-dark(#93126b, #c32e85);
   --color-series-4: light-dark(#0369a1, #38bdf8);
+  /* Then a rainbow, for as many sessions as are at work at once: each hue a
+   * golden angle on from the last, so neighbours in a ranking never look
+   * alike, and each deep enough for 3:1 on a panel in either theme. Past
+   * the last, the series starts again. */
+  --color-series-5: light-dark(#d15c56, #e97871); /* hue 25 */
+  --color-series-6: light-dark(#00945f, #2db984); /* hue 163 */
+  --color-series-7: light-dark(#956ed2, #ac89e8); /* hue 300 */
+  --color-series-8: light-dark(#b47400, #ce911a); /* hue 78 */
+  --color-series-9: light-dark(#008eb1, #00b3d4); /* hue 215 */
+  --color-series-10: light-dark(#c85b8f, #df77a7); /* hue 353 */
+  --color-series-11: light-dark(#61911c, #81af4b); /* hue 130 */
+  --color-series-12: light-dark(#5c7ddc, #789af5); /* hue 268 */
+  --color-series-13: light-dark(#cd632d, #e57f4f); /* hue 45 */
+  --color-series-14: light-dark(#00927f, #00baa6); /* hue 183 */
+  --color-series-15: light-dark(#ad65bd, #c580d4); /* hue 320 */
+  --color-series-16: light-dark(#997f00, #b69e15); /* hue 98 */
+  --color-series-17: light-dark(#008bcc, #24abe8); /* hue 235 */
+  --color-series-18: light-dark(#d05a6d, #e77686); /* hue 13 */
+  --color-series-19: light-dark(#20954a, #54b66e); /* hue 150 */
+  --color-series-20: light-dark(#8374da, #9a8ff0); /* hue 288 */
+  --color-series-21: light-dark(#c26f00, #d98a2d); /* hue 65 */
+  --color-series-22: light-dark(#008f9e, #00b7c4); /* hue 203 */
+  --color-series-23: light-dark(#c05da2, #d779b9); /* hue 340 */
+  --color-series-24: light-dark(#7a8b00, #98a935); /* hue 118 */
   /* The logo's gradient, corner to corner: oh-my-pi's own, a step deeper in
    * the light theme so the mark holds on a pale bar. Nothing else wears it. */
   --color-mark-magenta: light-dark(#c9259a, #ed4abf);

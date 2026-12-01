@@ -588,11 +588,11 @@ export type Breakdown = {
   stepSeconds: number;
   steps: number;
   /**
-   * The four costliest groups, costliest first, each with its series; then, when there are more, the rest added up as one (`other`).
+   * The costliest groups (four, or `top`), costliest first, each with its series; then, when there are more, the rest added up as one (`other`).
    */
   groups: Array<BreakdownGroup>;
   /**
-   * The 25 costliest groups over the whole stretch, costliest first.
+   * The 64 costliest groups over the whole stretch, costliest first.
    */
   rows: Array<BreakdownRow>;
 };
@@ -613,7 +613,7 @@ export type BreakdownKey = {
  */
 export type BreakdownGroup = {
   /**
-   * Whether this is the groups past the top four added up.
+   * Whether this is the groups past the top added up.
    */
   other: boolean;
   key: BreakdownKey;
@@ -981,6 +981,10 @@ export type GetBreakdownData = {
      * Only the requests this account answered, by its `id`: those the gateway logged as answered by its broker credential. An account without a broker credential answered none.
      */
     accountId?: string;
+    /**
+     * How many of the costliest groups to draw on their own, each with its series; the rest are added up as one. Defaults to 4.
+     */
+    top?: number;
   };
   url: '/api/v1/breakdown';
 };

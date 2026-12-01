@@ -312,10 +312,10 @@ type Breakdown struct {
 	Start       time.Time `json:"start"`
 	StepSeconds int       `json:"stepSeconds"`
 	Steps       int       `json:"steps"`
-	// The four costliest groups, costliest first, each with its series; then, when there are more, the
-	// rest added up as one (`other`).
+	// The costliest groups (four, or `top`), costliest first, each with its series; then, when there are
+	// more, the rest added up as one (`other`).
 	Groups []BreakdownGroup `json:"groups"`
-	// The 25 costliest groups over the whole stretch, costliest first.
+	// The 64 costliest groups over the whole stretch, costliest first.
 	Rows []BreakdownRow `json:"rows"`
 }
 
@@ -382,7 +382,7 @@ func (s *Breakdown) SetRows(val []BreakdownRow) {
 // One group, or the rest added up, step by step and in total.
 // Ref: #/components/schemas/BreakdownGroup
 type BreakdownGroup struct {
-	// Whether this is the groups past the top four added up.
+	// Whether this is the groups past the top added up.
 	Other  bool            `json:"other"`
 	Key    BreakdownKey    `json:"key"`
 	Counts TrafficCounts   `json:"counts"`

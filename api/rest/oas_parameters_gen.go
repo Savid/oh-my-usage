@@ -163,6 +163,9 @@ type GetBreakdownParams struct {
 	// Only the requests this account answered, by its `id`: those the gateway logged as answered by its
 	// broker credential. An account without a broker credential answered none.
 	AccountId OptString `json:",omitempty,omitzero"`
+	// How many of the costliest groups to draw on their own, each with its series; the rest are added up
+	// as one. Defaults to 4.
+	Top OptInt `json:",omitempty,omitzero"`
 }
 
 func unpackGetBreakdownParams(packed middleware.Parameters) (params GetBreakdownParams) {
@@ -187,6 +190,15 @@ func unpackGetBreakdownParams(packed middleware.Parameters) (params GetBreakdown
 		}
 		if v, ok := packed[key]; ok {
 			params.AccountId = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "top",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.Top = v.(OptInt)
 		}
 	}
 	return params
@@ -346,6 +358,72 @@ func decodeGetBreakdownParams(args [0]string, argsEscaped bool, r *http.Request)
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "accountId",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: top.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "top",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotTopVal int
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToInt(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotTopVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.Top.SetTo(paramsDotTopVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.Top.Get(); ok {
+					if err := func() error {
+						if err := (validate.Int{
+							MinSet:        true,
+							Min:           1,
+							MaxSet:        true,
+							Max:           64,
+							MinExclusive:  false,
+							MaxExclusive:  false,
+							MultipleOfSet: false,
+							MultipleOf:    0,
+							Pattern:       nil,
+						}).Validate(int64(value)); err != nil {
+							return errors.Wrap(err, "int")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "top",
 			In:   "query",
 			Err:  err,
 		}

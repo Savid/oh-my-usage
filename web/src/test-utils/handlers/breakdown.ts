@@ -23,6 +23,19 @@ const SESSIONS: readonly { key: BreakdownKey; weight: number; phase: number }[] 
   { key: { source: 'amp', sessionId: 'T-01a21844-90f0-7406-9bec-d60b39b86e44' }, weight: 0.05, phase: 29 },
 ];
 
+/** A busy afternoon: many Amp threads at once, for a showcase to show every colour. */
+const CROWD: readonly { key: BreakdownKey; weight: number; phase: number }[] = Array.from(
+  { length: 18 },
+  (_, index) => ({
+    key: {
+      source: 'amp',
+      sessionId: `T-01a2${(0x3100 + index * 37).toString(16)}-${(0x1000 + index * 911).toString(16)}-7a1b-8c2d-${(index * 7919).toString(16).padStart(12, '0')}`,
+    },
+    weight: 0.5 * 0.88 ** index,
+    phase: (index * 13) % 41,
+  })
+);
+
 const CLIENTS: readonly { key: BreakdownKey; weight: number; phase: number }[] = [
   { key: { installId: 'key:amp', app: 'amp', hostname: 'omp-key-proxy' }, weight: 1, phase: 0 },
   { key: { installId: 'install-2', app: 'claude-code', hostname: 'laptop' }, weight: 0.3, phase: 13 },
@@ -74,15 +87,24 @@ function seriesOf(shape: number[], perStep: number): { series: BreakdownSeries; 
  * real clock in a showcase): the four busiest groups each with their series,
  * the rest added up as Other, and every group listed.
  */
-export function buildBreakdown(by: By, range: Range, at: (ms: number) => string = atNow): Breakdown {
+export function buildBreakdown(
+  by: By,
+  range: Range,
+  at: (ms: number) => string = atNow,
+  top = 4,
+  crowded = false
+): Breakdown {
   const { seconds, steps } = STEPS[range];
   const perStep = seconds / 60;
-  const shapes = (by === 'session' ? SESSIONS : CLIENTS).map(group => ({
+  const all = by === 'session' ? [...SESSIONS, ...(crowded ? CROWD : [])] : CLIENTS;
+  const shapes = all.map(group => ({
     key: group.key,
     shape: wave(steps, group.weight, group.phase),
   }));
-  const groups = shapes.map(({ key, shape }) => ({ key, ...seriesOf(shape, perStep) }));
-  const rest = shapes.slice(4);
+  const groups = shapes.map(({ key, shape }) => ({ key, shape, ...seriesOf(shape, perStep) }));
+  // Costliest first, as the daemon ranks them.
+  groups.sort((one, other) => other.counts.costUsd - one.counts.costUsd);
+  const rest = groups.slice(top);
   const now = Date.parse(at(0));
   const start = new Date(now - (now % (seconds * 1000)) - (steps - 1) * seconds * 1000).toISOString();
   const restShape = Array.from({ length: steps }, (_, step) =>
@@ -95,7 +117,9 @@ export function buildBreakdown(by: By, range: Range, at: (ms: number) => string 
     stepSeconds: seconds,
     steps,
     groups: [
-      ...groups.slice(0, 4).map(group => ({ other: false, ...group })),
+      ...groups
+        .slice(0, top)
+        .map(group => ({ other: false, key: group.key, counts: group.counts, series: group.series })),
       ...(rest.length === 0 ? [] : [{ other: true, key: {}, ...seriesOf(restShape, perStep) }]),
     ],
     rows: groups.map(group => ({ key: group.key, counts: group.counts })),
@@ -107,11 +131,11 @@ export function buildBreakdown(by: By, range: Range, at: (ms: number) => string 
  * each at a level of its own weight, swelling with its wave at the stretch's
  * end, costliest first.
  */
-function buildBreakdownSpan(by: By, from: string, to: string): BreakdownSpan {
+function buildBreakdownSpan(by: By, from: string, to: string, crowded = false): BreakdownSpan {
   const seconds = Math.max(1, (Date.parse(to) - Date.parse(from)) / 1000);
   // Which minute it is moves each group along its wave, so two moments differ.
   const step = Math.floor(Date.parse(to) / 60_000);
-  const rows = (by === 'session' ? SESSIONS : CLIENTS)
+  const rows = (by === 'session' ? [...SESSIONS, ...(crowded ? CROWD : [])] : CLIENTS)
     .map(group => ({
       key: group.key,
       counts: seriesOf([waveAt(step, group.weight, group.phase)], seconds / 60).counts,
@@ -124,12 +148,13 @@ function buildBreakdownSpan(by: By, from: string, to: string): BreakdownSpan {
 // The breakdown and the groups of a stretch of it, at /breakdown/span, answered alike.
 const BREAKDOWN = '/api/v1/breakdown*';
 
-function query(request: Request): { by: By; range: Range; span?: { from: string; to: string } } {
+function query(request: Request): { by: By; range: Range; top: number; span?: { from: string; to: string } } {
   const url = new URL(request.url);
   const params = url.searchParams;
   return {
     by: params.get('by') === 'client' ? 'client' : 'session',
     range: (params.get('range') as Range | null) ?? 'live',
+    top: Number(params.get('top') ?? 4),
     span: url.pathname.endsWith('/span')
       ? { from: params.get('from') ?? atNow(0), to: params.get('to') ?? atNow(0) }
       : undefined,
@@ -139,8 +164,8 @@ function query(request: Request): { by: By; range: Range; span?: { from: string;
 /** MSW handlers for GET /api/v1/breakdown and /api/v1/breakdown/span. */
 export const breakdownHandlers = {
   ok: http.get(BREAKDOWN, ({ request }) => {
-    const { by, range, span } = query(request);
-    return HttpResponse.json(span ? buildBreakdownSpan(by, span.from, span.to) : buildBreakdown(by, range));
+    const { by, range, top, span } = query(request);
+    return HttpResponse.json(span ? buildBreakdownSpan(by, span.from, span.to) : buildBreakdown(by, range, atNow, top));
   }),
   /** A stock gateway: no request log. */
   unavailable: http.get(BREAKDOWN, ({ request }) => {
@@ -158,15 +183,18 @@ export const breakdownHandlers = {
   }),
   /** The breakdown answers; the groups of a pinned moment do not. */
   spanDown: http.get(BREAKDOWN, ({ request }) => {
-    const { by, range, span } = query(request);
-    return span ? new HttpResponse(null, { status: 502 }) : HttpResponse.json(buildBreakdown(by, range));
+    const { by, range, top, span } = query(request);
+    return span ? new HttpResponse(null, { status: 502 }) : HttpResponse.json(buildBreakdown(by, range, atNow, top));
   }),
 };
 
 /** Handlers for a showcase, against the real clock. */
 export function showcaseBreakdownHandler(at: (ms: number) => string): ReturnType<typeof http.get> {
   return http.get(BREAKDOWN, ({ request }) => {
-    const { by, range, span } = query(request);
-    return HttpResponse.json(span ? buildBreakdownSpan(by, span.from, span.to) : buildBreakdown(by, range, at));
+    const { by, range, top, span } = query(request);
+    // A showcase is a busy afternoon: two dozen sessions at once.
+    return HttpResponse.json(
+      span ? buildBreakdownSpan(by, span.from, span.to, true) : buildBreakdown(by, range, at, top, true)
+    );
   });
 }

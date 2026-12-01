@@ -11,7 +11,8 @@ describe('TrafficHistory', () => {
     expect(
       await screen.findByRole('img', { name: 'Cost at API prices by quarter hour, last 24 hours, by session' })
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    // Every session is drawn in a colour of its own, each one to pick and draw alone.
+    expect(screen.getAllByRole('button')).toHaveLength(7);
   });
 
   it('draws the stretch by provider from the broker, with no request to the log', () => {

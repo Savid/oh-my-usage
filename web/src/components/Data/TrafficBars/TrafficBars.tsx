@@ -27,6 +27,9 @@ const MIN_BAR = 1.5;
  */
 const GLOW = { top: 0.7, foot: 0.12 };
 
+/** How many groups the caption names at most: the table under the chart lists them all. */
+const CAPTION_NAMES = 4;
+
 /** How close to the right edge a tick label may start before it is left out. */
 const LABEL_ROOM = 44;
 
@@ -107,6 +110,17 @@ export function TrafficBars({
   const active = pinned ? pinnedIndex : hovered !== undefined && hovered < steps.length ? hovered : undefined;
   const shown = steps[active ?? latest]!;
 
+  // The caption names a few: every group when there are few, else the busiest in the step read.
+  const named =
+    series.providers.length <= CAPTION_NAMES
+      ? series.providers
+      : series.providers
+          .map(entry => ({ entry, part: shown.parts.find(candidate => candidate.provider === entry.provider) }))
+          .filter(({ part }) => part !== undefined && valueOf(part) > 0)
+          .sort((one, other) => valueOf(other.part!) - valueOf(one.part!))
+          .slice(0, CAPTION_NAMES)
+          .map(({ entry }) => entry);
+
   const measuredFrom = measuredSince === undefined ? undefined : Date.parse(measuredSince);
   const estimated = (step: Step): boolean => measuredFrom !== undefined && step.start + stepMs(series) <= measuredFrom;
   const boundary =
@@ -143,9 +157,9 @@ export function TrafficBars({
         </span>
         {estimated(shown) && <span className="text-muted">estimate</span>}
 
-        {series.providers.length > 0 && (
+        {named.length > 0 && (
           <ul className="flex flex-wrap gap-x-3 gap-y-1 sm:ml-auto">
-            {series.providers.map(entry => {
+            {named.map(entry => {
               const part = shown.parts.find(candidate => candidate.provider === entry.provider);
               return (
                 <li key={entry.provider} className="flex items-center gap-1.5">

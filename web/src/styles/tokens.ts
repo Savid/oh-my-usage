@@ -14,7 +14,34 @@ export const TEXT_COLORS = ['foreground', 'muted'] as const;
 export const ACCENT_COLORS = ['accent', 'accent-foreground', 'focus'] as const;
 export const STATUS_COLORS = ['ok', 'warn', 'danger', 'info', 'info-subtle', 'warn-subtle', 'danger-subtle'] as const;
 /** Marks that draw data with no provider's colour: the fallback gauge pair and the chart series. */
-export const DATA_COLORS = ['meter', 'meter-track', 'series-1', 'series-2', 'series-3', 'series-4'] as const;
+/** The chart series, in rank order: four that stay apart for colour-blind readers, then a rainbow. */
+const SERIES_COLORS = [
+  'series-1',
+  'series-2',
+  'series-3',
+  'series-4',
+  'series-5',
+  'series-6',
+  'series-7',
+  'series-8',
+  'series-9',
+  'series-10',
+  'series-11',
+  'series-12',
+  'series-13',
+  'series-14',
+  'series-15',
+  'series-16',
+  'series-17',
+  'series-18',
+  'series-19',
+  'series-20',
+  'series-21',
+  'series-22',
+  'series-23',
+  'series-24',
+] as const;
+export const DATA_COLORS = ['meter', 'meter-track', ...SERIES_COLORS] as const;
 /** The providers with a colour of their own; mono is for one whose mark is black and white. */
 const PROVIDER_HUES = [
   'anthropic',
@@ -145,7 +172,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   },
   {
     name: 'Gauge fills, chart lines and provider marks on a panel',
-    foregrounds: ['meter', 'series-1', ...PROVIDER_HUES],
+    foregrounds: ['meter', 'series-1', ...SERIES_COLORS.slice(4), ...PROVIDER_HUES],
     backgrounds: ['surface', 'raised'],
     minimum: 3,
   },

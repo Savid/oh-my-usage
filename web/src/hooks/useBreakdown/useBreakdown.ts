@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { Breakdown, GetBreakdownError, GetBreakdownData } from '@/api';
 import { getBreakdownOptions } from '@/api/@tanstack/react-query.gen';
+import { DRAWN_GROUPS } from '@/lib/breakdown';
 
 /** The stretches of time a breakdown covers. */
 export type BreakdownRange = GetBreakdownData['query']['range'];
@@ -22,7 +23,9 @@ export function useBreakdown(
   accountId?: string
 ): UseQueryResult<Breakdown, GetBreakdownError> {
   return useQuery({
-    ...getBreakdownOptions({ query: { by, range, ...(accountId === undefined ? {} : { accountId }) } }),
+    ...getBreakdownOptions({
+      query: { by, range, top: DRAWN_GROUPS, ...(accountId === undefined ? {} : { accountId }) },
+    }),
     refetchInterval: idle ? 120_000 : REFRESH_MS[range],
     placeholderData: (previous, previousQuery) => {
       const key = previousQuery?.queryKey[0] as { query?: { by?: string } } | undefined;
