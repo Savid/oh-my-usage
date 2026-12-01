@@ -17,11 +17,12 @@ type Seat struct {
 	// Window is how long the window lasts; zero when unknown, when the
 	// pool's window stands in.
 	Window time.Duration
-	// Burn is the forecast burn of each hour from now (Forecast.Burn); nil
-	// for none.
-	Burn []float64
-	// Low and High scale Burn to its p10 and p90 (Forecast.Low, .High).
-	Low, High float64
+	// Demand is what its user asks of each hour from now (Forecast.Demand),
+	// held or not: a held seat's demand moves to the others, it does not
+	// vanish. Nil for none.
+	Demand []float64
+	// Variance is each hour's variance of Demand (Forecast.Variance).
+	Variance []float64
 	// Paused seats are drawn on last: omp falls back to them when the
 	// others run out.
 	Paused bool
@@ -53,13 +54,51 @@ type PoolForecast struct {
 	Quiet, Expected, Busy Outcome
 }
 
-// SimulatePool runs a pool at its demand's p10, p50 and p90.
+// SimulatePool runs a pool at its demand's p10, p50 and p90, the band read
+// from the seats' hourly variance over the pool's own horizon.
 func SimulatePool(in PoolInput) PoolForecast {
+	low, high := demandBand(in)
+
 	return PoolForecast{
-		Quiet:    simulate(in, func(s Seat) float64 { return s.Low }),
-		Expected: simulate(in, func(Seat) float64 { return 1 }),
-		Busy:     simulate(in, func(s Seat) float64 { return s.High }),
+		Quiet:    simulate(in, low),
+		Expected: simulate(in, 1),
+		Busy:     simulate(in, high),
 	}
+}
+
+// horizonOf is how far a pool is run: its window, or a week.
+func horizonOf(in PoolInput) time.Duration {
+	if in.Window <= 0 {
+		return 7 * 24 * time.Hour
+	}
+
+	return in.Window
+}
+
+// demandBand scales the pool's demand to its p10 and p90 over its horizon:
+// the seats' hours added up, moving together in blocks of correlatedHours.
+func demandBand(in PoolInput) (low, high float64) {
+	steps := int(math.Ceil(horizonOf(in).Hours()))
+
+	var total, variance float64
+
+	for _, s := range in.Seats {
+		for i := range min(steps, len(s.Demand)) {
+			total += s.Demand[i]
+		}
+
+		for i := range min(steps, len(s.Variance)) {
+			variance += s.Variance[i]
+		}
+	}
+
+	if total <= 0 {
+		return 1, 1
+	}
+
+	half := z90 * math.Sqrt(variance*correlatedHours)
+
+	return max(0, (total-half)/total), (total + half) / total
 }
 
 type seatState struct {
@@ -157,15 +196,12 @@ func (p *pool) draw(demand float64) float64 {
 // resets soonest first (paused seats last), as the gateway moves traffic off
 // a spent seat; at its reset a seat's unused capacity is wasted and it
 // refills. When no seat has capacity left the pool has run out.
-func simulate(in PoolInput, scale func(Seat) float64) Outcome {
+func simulate(in PoolInput, scale float64) Outcome {
 	if len(in.Seats) == 0 {
 		return Outcome{}
 	}
 
-	horizon := in.Window
-	if horizon <= 0 {
-		horizon = 7 * 24 * time.Hour
-	}
+	horizon := horizonOf(in)
 
 	p := newPool(in, horizon)
 
@@ -175,8 +211,8 @@ func simulate(in PoolInput, scale func(Seat) float64) Outcome {
 
 		demand := 0.0
 		for _, s := range in.Seats {
-			if step < len(s.Burn) {
-				demand += s.Burn[step] * scale(s)
+			if step < len(s.Demand) {
+				demand += s.Demand[step] * scale
 			}
 		}
 

@@ -11,10 +11,17 @@
 // one unusual day cannot drag a profile (Gelper, Fried and Croux on robust
 // Holt-Winters), and empirical-Bayes partial pooling of sparse hours towards
 // the hour of day and the overall level (as in TSB-HB,
-// https://arxiv.org/abs/2511.12749).
+// https://arxiv.org/abs/2511.12749). Each hour is a hurdle: how often it is
+// busy, times how much it burns when it is, so use that comes in bursts is
+// neither averaged away nor overstated.
+//
+// Hours are UTC: the daemon does not know its user's time zone, so where the
+// user's clocks change for daylight saving, their week shifts by an hour
+// against the profile until the older weeks fade.
 package forecast
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"time"
@@ -31,9 +38,15 @@ const (
 	// it: last week counts most and a month ago fades to a sixteenth.
 	decayHalfLife = 7 * 24 * time.Hour
 
-	// resetDrop is a fall in the used share large enough to be the window
-	// resetting rather than the provider rounding.
-	resetDrop = 0.02
+	// resetSlack is how far a reported reset time may move without being a
+	// new window: providers report a week's reset a second or two apart.
+	resetSlack = time.Minute
+
+	// maxGap is the longest stretch between two samples whose rise is spread
+	// over it as observed use. Over a longer gap the daemon was not watching:
+	// the rise is real but when it happened is not known, so those hours are
+	// not observations.
+	maxGap = 2 * time.Hour
 
 	// minCover is how much of an hour samples must span for it to be an
 	// observation of that hour's burn.
@@ -42,15 +55,18 @@ const (
 	// minUsableHours is how much observed history a forecast needs at all.
 	minUsableHours = 6.0
 
-	// idleBurn is a share per hour below which the history counts as no use.
-	idleBurn = 1e-4
+	// busyBurn is a share per hour above which an hour counts as busy; below
+	// it is the provider rounding. idleBurn is a mean below which a limit's
+	// history counts as no use at all.
+	busyBurn = 1e-4
+	idleBurn = 1e-5
 
 	// maxWeightShare caps any one observation's say in a weighted median, so
 	// that last week alone never decides an hour.
 	maxWeightShare = 0.4
 
-	// winsorK clips an observation this many robust standard deviations from
-	// the median: a spike day counts as a busy day, not as ten.
+	// winsorK clips a busy hour this many robust standard deviations from the
+	// median busy hour: a spike day counts as a busy day, not as ten.
 	winsorK = 2.5
 
 	// madScale turns a median absolute deviation into a standard deviation.
@@ -59,7 +75,8 @@ const (
 	// hourOfWeekPrior and hourOfDayPrior are pseudo-observations: an hour of
 	// the week with two weeks of evidence is half its own and half its hour of
 	// the day; an hour of the day with three days is half its own and half the
-	// overall level.
+	// overall level. Both the chance of being busy and the burn when busy are
+	// pooled this way.
 	hourOfWeekPrior = 2.0
 	hourOfDayPrior  = 3.0
 
@@ -68,9 +85,11 @@ const (
 	recentWindow   = 12 * time.Hour
 	recentHalfLife = 6 * time.Hour
 
-	// levelPrior is hours of recent evidence that count as much as the
-	// profile: four hours move the level halfway to what they show.
-	levelPrior = 4.0
+	// levelPrior is the evidence, in busy hours the profile expected over the
+	// recent window, that counts as much as the profile: two expected busy
+	// hours move the level halfway to what they show. A burst in a quiet
+	// stretch moves it little; a working day that ran heavy moves it a lot.
+	levelPrior = 2.0
 
 	// levelMin and levelMax bound how far the recent level may scale the
 	// profile, so one burst cannot swing the forecast.
@@ -86,6 +105,11 @@ const (
 	// blocks of this many rather than one by one.
 	correlatedHours = 6.0
 
+	// sigmaShare is the least spread of an hour's burn, as a share of its
+	// expected burn, so a forecast from thin or very regular data still shows
+	// a band.
+	sigmaShare = 0.25
+
 	// z90 is the standard normal's 90th percentile.
 	z90 = 1.2816
 
@@ -93,14 +117,21 @@ const (
 	// spread; with fewer it takes the spread of all hours.
 	minResiduals = 5
 
+	// defaultHorizon is how far ahead the path runs when neither a reset nor
+	// a window says where it stops.
+	defaultHorizon = 7 * 24 * time.Hour
+
 	hoursPerDay  = 24
 	hoursPerWeek = 7 * hoursPerDay
 )
 
-// Sample is a limit's used share at a moment.
+// Sample is a limit's used share at a moment, with the reset its provider
+// reported then.
 type Sample struct {
 	At   time.Time
 	Used float64
+	// ResetsAt is zero when the provider gave no reset time.
+	ResetsAt time.Time
 }
 
 // Input is one limit to forecast.
@@ -110,14 +141,15 @@ type Input struct {
 	Used float64
 	// ResetsAt is zero when the provider gave no reset time.
 	ResetsAt time.Time
+	// Window is how long the window lasts; zero when unknown.
+	Window time.Duration
 	// Samples are the limit's recorded usage, in any order. Those older than
 	// History are ignored.
 	Samples []Sample
 	// HeldUntil is when the account takes traffic again; zero when it is not
 	// held. A pause is a deadline far ahead.
 	HeldUntil time.Time
-	// Horizon is how far ahead the hourly burn is wanted, for a pool. The path
-	// stops at the reset or the horizon, whichever is first.
+	// Horizon is how far ahead the hourly demand is wanted, for a pool.
 	Horizon time.Duration
 }
 
@@ -128,7 +160,7 @@ const (
 	// StatusOK is a forecast.
 	StatusOK Status = iota
 	// StatusIdle is a limit with no use in its history: it is heading
-	// nowhere, and its burn is zero.
+	// nowhere, and its demand is zero.
 	StatusIdle
 	// StatusInsufficient is too little history to forecast from.
 	StatusInsufficient
@@ -136,11 +168,11 @@ const (
 
 // Basis names what a forecast rests on.
 type Basis struct {
-	// Kind is "weekly" with a week or more of history (an hour-of-week
-	// profile), "daily" with a day or more (mostly the hour of day), else
-	// "recent".
+	// Kind is "weekly" with a week or more of observed history (an
+	// hour-of-week profile), "daily" with a day or more (mostly the hour of
+	// day), else "recent".
 	Kind string
-	// Weeks is how far back the history reaches, in weeks.
+	// Weeks is how far back the observed history reaches, in weeks.
 	Weeks float64
 	// Hours is how many hours of it were observed.
 	Hours float64
@@ -156,19 +188,23 @@ type Point struct {
 type Forecast struct {
 	Status Status
 	Basis  Basis
-	// Points run from now to the reset or the horizon, ending early at the
-	// moment the p50 reaches 100%. Shares stop at 1.
+	// Points run from now to the reset (rolled forward by the window when the
+	// reported one is missing or past), or the default horizon when neither
+	// is known; ending early at the moment the p50 reaches 100%. Shares stop
+	// at 1.
 	Points []Point
-	// RunOutAt is when the p50 reaches 100% before the reset; zero if not.
+	// RunOutAt is when the p50 reaches 100% before the reset; zero if not, and
+	// always zero on a `recent` basis, which is too thin to be sure of.
 	RunOutAt time.Time
-	// MayRunOutAt is when the p90 reaches 100% before the reset, when the p50
-	// does not or does later; zero if not.
+	// MayRunOutAt is when the p90 (on a `recent` basis, the p90 or p50)
+	// reaches 100% before the reset, when there is no earlier RunOutAt.
 	MayRunOutAt time.Time
-	// Burn is the expected burn, as a share, of each hour from now over the
-	// horizon, ignoring the reset and the limit's cap: the demand on it.
-	Burn []float64
-	// Low and High scale Burn to its p10 and p90 over the horizon.
-	Low, High float64
+	// Demand is the expected burn, as a share, of each hour from now over the
+	// horizon as if the account were not held, ignoring the reset and the
+	// limit's cap: what its user asks of the pool, wherever it is served.
+	Demand []float64
+	// Variance is the variance of each hour's demand.
+	Variance []float64
 }
 
 // observation is one hour of history: when it started and its burn rate.
@@ -181,9 +217,9 @@ type observation struct {
 // Project forecasts a limit.
 func Project(in Input) Forecast {
 	from := in.Now.Add(-History)
-	obs, hours, first := observe(in.Samples, in.Used, from, in.Now)
+	obs, hours := observe(in.Samples, in.Used, in.ResetsAt, from, in.Now)
 
-	out := Forecast{Status: StatusInsufficient, Basis: basis(in.Now, first, hours)}
+	out := Forecast{Status: StatusInsufficient, Basis: basis(in.Now, obs, hours)}
 	if hours < minUsableHours {
 		return out
 	}
@@ -195,17 +231,18 @@ func Project(in Input) Forecast {
 
 	if total/float64(len(obs)) < idleBurn {
 		out.Status = StatusIdle
-		out.Burn = make([]float64, hoursAhead(in.Horizon))
+		out.Demand = make([]float64, hoursAhead(in.Horizon))
+		out.Variance = make([]float64, len(out.Demand))
 
 		return out
 	}
 
-	profile := buildProfile(obs)
-	level := recentLevel(obs, profile, in.Now)
-	spread := residualSpread(obs, profile)
+	p := buildProfile(obs)
+	level := recentLevel(obs, p, in.Now)
+	s := residualSpread(obs, p)
 
 	out.Status = StatusOK
-	out.project(in, profile, spread, level)
+	out.project(in, p, s, level)
 
 	return out
 }
@@ -215,13 +252,13 @@ func hoursAhead(horizon time.Duration) int {
 	return max(1, int(math.Ceil(horizon.Hours())))
 }
 
-func basis(now, first time.Time, hours float64) Basis {
+func basis(now time.Time, obs []observation, hours float64) Basis {
 	b := Basis{Kind: "recent", Hours: math.Round(hours*10) / 10}
-	if first.IsZero() {
+	if len(obs) == 0 {
 		return b
 	}
 
-	span := now.Sub(first)
+	span := now.Sub(obs[0].start)
 	b.Weeks = math.Round(span.Hours()/float64(hoursPerWeek)*10) / 10
 
 	switch {
@@ -234,12 +271,29 @@ func basis(now, first time.Time, hours float64) Basis {
 	return b
 }
 
+// resetBetween reports whether the window reset between two samples: the
+// reported reset moved on, or the later sample is at or past the earlier
+// one's reset and lower than it (a sample at the reset still showing the old
+// window's share is not the new window yet). A fall with no such sign is a
+// correction, not a reset.
+func resetBetween(a, b Sample) bool {
+	if a.ResetsAt.IsZero() {
+		return false
+	}
+
+	if !b.ResetsAt.IsZero() && b.ResetsAt.Sub(a.ResetsAt) > resetSlack {
+		return true
+	}
+
+	return !b.At.Before(a.ResetsAt) && b.Used < a.Used
+}
+
 // observe turns samples into hourly burn: each rise in the used share spread
-// evenly over the time between its two samples, a fall that is a reset
-// counted as a climb from nothing, and each clock hour that samples span for
-// at least minCover an observation of its rate. It returns the
-// observations, how many hours they span, and the first sample's time.
-func observe(samples []Sample, used float64, from, now time.Time) ([]observation, float64, time.Time) {
+// evenly over the time between its two samples, a reset counted as a climb
+// from nothing to the later sample, and each clock hour that samples at most
+// maxGap apart span for at least minCover an observation of its rate. It
+// returns the observations, oldest first, and how many hours they span.
+func observe(samples []Sample, used float64, resetsAt, from, now time.Time) ([]observation, float64) {
 	kept := make([]Sample, 0, len(samples)+1)
 	for _, s := range samples {
 		if !s.At.Before(from) && !s.At.After(now) {
@@ -247,14 +301,16 @@ func observe(samples []Sample, used float64, from, now time.Time) ([]observation
 		}
 	}
 
-	slices.SortFunc(kept, func(a, b Sample) int { return a.At.Compare(b.At) })
+	slices.SortStableFunc(kept, func(a, b Sample) int {
+		return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.Used, b.Used))
+	})
 
 	if len(kept) == 0 || kept[len(kept)-1].At.Before(now) {
-		kept = append(kept, Sample{At: now, Used: used})
+		kept = append(kept, Sample{At: now, Used: used, ResetsAt: resetsAt})
 	}
 
 	if len(kept) < 2 {
-		return nil, 0, time.Time{}
+		return nil, 0
 	}
 
 	start := kept[0].At.Truncate(time.Hour)
@@ -265,25 +321,22 @@ func observe(samples []Sample, used float64, from, now time.Time) ([]observation
 	for i := 1; i < len(kept); i++ {
 		a, b := kept[i-1], kept[i]
 
-		gap := b.At.Sub(a.At).Hours()
-		if gap <= 0 {
+		gap := b.At.Sub(a.At)
+		if gap <= 0 || gap > maxGap {
 			continue
 		}
 
-		rise := b.Used - a.Used
-		if rise < -resetDrop {
-			// The window reset between the two: it climbed from nothing.
-			rise = b.Used
+		rise := max(0, b.Used-a.Used)
+		if resetBetween(a, b) {
+			// It climbed from nothing to where it stands since the reset.
+			rise = max(0, b.Used)
 		}
-
-		rise = max(0, rise)
 
 		for t := a.At; t.Before(b.At); {
 			bin := int(t.Sub(start) / time.Hour)
-			end := start.Add(time.Duration(bin+1) * time.Hour)
-			end = minTime(end, b.At)
+			end := minTime(start.Add(time.Duration(bin+1)*time.Hour), b.At)
 			span := end.Sub(t).Hours()
-			burn[bin] += rise * span / gap
+			burn[bin] += rise * span / gap.Hours()
 			cover[bin] += span
 			t = end
 		}
@@ -307,7 +360,7 @@ func observe(samples []Sample, used float64, from, now time.Time) ([]observation
 		})
 	}
 
-	return obs, hours, kept[0].At
+	return obs, hours
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -325,15 +378,79 @@ func hourOfWeek(t time.Time) int {
 	return int(t.Weekday())*hoursPerDay + t.Hour()
 }
 
-// profile is the expected burn of each hour of the week.
-type profile [hoursPerWeek]float64
+// hurdle is a bucket of hours: how often it is busy, and how much it burns
+// when it is, with the effective number of observations behind each.
+type hurdle struct {
+	busy, level   float64
+	nBusy, nLevel float64
+}
 
-func (p *profile) at(t time.Time) float64 { return p[hourOfWeek(t)] }
+func (h hurdle) mean() float64 { return h.busy * h.level }
 
-// buildProfile estimates each hour of the week's burn from the same hour in
-// past weeks, robustly and with decaying weight, pulled towards its hour of
-// the day in proportion to how little evidence it has; and each hour of the
-// day towards the overall level the same way.
+// hurdleOf reads a bucket's hours: the decay-weighted share that are busy,
+// and the robust mean of the busy ones alone.
+func hurdleOf(values, weights []float64) hurdle {
+	var h hurdle
+
+	var sumW, sumW2, busyW float64
+
+	busy := make([]float64, 0, len(values))
+	busyWeights := make([]float64, 0, len(values))
+
+	for i, v := range values {
+		sumW += weights[i]
+		sumW2 += weights[i] * weights[i]
+
+		if v > busyBurn {
+			busyW += weights[i]
+			busy = append(busy, v)
+			busyWeights = append(busyWeights, weights[i])
+		}
+	}
+
+	if sumW > 0 {
+		h.busy, h.nBusy = busyW/sumW, sumW*sumW/sumW2
+	}
+
+	h.level, h.nLevel = robustMean(busy, busyWeights)
+
+	return h
+}
+
+// toward pulls a bucket towards its parent, each part in proportion to how
+// little of its own evidence it has; a part with none is the parent's.
+func (h hurdle) toward(parent hurdle, prior float64) hurdle {
+	return hurdle{
+		busy:   shrink(h.busy, h.nBusy, parent.busy, prior),
+		level:  shrink(h.level, h.nLevel, parent.level, prior),
+		nBusy:  h.nBusy,
+		nLevel: h.nLevel,
+	}
+}
+
+// profile is each hour of the week: its expected burn, its chance of being
+// busy, and the effective number of weeks behind it.
+type profile struct {
+	mean, busy, n [hoursPerWeek]float64
+}
+
+// at is the expected burn over the hour from t, weighing the two clock hours
+// it overlaps by how much of it falls in each.
+func (p *profile) at(t time.Time) float64 {
+	return p.blend(&p.mean, t)
+}
+
+func (p *profile) blend(of *[hoursPerWeek]float64, t time.Time) float64 {
+	slot := t.Truncate(time.Hour)
+	first := 1 - t.Sub(slot).Hours()
+
+	return first*of[hourOfWeek(slot)] + (1-first)*of[hourOfWeek(slot.Add(time.Hour))]
+}
+
+// buildProfile estimates each hour of the week from the same hour in past
+// weeks, robustly and with decaying weight, pulled towards its hour of the
+// day in proportion to how little evidence it has; and each hour of the day
+// towards the overall level the same way.
 func buildProfile(obs []observation) *profile {
 	all := make([]float64, len(obs))
 	allW := make([]float64, len(obs))
@@ -354,19 +471,17 @@ func buildProfile(obs []observation) *profile {
 		byWeekW[w] = append(byWeekW[w], o.weight)
 	}
 
-	overall, _ := robustMean(all, allW)
+	overall := hurdleOf(all, allW)
 
-	var day [hoursPerDay]float64
-
+	var day [hoursPerDay]hurdle
 	for d := range hoursPerDay {
-		mean, n := robustMean(byDay[d], byDayW[d])
-		day[d] = shrink(mean, n, overall, hourOfDayPrior)
+		day[d] = hurdleOf(byDay[d], byDayW[d]).toward(overall, hourOfDayPrior)
 	}
 
 	p := new(profile)
 	for w := range hoursPerWeek {
-		mean, n := robustMean(byWeek[w], byWeekW[w])
-		p[w] = shrink(mean, n, day[w%hoursPerDay], hourOfWeekPrior)
+		h := hurdleOf(byWeek[w], byWeekW[w]).toward(day[w%hoursPerDay], hourOfWeekPrior)
+		p.mean[w], p.busy[w], p.n[w] = h.mean(), h.busy, h.nBusy
 	}
 
 	return p
@@ -439,16 +554,7 @@ func weightedQuantile(values, weights []float64, q float64) float64 {
 		order[i] = i
 	}
 
-	slices.SortFunc(order, func(a, b int) int {
-		switch {
-		case values[a] < values[b]:
-			return -1
-		case values[a] > values[b]:
-			return 1
-		}
-
-		return 0
-	})
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(values[a], values[b]) })
 
 	total := 0.0
 	for _, w := range weights {
@@ -468,10 +574,10 @@ func weightedQuantile(values, weights []float64, q float64) float64 {
 
 // recentLevel compares the burn of the last recentWindow with what the
 // profile expected of those hours, the latest counting most, and returns the
-// ratio shrunk towards 1 by how little of it was observed, kept between
-// levelMin and levelMax.
+// ratio shrunk towards 1 by how few busy hours the profile expected there,
+// kept between levelMin and levelMax.
 func recentLevel(obs []observation, p *profile, now time.Time) float64 {
-	var actual, expected, weight, hours float64
+	var actual, expected, weight, evidence float64
 
 	for _, o := range obs {
 		age := now.Sub(o.start.Add(30 * time.Minute))
@@ -481,9 +587,9 @@ func recentLevel(obs []observation, p *profile, now time.Time) float64 {
 
 		w := math.Exp2(-age.Hours() / recentHalfLife.Hours())
 		actual += w * o.rate
-		expected += w * p.at(o.start)
+		expected += w * p.mean[hourOfWeek(o.start)]
 		weight += w
-		hours++
+		evidence += p.busy[hourOfWeek(o.start)]
 	}
 
 	if weight == 0 {
@@ -492,7 +598,7 @@ func recentLevel(obs []observation, p *profile, now time.Time) float64 {
 
 	ratio := (actual/weight + levelFloor) / (expected/weight + levelFloor)
 
-	return min(levelMax, max(levelMin, shrink(ratio, hours, 1, levelPrior)))
+	return min(levelMax, max(levelMin, shrink(ratio, evidence, 1, levelPrior)))
 }
 
 // spread is the standard deviation of each hour of the day's burn about the
@@ -510,7 +616,7 @@ func residualSpread(obs []observation, p *profile) *spread {
 	)
 
 	for _, o := range obs {
-		r := o.rate - p.at(o.start)
+		r := o.rate - p.mean[hourOfWeek(o.start)]
 		d := o.start.UTC().Hour()
 		byDay[d] = append(byDay[d], r)
 		byDayW[d] = append(byDayW[d], o.weight)
@@ -535,55 +641,89 @@ func residualSpread(obs []observation, p *profile) *spread {
 	return s
 }
 
-// project fills the hourly burn, the path and its band, and the run-out.
+// nextReset is where the path stops: the reported reset when it is still to
+// come; one rolled forward by whole windows when it has passed; a window from
+// now when there is none; else the default horizon. A path never runs past a
+// reset it cannot see.
+func nextReset(in Input) time.Time {
+	switch {
+	case in.ResetsAt.After(in.Now):
+		return in.ResetsAt
+	case in.Window > 0 && !in.ResetsAt.IsZero():
+		windows := in.Now.Sub(in.ResetsAt)/in.Window + 1
+
+		return in.ResetsAt.Add(windows * in.Window)
+	case in.Window > 0:
+		return in.Now.Add(in.Window)
+	}
+
+	return in.Now.Add(defaultHorizon)
+}
+
+// hourSD is an hour's spread: the residuals' about the profile, the
+// uncertainty of the profile itself (shrinking with the weeks behind it), and
+// never less than sigmaShare of its expected burn.
+func hourSD(mean, residual, weeks float64) float64 {
+	estimate := mean / math.Sqrt(weeks+1)
+
+	return max(math.Sqrt(residual*residual+estimate*estimate), sigmaShare*mean)
+}
+
+// project fills the hourly demand, the path and its band, and the run-out.
 func (f *Forecast) project(in Input, p *profile, s *spread, level float64) {
 	steps := hoursAhead(in.Horizon)
-	f.Burn = make([]float64, steps)
-	variance := make([]float64, steps)
+	f.Demand = make([]float64, steps)
+	f.Variance = make([]float64, steps)
 
 	for i := range steps {
 		t := in.Now.Add(time.Duration(i) * time.Hour)
-		open := 1.0
-
-		if in.HeldUntil.After(t) {
-			open = max(0, 1-in.HeldUntil.Sub(t).Hours())
-		}
-
-		f.Burn[i] = max(0, p.at(t)*level*open)
-		sd := s[t.UTC().Hour()] * level * open
-		variance[i] = sd * sd
+		mean := max(0, p.at(t)*level)
+		sd := hourSD(mean, s[t.UTC().Hour()]*level, p.blend(&p.n, t))
+		f.Demand[i], f.Variance[i] = mean, sd*sd
 	}
 
-	stop := in.Now.Add(time.Duration(steps) * time.Hour)
-	if !in.ResetsAt.IsZero() && in.ResetsAt.After(in.Now) && in.ResetsAt.Before(stop) {
-		stop = in.ResetsAt
-	}
-
+	stop := nextReset(in)
 	f.Points = []Point{{At: in.Now, P10: in.Used, P50: in.Used, P90: in.Used}}
+	thin := f.Basis.Kind == "recent"
 
 	var cum, cumVar float64
 
-	for i := range steps {
+	for i := 0; ; i++ {
 		t := in.Now.Add(time.Duration(i) * time.Hour)
 		if !t.Before(stop) {
 			break
 		}
 
 		share := min(1.0, stop.Sub(t).Hours())
+		open := 1.0
+
+		if in.HeldUntil.After(t) {
+			open = max(0, 1-in.HeldUntil.Sub(t).Hours()/share)
+		}
+
+		mean, variance := f.hour(i, in, p, s, level)
 		before := in.Used + cum
-		cum += f.Burn[i] * share
-		cumVar += variance[i] * share
+		halfBefore := z90 * math.Sqrt(cumVar*correlatedHours)
+		cum += mean * share * open
+		cumVar += variance * share * open * open
 		end := t.Add(time.Duration(share * float64(time.Hour)))
 		half := z90 * math.Sqrt(cumVar*correlatedHours)
 
 		p90 := in.Used + cum + half
 		if f.MayRunOutAt.IsZero() && p90 >= 1 && in.Used < 1 {
-			f.MayRunOutAt = crossing(t, end, before+half, p90)
+			f.MayRunOutAt = crossing(t, end, before+halfBefore, p90)
 		}
 
 		if in.Used+cum >= 1 && in.Used < 1 {
-			f.RunOutAt = crossing(t, end, before, in.Used+cum)
-			f.Points = append(f.Points, Point{At: f.RunOutAt, P10: clamp(in.Used, in.Used+cum-half), P50: 1, P90: 1})
+			at := crossing(t, end, before, in.Used+cum)
+			if thin {
+				// Too little history to be sure of: it may run out, no more.
+				f.MayRunOutAt = minTimeOrZero(f.MayRunOutAt, at)
+			} else {
+				f.RunOutAt = at
+			}
+
+			f.Points = append(f.Points, Point{At: at, P10: clamp(in.Used, in.Used+cum-half), P50: 1, P90: 1})
 
 			break
 		}
@@ -599,20 +739,28 @@ func (f *Forecast) project(in Input, p *profile, s *spread, level float64) {
 	if !f.RunOutAt.IsZero() && !f.MayRunOutAt.Before(f.RunOutAt) {
 		f.MayRunOutAt = time.Time{}
 	}
+}
 
-	// The pool's scale: the band at the horizon against its middle.
-	var total, totalVar float64
-	for i := range steps {
-		total += f.Burn[i]
-		totalVar += variance[i]
+// hour is the expected burn and its variance over the hour from step i: the
+// demand while within the horizon, read again from the profile past it.
+func (f *Forecast) hour(i int, in Input, p *profile, s *spread, level float64) (float64, float64) {
+	if i < len(f.Demand) {
+		return f.Demand[i], f.Variance[i]
 	}
 
-	f.Low, f.High = 1, 1
-	if total > 0 {
-		half := z90 * math.Sqrt(totalVar*correlatedHours)
-		f.Low = max(0, (total-half)/total)
-		f.High = (total + half) / total
+	t := in.Now.Add(time.Duration(i) * time.Hour)
+	mean := max(0, p.at(t)*level)
+	sd := hourSD(mean, s[t.UTC().Hour()]*level, p.blend(&p.n, t))
+
+	return mean, sd * sd
+}
+
+func minTimeOrZero(a, b time.Time) time.Time {
+	if a.IsZero() || b.Before(a) {
+		return b
 	}
+
+	return a
 }
 
 // crossing is when a straight climb from `from` at t0 to `to` at t1 reaches 1.
