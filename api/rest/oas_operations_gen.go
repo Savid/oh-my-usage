@@ -12,6 +12,7 @@ const (
 	GetConfigOperation         OperationName = "GetConfig"
 	GetSessionOperation        OperationName = "GetSession"
 	GetTrafficOperation        OperationName = "GetTraffic"
+	GetWrappedOperation        OperationName = "GetWrapped"
 	ListAccountsOperation      OperationName = "ListAccounts"
 	ListForecastsOperation     OperationName = "ListForecasts"
 	ListSessionsOperation      OperationName = "ListSessions"

@@ -246,6 +246,33 @@ paths:
                 $ref: '#/components/schemas/Session'
         default:
           $ref: '#/components/responses/Problem'
+  /api/v1/wrapped:
+    get:
+      operationId: getWrapped
+      tags: [sessions]
+      summary: Recap the retained gateway requests in a calendar year
+      description: >-
+        Counts completed requests by local finish time across all clients.
+        The first and last nonzero days bound the observed activity. A zero
+        can also mean the collector had no history for that day.
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 9998 }
+        - name: zone
+          in: query
+          description: IANA time zone for the year, days and hours.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: A snapshot of retained activity, with no individual request or session identifiers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wrapped'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/v1/breakdown:
     get:
       operationId: getBreakdown
@@ -1153,6 +1180,49 @@ components:
           type: integer
           minimum: 0
           description: For `history`, how many messages it carried past the state held.
+    Wrapped:
+      type: object
+      required: [year, counts, days, hours, models, providers, clients, sessions, longest, peakContext, toolCalls]
+      properties:
+        year: { type: integer }
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
+        days:
+          description: Requests by day from January 1.
+          type: array
+          items: { type: integer }
+        hours:
+          description: Requests by hour of day from midnight.
+          type: array
+          items: { type: integer }
+        models:
+          type: array
+          items: { $ref: '#/components/schemas/WrappedGroup' }
+        providers:
+          type: array
+          items: { $ref: '#/components/schemas/WrappedGroup' }
+        clients:
+          type: array
+          items: { $ref: '#/components/schemas/WrappedGroup' }
+        sessions:
+          type: integer
+          description: Distinct named conversations.
+        longest:
+          type: integer
+          description: Most requests in one named conversation.
+        peakContext:
+          type: integer
+          description: Largest input including cache reads and writes, in tokens.
+        toolCalls:
+          type: integer
+          description: Responses that stopped for tool use.
+    WrappedGroup:
+      type: object
+      required: [name, counts]
+      properties:
+        name: { type: string }
+        counts:
+          $ref: '#/components/schemas/TrafficCounts'
     Breakdown:
       type: object
       description: Requests over time, by session or by client.

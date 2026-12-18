@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TrafficRouteImport } from './routes/traffic'
+import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as AccountsAccountIdRouteImport } from './routes/accounts.$accountId'
 import { Route as SessionsSourceSessionIdRouteImport } from './routes/sessions.$source.$sessionId'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const TrafficRoute = TrafficRouteImport.update({
   id: '/traffic',
   path: '/traffic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WrappedRoute = WrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountsAccountIdRoute = AccountsAccountIdRouteImport.update({
@@ -38,12 +44,14 @@ const SessionsSourceSessionIdRoute = SessionsSourceSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
+  '/wrapped': typeof WrappedRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
   '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
+  '/wrapped': typeof WrappedRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
   '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
@@ -51,19 +59,30 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/traffic': typeof TrafficRoute
+  '/wrapped': typeof WrappedRoute
   '/accounts/$accountId': typeof AccountsAccountIdRoute
   '/sessions/$source/$sessionId': typeof SessionsSourceSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/traffic' | '/accounts/$accountId' | '/sessions/$source/$sessionId'
+    | '/'
+    | '/traffic'
+    | '/wrapped'
+    | '/accounts/$accountId'
+    | '/sessions/$source/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/traffic' | '/accounts/$accountId' | '/sessions/$source/$sessionId'
+  to:
+    | '/'
+    | '/traffic'
+    | '/wrapped'
+    | '/accounts/$accountId'
+    | '/sessions/$source/$sessionId'
   id:
     | '__root__'
     | '/'
     | '/traffic'
+    | '/wrapped'
     | '/accounts/$accountId'
     | '/sessions/$source/$sessionId'
   fileRoutesById: FileRoutesById
@@ -71,6 +90,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   TrafficRoute: typeof TrafficRoute
+  WrappedRoute: typeof WrappedRoute
   AccountsAccountIdRoute: typeof AccountsAccountIdRoute
   SessionsSourceSessionIdRoute: typeof SessionsSourceSessionIdRoute
 }
@@ -89,6 +109,13 @@ declare module '@tanstack/react-router' {
       path: '/traffic'
       fullPath: '/traffic'
       preLoaderRoute: typeof TrafficRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wrapped': {
+      id: '/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof WrappedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accounts/$accountId': {
@@ -111,6 +138,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   TrafficRoute: TrafficRoute,
+  WrappedRoute: WrappedRoute,
   AccountsAccountIdRoute: AccountsAccountIdRoute,
   SessionsSourceSessionIdRoute: SessionsSourceSessionIdRoute,
 }

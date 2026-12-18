@@ -573,6 +573,43 @@ export type GatewayState = {
   appended: number;
 };
 
+export type Wrapped = {
+  year: number;
+  counts: TrafficCounts;
+  /**
+   * Requests by day from January 1.
+   */
+  days: Array<number>;
+  /**
+   * Requests by hour of day from midnight.
+   */
+  hours: Array<number>;
+  models: Array<WrappedGroup>;
+  providers: Array<WrappedGroup>;
+  clients: Array<WrappedGroup>;
+  /**
+   * Distinct named conversations.
+   */
+  sessions: number;
+  /**
+   * Most requests in one named conversation.
+   */
+  longest: number;
+  /**
+   * Largest input including cache reads and writes, in tokens.
+   */
+  peakContext: number;
+  /**
+   * Responses that stopped for tool use.
+   */
+  toolCalls: number;
+};
+
+export type WrappedGroup = {
+  name: string;
+  counts: TrafficCounts;
+};
+
 /**
  * Requests over time, by session or by client.
  */
@@ -964,6 +1001,37 @@ export type GetSessionResponses = {
 };
 
 export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
+
+export type GetWrappedData = {
+  body?: never;
+  path?: never;
+  query: {
+    year: number;
+    /**
+     * IANA time zone for the year, days and hours.
+     */
+    zone?: string;
+  };
+  url: '/api/v1/wrapped';
+};
+
+export type GetWrappedErrors = {
+  /**
+   * An error, as an RFC 9457 problem.
+   */
+  default: Problem;
+};
+
+export type GetWrappedError = GetWrappedErrors[keyof GetWrappedErrors];
+
+export type GetWrappedResponses = {
+  /**
+   * A snapshot of retained activity, with no individual request or session identifiers.
+   */
+  200: Wrapped;
+};
+
+export type GetWrappedResponse = GetWrappedResponses[keyof GetWrappedResponses];
 
 export type GetBreakdownData = {
   body?: never;

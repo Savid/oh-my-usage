@@ -40,6 +40,21 @@ passing through. One static binary with the UI built in.
   <img src="docs/screenshots/traffic-light.png" alt="The Traffic page: the live traffic by session with a moment pinned and every session at it listed, the last hour, day and week, the history by session with its table, and the sessions of the last week" width="800" />
 </picture>
 
+## Wrapped
+
+Open **Wrapped** on the accounts page or visit `/wrapped` to replay this year or last year in the browser.
+The deck uses retained gateway requests across all clients, grouped by finish time in your browser’s time zone.
+It shows the first and last recorded days. Gaps may reflect missing history. One prompt can make many
+requests. Only named conversations count towards session records.
+
+Use the arrows or tap the card to step, **P** to pause, **M** for music, **S** to star cards, **G** to
+save the starred cards (or just the current one) as a GIF, and **Esc** to close. Export runs locally.
+Client names are replaced. Usage totals, model and provider names and estimated API costs can appear in the GIF.
+
+Set `-retention 8760h` to keep a rolling 365 days. Increasing retention preserves future records and cannot
+recover expired data. The deck, music and GIF encoder adapt [omp Wrapped](https://github.com/can1357/oh-my-pi/tree/v19.8.0/packages/coding-agent/src/wrapped)
+under its [MIT license](web/public/omp-wrapped-LICENSE.txt).
+
 ## Install
 
 **Docker**, next to omp (an image for amd64 and arm64):

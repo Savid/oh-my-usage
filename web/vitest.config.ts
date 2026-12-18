@@ -54,6 +54,8 @@ export default defineConfig({
         // Every story is a test: it must render, pass its play function and
         // have no accessibility violations, in headless Chromium, once under
         // each colour scheme (the stories follow it; see .storybook/preview.tsx).
+        // Prebundle React DOM before Chromium loads the first story to avoid a mid-suite reload.
+        optimizeDeps: { include: ['react-dom'] },
         extends: true,
         plugins: [
           tailwindcss(),

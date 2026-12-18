@@ -373,3 +373,7 @@ func (f *fakeThreads) RequestCells(
 		{Index: last, Key: requests.GroupKey{}, Requests: 1, CostUSD: 0.1},
 	}, nil
 }
+
+func (f *fakeThreads) Year(_ context.Context, year int, zone *time.Location) (store.Recap, error) {
+	return store.Recap{Days: make([]int, time.Date(year, 12, 31, 0, 0, 0, 0, zone).YearDay()), Models: map[string]traffic.Counts{"beta": {Requests: 5}, "alpha": {Requests: 5}, "gamma": {Requests: 10}}}, nil
+}

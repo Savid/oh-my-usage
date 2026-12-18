@@ -34,6 +34,7 @@ var breakdownRanges = map[rest.GetBreakdownRange]struct {
 
 // BreakdownRecord adds up stored requests by group and step.
 type BreakdownRecord interface {
+	Year(ctx context.Context, year int, zone *time.Location) (store.Recap, error)
 	// A credential other than zero counts only the requests it answered.
 	RequestCells(
 		ctx context.Context, by store.BreakdownBy, start time.Time, step time.Duration, steps int, credential int64,

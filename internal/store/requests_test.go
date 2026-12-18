@@ -293,3 +293,30 @@ func TestQueriesKeepToOneCredential(t *testing.T) {
 		t.Errorf("all threads = %+v, %v", all, allErr)
 	}
 }
+
+func TestYearByFinishTime(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := open(t, filepath.Join(t.TempDir(), "history.db"))
+	zone := time.FixedZone("Brisbane", 10*3600)
+	start := time.Date(2024, 1, 1, 0, 0, 0, 0, zone).UTC()
+	end := start.AddDate(1, 0, 0)
+	batch := []requests.Request{
+		chat("before", ampThread, start.Add(-2*time.Second), requests.SessionNew, 900),
+		chat("first", ampThread, start.Add(-time.Second), requests.SessionNew, 50),
+		chat("second", ampThread, start.Add(5*time.Hour), requests.SessionNew, 0),
+		chat("unnamed", requests.Thread{}, start, requests.SessionNew, 0),
+		chat("last", codeThread, end.Add(-2*time.Second), requests.SessionNew, 0),
+		chat("after", codeThread, end.Add(-time.Second), requests.SessionNew, 1000),
+	}
+	if err := s.AddRequests(ctx, batch, requests.Cursor{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Year(ctx, 2024, zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Days) != 366 || r.Days[0] != 3 || r.Days[365] != 1 || r.Hours[0] != 2 || r.Hours[5] != 1 || r.Hours[23] != 1 || r.Sessions != 2 || r.Longest != 2 || r.ToolCalls != 4 || r.PeakContext != 151 || r.Counts.Requests != 4 || r.Counts.CostUSD != 2 || r.Models["claude-opus-5"] != r.Counts || r.Providers["anthropic"] != r.Counts || r.Clients["key:amp"] != r.Counts {
+		t.Fatalf("year = %+v", r)
+	}
+}

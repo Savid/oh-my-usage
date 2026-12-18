@@ -28,6 +28,9 @@ import type {
   GetTrafficData,
   GetTrafficErrors,
   GetTrafficResponses,
+  GetWrappedData,
+  GetWrappedErrors,
+  GetWrappedResponses,
   ListAccountsData,
   ListAccountsErrors,
   ListAccountsResponses,
@@ -55,6 +58,7 @@ import {
   zGetConfigResponse,
   zGetSessionResponse,
   zGetTrafficResponse,
+  zGetWrappedResponse,
   zListAccountsResponse,
   zListForecastsResponse,
   zListSessionsResponse,
@@ -208,6 +212,20 @@ export const getSession = <ThrowOnError extends boolean = false>(
   (options.client ?? client).get<GetSessionResponses, GetSessionErrors, ThrowOnError>({
     responseValidator: async data => await zGetSessionResponse.parseAsync(data),
     url: '/api/v1/sessions/{source}/{sessionId}',
+    ...options,
+  });
+
+/**
+ * Recap the retained gateway requests in a calendar year
+ *
+ * Counts completed requests by local finish time across all clients. The first and last nonzero days bound the observed activity. A zero can also mean the collector had no history for that day.
+ */
+export const getWrapped = <ThrowOnError extends boolean = false>(
+  options: Options<GetWrappedData, ThrowOnError>
+): RequestResult<GetWrappedResponses, GetWrappedErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetWrappedResponses, GetWrappedErrors, ThrowOnError>({
+    responseValidator: async data => await zGetWrappedResponse.parseAsync(data),
+    url: '/api/v1/wrapped',
     ...options,
   });
 

@@ -60,6 +60,13 @@ type Handler interface {
 	//
 	// GET /api/v1/traffic
 	GetTraffic(ctx context.Context) (*Traffic, error)
+	// GetWrapped implements getWrapped operation.
+	//
+	// Counts completed requests by local finish time across all clients. The first and last nonzero days
+	// bound the observed activity. A zero can also mean the collector had no history for that day.
+	//
+	// GET /api/v1/wrapped
+	GetWrapped(ctx context.Context, params GetWrappedParams) (*Wrapped, error)
 	// ListAccounts implements listAccounts operation.
 	//
 	// The accounts found by the last poll of the gateway, joined with the broker's credentials when a

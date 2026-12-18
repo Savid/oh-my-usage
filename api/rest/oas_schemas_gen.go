@@ -3301,3 +3301,160 @@ func (s *WasteRange) SetP50(val float64) {
 func (s *WasteRange) SetP90(val float64) {
 	s.P90 = val
 }
+
+// Ref: #/components/schemas/Wrapped
+type Wrapped struct {
+	Year   int           `json:"year"`
+	Counts TrafficCounts `json:"counts"`
+	// Requests by day from January 1.
+	Days []int `json:"days"`
+	// Requests by hour of day from midnight.
+	Hours     []int          `json:"hours"`
+	Models    []WrappedGroup `json:"models"`
+	Providers []WrappedGroup `json:"providers"`
+	Clients   []WrappedGroup `json:"clients"`
+	// Distinct named conversations.
+	Sessions int `json:"sessions"`
+	// Most requests in one named conversation.
+	Longest int `json:"longest"`
+	// Largest input including cache reads and writes, in tokens.
+	PeakContext int `json:"peakContext"`
+	// Responses that stopped for tool use.
+	ToolCalls int `json:"toolCalls"`
+}
+
+// GetYear returns the value of Year.
+func (s *Wrapped) GetYear() int {
+	return s.Year
+}
+
+// GetCounts returns the value of Counts.
+func (s *Wrapped) GetCounts() TrafficCounts {
+	return s.Counts
+}
+
+// GetDays returns the value of Days.
+func (s *Wrapped) GetDays() []int {
+	return s.Days
+}
+
+// GetHours returns the value of Hours.
+func (s *Wrapped) GetHours() []int {
+	return s.Hours
+}
+
+// GetModels returns the value of Models.
+func (s *Wrapped) GetModels() []WrappedGroup {
+	return s.Models
+}
+
+// GetProviders returns the value of Providers.
+func (s *Wrapped) GetProviders() []WrappedGroup {
+	return s.Providers
+}
+
+// GetClients returns the value of Clients.
+func (s *Wrapped) GetClients() []WrappedGroup {
+	return s.Clients
+}
+
+// GetSessions returns the value of Sessions.
+func (s *Wrapped) GetSessions() int {
+	return s.Sessions
+}
+
+// GetLongest returns the value of Longest.
+func (s *Wrapped) GetLongest() int {
+	return s.Longest
+}
+
+// GetPeakContext returns the value of PeakContext.
+func (s *Wrapped) GetPeakContext() int {
+	return s.PeakContext
+}
+
+// GetToolCalls returns the value of ToolCalls.
+func (s *Wrapped) GetToolCalls() int {
+	return s.ToolCalls
+}
+
+// SetYear sets the value of Year.
+func (s *Wrapped) SetYear(val int) {
+	s.Year = val
+}
+
+// SetCounts sets the value of Counts.
+func (s *Wrapped) SetCounts(val TrafficCounts) {
+	s.Counts = val
+}
+
+// SetDays sets the value of Days.
+func (s *Wrapped) SetDays(val []int) {
+	s.Days = val
+}
+
+// SetHours sets the value of Hours.
+func (s *Wrapped) SetHours(val []int) {
+	s.Hours = val
+}
+
+// SetModels sets the value of Models.
+func (s *Wrapped) SetModels(val []WrappedGroup) {
+	s.Models = val
+}
+
+// SetProviders sets the value of Providers.
+func (s *Wrapped) SetProviders(val []WrappedGroup) {
+	s.Providers = val
+}
+
+// SetClients sets the value of Clients.
+func (s *Wrapped) SetClients(val []WrappedGroup) {
+	s.Clients = val
+}
+
+// SetSessions sets the value of Sessions.
+func (s *Wrapped) SetSessions(val int) {
+	s.Sessions = val
+}
+
+// SetLongest sets the value of Longest.
+func (s *Wrapped) SetLongest(val int) {
+	s.Longest = val
+}
+
+// SetPeakContext sets the value of PeakContext.
+func (s *Wrapped) SetPeakContext(val int) {
+	s.PeakContext = val
+}
+
+// SetToolCalls sets the value of ToolCalls.
+func (s *Wrapped) SetToolCalls(val int) {
+	s.ToolCalls = val
+}
+
+// Ref: #/components/schemas/WrappedGroup
+type WrappedGroup struct {
+	Name   string        `json:"name"`
+	Counts TrafficCounts `json:"counts"`
+}
+
+// GetName returns the value of Name.
+func (s *WrappedGroup) GetName() string {
+	return s.Name
+}
+
+// GetCounts returns the value of Counts.
+func (s *WrappedGroup) GetCounts() TrafficCounts {
+	return s.Counts
+}
+
+// SetName sets the value of Name.
+func (s *WrappedGroup) SetName(val string) {
+	s.Name = val
+}
+
+// SetCounts sets the value of Counts.
+func (s *WrappedGroup) SetCounts(val TrafficCounts) {
+	s.Counts = val
+}

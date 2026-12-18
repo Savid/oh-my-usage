@@ -10,6 +10,7 @@ import {
   getConfig,
   getSession,
   getTraffic,
+  getWrapped,
   listAccounts,
   listForecasts,
   listSessions,
@@ -36,6 +37,9 @@ import type {
   GetTrafficData,
   GetTrafficError,
   GetTrafficResponse,
+  GetWrappedData,
+  GetWrappedError,
+  GetWrappedResponse,
   ListAccountsData,
   ListAccountsError,
   ListAccountsResponse,
@@ -300,6 +304,27 @@ export const getSessionOptions = (options: Options<GetSessionData>) =>
       return data;
     },
     queryKey: getSessionQueryKey(options),
+  });
+
+export const getWrappedQueryKey = (options: Options<GetWrappedData>) => createQueryKey('getWrapped', options);
+
+/**
+ * Recap the retained gateway requests in a calendar year
+ *
+ * Counts completed requests by local finish time across all clients. The first and last nonzero days bound the observed activity. A zero can also mean the collector had no history for that day.
+ */
+export const getWrappedOptions = (options: Options<GetWrappedData>) =>
+  queryOptions<GetWrappedResponse, GetWrappedError, GetWrappedResponse, ReturnType<typeof getWrappedQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getWrapped({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getWrappedQueryKey(options),
   });
 
 export const getBreakdownQueryKey = (options: Options<GetBreakdownData>) => createQueryKey('getBreakdown', options);

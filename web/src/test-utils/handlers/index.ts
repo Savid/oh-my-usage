@@ -33,3 +33,4 @@ export {
   sessionsHandlers,
 } from './sessions';
 export { breakdownHandlers, buildBreakdown } from './breakdown';
+export { wrappedFixture, wrappedHandlers } from './wrapped';

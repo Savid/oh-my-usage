@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { JSX } from 'react';
 import clsx from 'clsx';
 import { LiveTraffic } from '@/components/Data/LiveTraffic';
@@ -27,7 +28,14 @@ export function FleetBand({ pools, forecasts, traffic, trafficStatus, now }: Fle
             hasTraffic ? 'border-b border-border lg:w-120 lg:shrink-0 lg:border-r lg:border-b-0' : 'flex-1'
           )}
         >
-          <PageHeader />
+          <PageHeader>
+            <Link
+              to="/wrapped"
+              className="ml-auto text-caption font-semibold text-accent underline-offset-4 hover:underline"
+            >
+              ✦ Wrapped
+            </Link>
+          </PageHeader>
           {pools.length > 0 && (
             <ul
               aria-label="Totals"

@@ -608,6 +608,106 @@ func (s *Server) handleGetTrafficRequest(args [0]string, argsEscaped bool, w htt
 	}
 }
 
+// handleGetWrappedRequest handles getWrapped operation.
+//
+// Counts completed requests by local finish time across all clients. The first and last nonzero days
+// bound the observed activity. A zero can also mean the collector had no history for that day.
+//
+// GET /api/v1/wrapped
+func (s *Server) handleGetWrappedRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetWrappedOperation,
+			ID:   "getWrapped",
+		}
+	)
+	params, err := decodeGetWrappedParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Wrapped
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetWrappedOperation,
+			OperationSummary: "Recap the retained gateway requests in a calendar year",
+			OperationID:      "getWrapped",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "year",
+					In:   "query",
+				}: params.Year,
+				{
+					Name: "zone",
+					In:   "query",
+				}: params.Zone,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetWrappedParams
+			Response = *Wrapped
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetWrappedParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetWrapped(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetWrapped(ctx, params)
+	}
+	if err != nil {
+		if errRes, ok := errors.Into[*ProblemStatusCode](err); ok {
+			if err := encodeErrorResponse(errRes, w); err != nil {
+				defer recordError("Internal", err)
+			}
+			return
+		}
+		if errors.Is(err, ht.ErrNotImplemented) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+		if err := encodeErrorResponse(s.h.NewError(ctx, err), w); err != nil {
+			defer recordError("Internal", err)
+		}
+		return
+	}
+
+	if err := encodeGetWrappedResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleListAccountsRequest handles listAccounts operation.
 //
 // The accounts found by the last poll of the gateway, joined with the broker's credentials when a

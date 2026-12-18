@@ -301,6 +301,25 @@ export const zGatewayState = z.object({
   appended: z.int().check(z.gte(0)),
 });
 
+export const zWrappedGroup = z.object({
+  name: z.string(),
+  counts: zTrafficCounts,
+});
+
+export const zWrapped = z.object({
+  year: z.int(),
+  counts: zTrafficCounts,
+  days: z.array(z.int()),
+  hours: z.array(z.int()),
+  models: z.array(zWrappedGroup),
+  providers: z.array(zWrappedGroup),
+  clients: z.array(zWrappedGroup),
+  sessions: z.int(),
+  longest: z.int(),
+  peakContext: z.int(),
+  toolCalls: z.int(),
+});
+
 /**
  * Which group: a session by `source` and `sessionId` (no `sessionId`: requests that named none), or a client by `installId`, `app` and `hostname`. Absent for the rest added up.
  */
@@ -505,6 +524,16 @@ export const zGetSessionPath = z.object({
  * The conversation.
  */
 export const zGetSessionResponse = zSession;
+
+export const zGetWrappedQuery = z.object({
+  year: z.int().check(z.gte(2000), z.lte(9998)),
+  zone: z.optional(z.string().check(z.minLength(1), z.maxLength(100))),
+});
+
+/**
+ * A snapshot of retained activity, with no individual request or session identifiers.
+ */
+export const zGetWrappedResponse = zWrapped;
 
 export const zGetBreakdownQuery = z.object({
   by: z.enum(['session', 'client']),
