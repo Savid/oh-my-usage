@@ -13,7 +13,7 @@ RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
 COPY web/ web/
 RUN pnpm --dir web build
 
-FROM golang:1.27.4 AS go
+FROM golang:1.27.5 AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
