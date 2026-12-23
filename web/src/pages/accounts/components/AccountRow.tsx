@@ -6,15 +6,22 @@ import { StatusBadge } from '@/components/Feedback/StatusBadge';
 import type { StatusTone } from '@/components/Feedback/StatusBadge/StatusBadge.types';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
 import { ResetIcon } from '@/components/Data/ResetIcon';
-import { accountTitle, limitSeverity, limitTag, primaryLimit, resetOutlook, type LimitSeverity } from '@/lib/accounts';
+import {
+  accountTitle,
+  limitSeverity,
+  type LimitSeverity,
+  limitTag,
+  primaryLimit,
+  resetKind,
+  resetOutlook,
+  STALE_USAGE_MS,
+} from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
-import { formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
+import { formatDateTime, formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
+import { planLine, planOnTrack } from '@/lib/resetPlan';
 import { usePause } from '@/pages/accounts/hooks/usePause';
 import type { AccountRowProps } from './AccountRow.types';
 import { UsageLane } from './UsageLane';
-
-/** Usage older than this is called out: the provider has not answered for a while. */
-const STALE_MS = 15 * 60_000;
 
 const figureClasses: Record<LimitSeverity, string> = {
   normal: 'text-foreground',
@@ -40,18 +47,22 @@ function state(account: Account, now: number): { tone: StatusTone; label: string
 
 /**
  * The saved resets in a sentence, for the second look: how many are held and
- * usable, and when the first lapses. One about to lapse is drawn on the lane
- * instead, where its deadline falls.
+ * usable, and which lapses first and when: "2 saved resets, 1 usable now;
+ * full reset expires 25 Dec, 07:59, in 1d 8h". One about to lapse is drawn on the
+ * lane instead, where its deadline falls.
  */
 function savedResets(account: Account, now: number): string | undefined {
   const resets = account.resets;
   if (!resets || resets.available === 0) return undefined;
 
-  const outlook = resetOutlook(account, now);
+  const outlook = resetOutlook(account, now, planOnTrack(account, now));
   if (outlook.lapsingAt !== undefined) return undefined;
   const held = `${resets.available} saved ${resets.available === 1 ? 'reset' : 'resets'}`;
   const usable = resets.usable === undefined ? '' : `, ${resets.usable} usable now`;
-  const lapses = outlook.nextAt === undefined ? '' : `; the first lapses in ${formatShort(outlook.nextAt - now)}`;
+  const lapses =
+    outlook.nextAt === undefined || outlook.next === undefined
+      ? ''
+      : `; ${resetKind(outlook.next)} expires ${formatDateTime(outlook.nextAt)}, in ${formatShort(outlook.nextAt - now)}`;
   return `${held}${usable}${lapses}`;
 }
 
@@ -69,7 +80,7 @@ function about(account: Account): string {
 
 /** How old the usage is, when it is old; undefined while it is current. */
 function staleness(account: Account, now: number): string | undefined {
-  if (!account.fetchedAt || now - Date.parse(account.fetchedAt) <= STALE_MS) return undefined;
+  if (!account.fetchedAt || now - Date.parse(account.fetchedAt) <= STALE_USAGE_MS) return undefined;
   return `usage ${formatShort(now - Date.parse(account.fetchedAt))} old`;
 }
 
@@ -162,11 +173,15 @@ export function AccountRow({
     const time = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
     return time !== undefined && time > now ? time - now : undefined;
   };
+  // What the gateway plans for its saved reset; one that opens on the window's own reset says that here.
+  const plan = planLine({ ...account, paused }, now);
   const resets = (
     blocked
       ? []
       : [
-          ...(primary ? [{ limit: primary, hit: (primary.usedFraction ?? 0) >= 1 }] : []),
+          ...(primary && primary.id !== plan?.resetOf
+            ? [{ limit: primary, hit: (primary.usedFraction ?? 0) >= 1 }]
+            : []),
           ...account.limits
             .filter(limit => limit !== primary && (limit.usedFraction ?? 0) >= 1)
             .map(limit => ({ limit, hit: true })),
@@ -178,7 +193,7 @@ export function AccountRow({
   // The second look, on hover over the name: who it is beyond its name, its saved resets and its pace.
   const details = [
     about(account),
-    savedResets(account, now),
+    savedResets({ ...account, paused }, now),
     view.burn !== undefined && view.burn > 0 ? `+${formatPace(view.burn)}` : undefined,
   ]
     .filter(Boolean)
@@ -275,6 +290,14 @@ export function AccountRow({
           <div className="flex shrink-0">
             <PauseButton paused={paused} pending={pause.pending} onToggle={pause.toggle} />
           </div>
+        )}
+
+        {plan && (
+          // Its own line, as wide as the gutter lets it be, under the name.
+          <p data-testid="row-plan" className="basis-full pl-26 text-micro text-muted lg:pl-30">
+            {plan.text}
+            {plan.old !== undefined && <span className="text-warn"> · plan {formatShort(plan.old)} old</span>}
+          </p>
         )}
 
         {pause.error && (

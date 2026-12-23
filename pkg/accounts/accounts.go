@@ -39,7 +39,20 @@ type Report struct {
 	OrgName   string
 	Plan      string
 	Limits    []Limit
-	Resets    *Resets
+	// ResetCredits is nil when the provider reports no saved resets.
+	ResetCredits *ResetInventory
+}
+
+// ResetInventory is a provider's saved resets for an account as it lists them,
+// spent ones included.
+type ResetInventory struct {
+	// Available is the provider's own count.
+	Available int
+	// Redeemable is how many it says can be spent now; nil when it does not say.
+	Redeemable *int
+	// CooldownUntil is zero when it names no cooldown.
+	CooldownUntil time.Time
+	Credits       []Credit
 }
 
 // Limit is one usage window of an account.
@@ -62,23 +75,258 @@ type Resets struct {
 	Available int
 	// Usable is how many can be spent now; nil when the provider does not say.
 	Usable *int
-	// SoonestExpiresAt is zero when no saved reset has an expiry.
+	// SoonestExpiresAt is when the first reset that can be spent, or may be,
+	// expires; zero when none has an expiry.
 	SoonestExpiresAt time.Time
-	// Saved lists the resets the provider described; it may be shorter than
-	// Available.
+	// CooldownUntil is zero when the provider names no cooldown.
+	CooldownUntil time.Time
+	// Saved lists the unspent resets the provider described, soonest expiry
+	// first; it may be shorter than Available.
 	Saved []SavedReset
 }
 
+// ResetState says whether a saved reset can be spent now.
+type ResetState string
+
+// Reset states.
+const (
+	ResetReady       ResetState = "ready"
+	ResetCooldown    ResetState = "cooldown"
+	ResetUnavailable ResetState = "unavailable"
+	ResetUnknown     ResetState = "unknown"
+)
+
+// ResetScope says what spending a saved reset clears.
+type ResetScope string
+
+// Reset scopes.
+const (
+	// ResetFull clears the account's own windows.
+	ResetFull ResetScope = "full"
+	// ResetModel clears only a model's own limit (and the short window with it).
+	ResetModel ResetScope = "model"
+)
+
 // SavedReset is one limit reset an account holds and has not spent.
 type SavedReset struct {
+	// ID is the provider's own; empty when it gave none.
+	ID string
 	// Title is the provider's name for it; empty when it gave none.
-	Title string
+	Title   string
+	Program string
+	// Status is the provider's own; empty when it gave none.
+	Status string
+	// Remaining is how many resets it holds; nil when the provider does not say.
+	Remaining *int
 	// Usable is whether it can be spent now; nil when the provider does not say.
 	Usable *bool
+	State  ResetState
+	Scope  ResetScope
+	// Model names the model whose limit it clears when Scope is ResetModel.
+	Model string
 	// Clears lists the IDs of the limits spending it would reset.
 	Clears []string
+	// UsedFractions is each cleared limit's used share when the provider last
+	// said, by limit ID.
+	UsedFractions map[string]float64
+	// GrantedAt is zero when the provider does not say.
+	GrantedAt time.Time
 	// ExpiresAt is zero when it does not expire.
 	ExpiresAt time.Time
+	// Planned is whether the account's ResetPlan is for it.
+	Planned bool
+}
+
+// Credit is one reset credit as the provider lists it, spent or not.
+type Credit struct {
+	// ID is empty when the provider gave none.
+	ID            string
+	Title         string
+	Program       string
+	Status        string
+	Remaining     *int
+	Usable        *bool
+	Clears        []string
+	UsedFractions map[string]float64
+	GrantedAt     time.Time
+	ExpiresAt     time.Time
+}
+
+// Spent reports whether a credit holds nothing more to spend: the provider
+// says none remain, or calls it redeemed or expired, or it has expired.
+func (c Credit) Spent(now time.Time) bool {
+	if c.Remaining != nil && *c.Remaining <= 0 {
+		return true
+	}
+
+	switch strings.ToLower(c.Status) {
+	case "redeemed", "expired", "consumed", "used":
+		return true
+	}
+
+	return !c.ExpiresAt.IsZero() && !c.ExpiresAt.After(now)
+}
+
+// SavedResets turns a provider's reset inventory into an account's saved
+// resets: only unspent ones count, the soonest expiry is taken among those
+// that can be spent or may be, and each says what it clears among limits. The
+// provider's own counts stand only when it describes no credits.
+func SavedResets(inv ResetInventory, limits []Limit, now time.Time) *Resets {
+	redeemable := inv.Redeemable
+
+	out := &Resets{Available: max(0, inv.Available), Usable: redeemable}
+	if inv.CooldownUntil.After(now) {
+		out.CooldownUntil = inv.CooldownUntil
+	}
+
+	credits := inv.Credits
+	if len(credits) == 0 {
+		return out
+	}
+
+	held, ready := 0, 0
+	known := false
+
+	for _, c := range credits {
+		if c.Spent(now) {
+			continue
+		}
+
+		saved := savedReset(c, limits, !out.CooldownUntil.IsZero())
+
+		count := 1
+		if c.Remaining != nil {
+			count = *c.Remaining
+		}
+
+		held += count
+		known = known || c.Usable != nil
+
+		if saved.State == ResetReady {
+			ready += count
+		}
+
+		if saved.State != ResetUnavailable && !saved.ExpiresAt.IsZero() &&
+			(out.SoonestExpiresAt.IsZero() || saved.ExpiresAt.Before(out.SoonestExpiresAt)) {
+			out.SoonestExpiresAt = saved.ExpiresAt
+		}
+
+		out.Saved = append(out.Saved, saved)
+	}
+
+	slices.SortStableFunc(out.Saved, bySoonestExpiry)
+
+	// The credits are the evidence: a provider count that includes spent or
+	// expired ones does not stand against them.
+	out.Available = held
+	if redeemable == nil && known {
+		out.Usable = &ready
+	} else if redeemable != nil {
+		out.Usable = new(int)
+		*out.Usable = min(max(0, *redeemable), held)
+	}
+
+	return out
+}
+
+func savedReset(c Credit, limits []Limit, coolingDown bool) SavedReset {
+	saved := SavedReset{
+		ID: c.ID, Title: c.Title, Program: c.Program, Status: c.Status, Remaining: c.Remaining, Usable: c.Usable,
+		Clears: c.Clears, UsedFractions: c.UsedFractions, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
+		State: resetState(c, coolingDown),
+	}
+	saved.Scope, saved.Model = resetScope(c.Clears, limits)
+
+	return saved
+}
+
+// bySoonestExpiry orders resets by expiry, those that never expire last.
+func bySoonestExpiry(x, y SavedReset) int {
+	if x.ExpiresAt.IsZero() != y.ExpiresAt.IsZero() {
+		if x.ExpiresAt.IsZero() {
+			return 1
+		}
+
+		return -1
+	}
+
+	return x.ExpiresAt.Compare(y.ExpiresAt)
+}
+
+func resetState(c Credit, coolingDown bool) ResetState {
+	switch {
+	case c.Usable != nil && *c.Usable:
+		if coolingDown {
+			return ResetCooldown
+		}
+
+		return ResetReady
+	case strings.EqualFold(c.Status, "unavailable") || (c.Usable != nil && !*c.Usable && !coolingDown):
+		return ResetUnavailable
+	case coolingDown:
+		return ResetCooldown
+	}
+
+	return ResetUnknown
+}
+
+// resetScope says what a reset clearing ids clears: the account's own windows
+// when it names none or any window that is not a model's own, else the model
+// whose limit it clears ("Fable" for "Claude 7 Day (Fable)").
+func resetScope(ids []string, limits []Limit) (ResetScope, string) {
+	if len(ids) == 0 {
+		return ResetFull, ""
+	}
+
+	model := ""
+	short := true
+
+	for _, id := range ids {
+		limit, ok := findLimit(limits, id)
+		if name := modelOf(limit.Label); ok && name != "" {
+			model = name
+
+			continue
+		}
+
+		if ok && limit.Window > 0 && limit.Window <= 24*time.Hour {
+			continue
+		}
+
+		if !ok && strings.Count(id, ":") >= 2 {
+			// An extra limit omp names but the provider did not report, such as
+			// a per-app week: it does not make a model reset full.
+			continue
+		}
+
+		short = false
+	}
+
+	if model != "" && short {
+		return ResetModel, model
+	}
+
+	return ResetFull, ""
+}
+
+func findLimit(limits []Limit, id string) (Limit, bool) {
+	for _, l := range limits {
+		if l.ID == id {
+			return l, true
+		}
+	}
+
+	return Limit{}, false
+}
+
+// modelOf reads the model a limit is kept for from its label's parentheses.
+func modelOf(label string) string {
+	open := strings.LastIndexByte(label, '(')
+	if open < 0 || !strings.HasSuffix(label, ")") {
+		return ""
+	}
+
+	return strings.TrimSpace(label[open+1 : len(label)-1])
 }
 
 // Credential is one stored login or API key in the broker, without secrets.
@@ -128,6 +376,14 @@ type Account struct {
 	Resets *Resets
 	// FetchedAt is when the provider reported the usage; zero without a report.
 	FetchedAt time.Time
+	// Priority is nil when the gateway serves no ranking or does not rank the
+	// account.
+	Priority *Priority
+	// ResetPlan is nil when the gateway plans no saved reset for the account or
+	// does not say.
+	ResetPlan *ResetPlan
+	// ResetSpent is nil when the gateway has spent none for it since it started.
+	ResetSpent *ResetSpent
 }
 
 // Pausable reports whether the account has a broker credential to block.
@@ -201,7 +457,7 @@ func Merge(reports []Report, credentials []Credential, now time.Time) []Account 
 
 		if i := matchReport(reports, used, c); i >= 0 {
 			used[i] = true
-			a.applyReport(reports[i])
+			a.applyReport(reports[i], now)
 			identity = identityOf(reports[i].Email, reports[i].OrgID, reports[i].AccountID)
 		} else if identity == "" {
 			identity = "cred:" + strconv.FormatInt(c.ID, 10)
@@ -217,7 +473,7 @@ func Merge(reports []Report, credentials []Credential, now time.Time) []Account 
 		}
 
 		a := Account{Provider: r.Provider}
-		a.applyReport(r)
+		a.applyReport(r, now)
 		a.ID = uniqueID(ids, r.Provider, identityOf(r.Email, r.OrgID, r.AccountID), 0)
 		out = append(out, a)
 	}
@@ -229,7 +485,7 @@ func Merge(reports []Report, credentials []Credential, now time.Time) []Account 
 	return out
 }
 
-func (a *Account) applyReport(r Report) {
+func (a *Account) applyReport(r Report, now time.Time) {
 	a.Email = cmp.Or(r.Email, a.Email)
 	a.OrgName = cmp.Or(r.OrgName, a.OrgName)
 	a.Plan = r.Plan
@@ -240,7 +496,11 @@ func (a *Account) applyReport(r Report) {
 	}
 
 	a.Limits = r.Limits
-	a.Resets = r.Resets
+	a.Resets = nil
+
+	if r.ResetCredits != nil {
+		a.Resets = SavedResets(*r.ResetCredits, r.Limits, now)
+	}
 	a.FetchedAt = r.FetchedAt
 }
 

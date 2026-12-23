@@ -543,6 +543,169 @@ components:
             the daemon's price file says. Absent when the file prices nothing
             for it or there is no price file.
           examples: [200]
+        resetPlan:
+          $ref: '#/components/schemas/ResetPlan'
+        resetSpent:
+          $ref: '#/components/schemas/ResetSpent'
+        priority:
+          $ref: '#/components/schemas/AccountPriority'
+    ResetPlan:
+      type: object
+      description: >-
+        What the gateway's own sweep plans for the account's next saved reset. A
+        forecast, not a promise: when it is spent depends on demand. Absent when
+        the gateway plans none or does not serve its plan.
+      required: [state, scope]
+      properties:
+        state:
+          type: string
+          enum: [filling, next-window, due, held]
+          description: >-
+            `filling` while the window it refills is filled first, then it is
+            spent; `next-window` when that window ends by itself first and the
+            reset is spent in the next; `due` when the next sweep spends it;
+            `held` when it is not spent now, for `hold`.
+        hold:
+          type: string
+          enum:
+            [cooldown, retrying, attempted, low-usage, old-usage, turned-off, not-covered, not-needed, not-expiring, reserve, unusable, other]
+          description: Why it is held; absent unless `state` is `held`.
+        scope:
+          type: string
+          enum: [full, model]
+          description: What it clears, as a saved reset's `scope`.
+        model:
+          type: string
+          description: The model whose limit it clears, when `scope` is `model`.
+        plannedAt:
+          type: string
+          format: date-time
+          description: When the gateway last planned. It plans every 5 minutes.
+        limitId:
+          type: string
+          description: The limit it refills.
+        resetsAt:
+          type: string
+          format: date-time
+          description: When that limit's current window ends by itself.
+        spendAtUsed:
+          type: number
+          format: double
+          minimum: 0
+          description: It is spent once the window's used share reaches this.
+        minUsed:
+          type: number
+          format: double
+          minimum: 0
+          description: The least used share it is spent at from `spendBy` on.
+        fillBy:
+          type: string
+          format: date-time
+          description: >-
+            The gateway prefers the account so its window is full by then; past
+            means it is the most urgent. With `next-window`, this, `spendBy` and
+            `lostBy` are the next window's.
+        spendBy:
+          type: string
+          format: date-time
+          description: From then on it is spent without waiting for a full window.
+        lostBy:
+          type: string
+          format: date-time
+          description: From then on it is worth nothing to this window.
+        expiresAt:
+          type: string
+          format: date-time
+    ResetSpent:
+      type: object
+      description: The last saved reset the gateway spent for the account since the gateway started.
+      required: [at, scope]
+      properties:
+        at:
+          type: string
+          format: date-time
+        scope:
+          type: string
+          enum: [full, model]
+        model:
+          type: string
+        used:
+          type: number
+          format: double
+          minimum: 0
+          description: The used share of the window it cleared, when it was spent.
+    AccountPriority:
+      type: object
+      description: >-
+        Where the gateway would pick the account for a new conversation of its
+        provider, as the gateway's own ranking says (omp's
+        `/v1/usage/ranking`). A conversation already under way stays on its
+        account. Absent when the gateway does not serve its ranking or does not
+        rank the account, such as an API key or a login the daemon cannot match
+        to a broker credential.
+      required: [position, standing, reason, blocked, inReserve, hot, accountPriority, usageRanked]
+      properties:
+        position:
+          type: integer
+          minimum: 0
+          description: Its place among its provider's ranked accounts; 0 for the one a new conversation goes to.
+        rank:
+          type: integer
+          minimum: 1
+          description: '`position` + 1 when `standing` is `ranked`.'
+        standing:
+          type: string
+          enum: [ranked, later, last]
+          description: >-
+            `ranked`: picked in `rank` order; `later`: held back while a sibling
+            is free (in its reserve, short window nearly full, allowance
+            spent); `last`: blocked or paused, picked only when every sibling is.
+        reason:
+          type: string
+          enum: [paused, blocked, allowance-spent, reserve, hot, lapsing, boost, priority, unmeasured, headroom, order]
+          description: >-
+            Why it stands there. `lapsing`: a saved reset expires before its
+            week resets, so its week is due first (`lapsingAt`); `priority`: its
+            configured priority puts it ahead; `headroom`: its week's headroom
+            and reset time; `order`: nothing tells it apart.
+        behindBecause:
+          type: string
+          description: >-
+            The gateway's comparator step that put it behind the account before
+            it, such as `reserve`, `hot`, `account-priority` or
+            `secondary-drain`. Absent for the first.
+          examples: [secondary-drain]
+        usageRanked:
+          type: boolean
+          description: False when the gateway ranks the provider without usage (a lone account); the order is then policy and stored order.
+        blocked:
+          type: boolean
+        blockedUntil:
+          type: string
+          format: date-time
+          description: When the block the ranking sees ends.
+        inReserve:
+          type: boolean
+          description: Within its usage reserve, so it waits behind siblings outside theirs.
+        reservePct:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: The provider's default usage reserve, in percent, when account policies turn it on.
+        hot:
+          type: boolean
+          description: Its short window is nearly full.
+        accountPriority:
+          type: integer
+          description: Its configured priority; 0 when unset.
+        weekUsed:
+          type: number
+          minimum: 0
+          description: The used share of the long window the ranking reads. Absent when unmeasured.
+        lapsingAt:
+          type: string
+          format: date-time
+          description: When a saved reset makes its long window's headroom due. Absent when none does.
     Limit:
       type: object
       description: One usage window of an account.
@@ -590,28 +753,81 @@ components:
         soonestExpiresAt:
           type: string
           format: date-time
-          description: When the first of them expires.
+          description: >-
+            When the first of them that can be spent now, or may be, expires.
+            One the provider calls unavailable does not count.
+        cooldownUntil:
+          type: string
+          format: date-time
+          description: Until when the provider refuses to spend another. Absent when it does not say.
         saved:
           type: array
-          description: The resets the provider described. It may list fewer than `available`.
+          description: >-
+            The unspent resets the provider described, soonest expiry first.
+            Spent and expired ones are left out. It may list fewer than
+            `available`.
           items:
             $ref: '#/components/schemas/SavedReset'
     SavedReset:
       type: object
       description: One limit reset an account holds and has not spent.
-      required: [clears]
+      required: [clears, state, scope]
       properties:
+        planned:
+          type: boolean
+          description: Whether it is the one the account's `resetPlan` is for; absent when not.
         title:
           type: string
           description: The provider's name for it. Absent when it gave none.
+          examples: [One full limit reset (December 2026)]
+        program:
+          type: string
+          description: The provider's reset program.
+          examples: [cedar_ember]
+        status:
+          type: string
+          description: The provider's own status for it.
+          examples: [available]
+        remainingCount:
+          type: integer
+          minimum: 1
+          description: How many resets it still holds. Absent when the provider does not say.
         usable:
           type: boolean
           description: Whether it can be spent now. Absent when the provider does not say.
+        state:
+          type: string
+          enum: [ready, cooldown, unavailable, unknown]
+          description: >-
+            `ready`: it can be spent now; `cooldown`: it can once the account's
+            cooldown ends (`cooldownUntil`); `unavailable`: the provider will
+            not spend it yet, such as a grant that waits for tenure;
+            `unknown`: the provider does not say.
+        scope:
+          type: string
+          enum: [full, model]
+          description: >-
+            `full`: it clears the account's own windows (or names none, so
+            clears them all); `model`: it clears only a model's own limit,
+            such as Claude's Fable week, and the short window with it.
+        model:
+          type: string
+          description: The model whose limit it clears when `scope` is `model`.
+          examples: [Fable]
         clears:
           type: array
           description: The `id` of each limit that spending it would reset.
           items:
             type: string
+        usedFractions:
+          type: object
+          description: The used share of each limit it clears when the provider last said, by limit `id`.
+          additionalProperties:
+            type: number
+        grantedAt:
+          type: string
+          format: date-time
+          description: When it was granted. Absent when the provider does not say.
         expiresAt:
           type: string
           format: date-time

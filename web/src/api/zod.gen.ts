@@ -22,6 +22,82 @@ export const zSourceStatus = z.object({
 });
 
 /**
+ * What the gateway's own sweep plans for the account's next saved reset. A forecast, not a promise: when it is spent depends on demand. Absent when the gateway plans none or does not serve its plan.
+ */
+export const zResetPlan = z.object({
+  state: z.enum(['filling', 'next-window', 'due', 'held']),
+  hold: z.optional(
+    z.enum([
+      'cooldown',
+      'retrying',
+      'attempted',
+      'low-usage',
+      'old-usage',
+      'turned-off',
+      'not-covered',
+      'not-needed',
+      'not-expiring',
+      'reserve',
+      'unusable',
+      'other',
+    ])
+  ),
+  scope: z.enum(['full', 'model']),
+  model: z.optional(z.string()),
+  plannedAt: z.optional(z.iso.datetime()),
+  limitId: z.optional(z.string()),
+  resetsAt: z.optional(z.iso.datetime()),
+  spendAtUsed: z.optional(z.number().check(z.gte(0))),
+  minUsed: z.optional(z.number().check(z.gte(0))),
+  fillBy: z.optional(z.iso.datetime()),
+  spendBy: z.optional(z.iso.datetime()),
+  lostBy: z.optional(z.iso.datetime()),
+  expiresAt: z.optional(z.iso.datetime()),
+});
+
+/**
+ * The last saved reset the gateway spent for the account since the gateway started.
+ */
+export const zResetSpent = z.object({
+  at: z.iso.datetime(),
+  scope: z.enum(['full', 'model']),
+  model: z.optional(z.string()),
+  used: z.optional(z.number().check(z.gte(0))),
+});
+
+/**
+ * Where the gateway would pick the account for a new conversation of its provider, as the gateway's own ranking says (omp's `/v1/usage/ranking`). A conversation already under way stays on its account. Absent when the gateway does not serve its ranking or does not rank the account, such as an API key or a login the daemon cannot match to a broker credential.
+ */
+export const zAccountPriority = z.object({
+  position: z.int().check(z.gte(0)),
+  rank: z.optional(z.int().check(z.gte(1))),
+  standing: z.enum(['ranked', 'later', 'last']),
+  reason: z.enum([
+    'paused',
+    'blocked',
+    'allowance-spent',
+    'reserve',
+    'hot',
+    'lapsing',
+    'boost',
+    'priority',
+    'unmeasured',
+    'headroom',
+    'order',
+  ]),
+  behindBecause: z.optional(z.string()),
+  usageRanked: z.boolean(),
+  blocked: z.boolean(),
+  blockedUntil: z.optional(z.iso.datetime()),
+  inReserve: z.boolean(),
+  reservePct: z.optional(z.number().check(z.gte(0), z.lte(100))),
+  hot: z.boolean(),
+  accountPriority: z.int(),
+  weekUsed: z.optional(z.number().check(z.gte(0))),
+  lapsingAt: z.optional(z.iso.datetime()),
+});
+
+/**
  * One usage window of an account.
  */
 export const zLimit = z.object({
@@ -38,9 +114,18 @@ export const zLimit = z.object({
  * One limit reset an account holds and has not spent.
  */
 export const zSavedReset = z.object({
+  planned: z.optional(z.boolean()),
   title: z.optional(z.string()),
+  program: z.optional(z.string()),
+  status: z.optional(z.string()),
+  remainingCount: z.optional(z.int().check(z.gte(1))),
   usable: z.optional(z.boolean()),
+  state: z.enum(['ready', 'cooldown', 'unavailable', 'unknown']),
+  scope: z.enum(['full', 'model']),
+  model: z.optional(z.string()),
   clears: z.array(z.string()),
+  usedFractions: z.optional(z.record(z.string(), z.number())),
+  grantedAt: z.optional(z.iso.datetime()),
   expiresAt: z.optional(z.iso.datetime()),
 });
 
@@ -51,6 +136,7 @@ export const zResets = z.object({
   available: z.int().check(z.gte(0)),
   usable: z.optional(z.int().check(z.gte(0))),
   soonestExpiresAt: z.optional(z.iso.datetime()),
+  cooldownUntil: z.optional(z.iso.datetime()),
   saved: z.optional(z.array(zSavedReset)),
 });
 
@@ -80,6 +166,9 @@ export const zAccount = z.object({
   resets: z.optional(zResets),
   fetchedAt: z.optional(z.iso.datetime()),
   monthlyUsd: z.optional(z.number().check(z.gte(0))),
+  resetPlan: z.optional(zResetPlan),
+  resetSpent: z.optional(zResetSpent),
+  priority: z.optional(zAccountPriority),
 });
 
 export const zAccountList = z.object({

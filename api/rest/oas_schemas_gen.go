@@ -40,7 +40,10 @@ type Account struct {
 	FetchedAt OptDateTime `json:"fetchedAt"`
 	// What the account's subscription costs a month, in US dollars, as the daemon's price file says.
 	// Absent when the file prices nothing for it or there is no price file.
-	MonthlyUsd OptFloat64 `json:"monthlyUsd"`
+	MonthlyUsd OptFloat64         `json:"monthlyUsd"`
+	ResetPlan  OptResetPlan       `json:"resetPlan"`
+	ResetSpent OptResetSpent      `json:"resetSpent"`
+	Priority   OptAccountPriority `json:"priority"`
 }
 
 // GetID returns the value of ID.
@@ -113,6 +116,21 @@ func (s *Account) GetMonthlyUsd() OptFloat64 {
 	return s.MonthlyUsd
 }
 
+// GetResetPlan returns the value of ResetPlan.
+func (s *Account) GetResetPlan() OptResetPlan {
+	return s.ResetPlan
+}
+
+// GetResetSpent returns the value of ResetSpent.
+func (s *Account) GetResetSpent() OptResetSpent {
+	return s.ResetSpent
+}
+
+// GetPriority returns the value of Priority.
+func (s *Account) GetPriority() OptAccountPriority {
+	return s.Priority
+}
+
 // SetID sets the value of ID.
 func (s *Account) SetID(val string) {
 	s.ID = val
@@ -181,6 +199,21 @@ func (s *Account) SetFetchedAt(val OptDateTime) {
 // SetMonthlyUsd sets the value of MonthlyUsd.
 func (s *Account) SetMonthlyUsd(val OptFloat64) {
 	s.MonthlyUsd = val
+}
+
+// SetResetPlan sets the value of ResetPlan.
+func (s *Account) SetResetPlan(val OptResetPlan) {
+	s.ResetPlan = val
+}
+
+// SetResetSpent sets the value of ResetSpent.
+func (s *Account) SetResetSpent(val OptResetSpent) {
+	s.ResetSpent = val
+}
+
+// SetPriority sets the value of Priority.
+func (s *Account) SetPriority(val OptAccountPriority) {
+	s.Priority = val
 }
 
 // Absent when no broker credential is known for the account.
@@ -273,6 +306,343 @@ func (s *AccountList) SetGatewayVersion(val OptString) {
 // SetBroker sets the value of Broker.
 func (s *AccountList) SetBroker(val OptSourceStatus) {
 	s.Broker = val
+}
+
+// Where the gateway would pick the account for a new conversation of its provider, as the gateway's
+// own ranking says (omp's `/v1/usage/ranking`). A conversation already under way stays on its account.
+// Absent when the gateway does not serve its ranking or does not rank the account, such as an API key
+// or a login the daemon cannot match to a broker credential.
+// Ref: #/components/schemas/AccountPriority
+type AccountPriority struct {
+	// Its place among its provider's ranked accounts; 0 for the one a new conversation goes to.
+	Position int `json:"position"`
+	// `position` + 1 when `standing` is `ranked`.
+	Rank OptInt `json:"rank"`
+	// `ranked`: picked in `rank` order; `later`: held back while a sibling is free (in its reserve, short
+	// window nearly full, allowance spent); `last`: blocked or paused, picked only when every sibling is.
+	Standing AccountPriorityStanding `json:"standing"`
+	// Why it stands there. `lapsing`: a saved reset expires before its week resets, so its week is due
+	// first (`lapsingAt`); `priority`: its configured priority puts it ahead; `headroom`: its week's
+	// headroom and reset time; `order`: nothing tells it apart.
+	Reason AccountPriorityReason `json:"reason"`
+	// The gateway's comparator step that put it behind the account before it, such as `reserve`, `hot`,
+	// `account-priority` or `secondary-drain`. Absent for the first.
+	BehindBecause OptString `json:"behindBecause"`
+	// False when the gateway ranks the provider without usage (a lone account); the order is then policy
+	// and stored order.
+	UsageRanked bool `json:"usageRanked"`
+	Blocked     bool `json:"blocked"`
+	// When the block the ranking sees ends.
+	BlockedUntil OptDateTime `json:"blockedUntil"`
+	// Within its usage reserve, so it waits behind siblings outside theirs.
+	InReserve bool `json:"inReserve"`
+	// The provider's default usage reserve, in percent, when account policies turn it on.
+	ReservePct OptFloat64 `json:"reservePct"`
+	// Its short window is nearly full.
+	Hot bool `json:"hot"`
+	// Its configured priority; 0 when unset.
+	AccountPriority int `json:"accountPriority"`
+	// The used share of the long window the ranking reads. Absent when unmeasured.
+	WeekUsed OptFloat64 `json:"weekUsed"`
+	// When a saved reset makes its long window's headroom due. Absent when none does.
+	LapsingAt OptDateTime `json:"lapsingAt"`
+}
+
+// GetPosition returns the value of Position.
+func (s *AccountPriority) GetPosition() int {
+	return s.Position
+}
+
+// GetRank returns the value of Rank.
+func (s *AccountPriority) GetRank() OptInt {
+	return s.Rank
+}
+
+// GetStanding returns the value of Standing.
+func (s *AccountPriority) GetStanding() AccountPriorityStanding {
+	return s.Standing
+}
+
+// GetReason returns the value of Reason.
+func (s *AccountPriority) GetReason() AccountPriorityReason {
+	return s.Reason
+}
+
+// GetBehindBecause returns the value of BehindBecause.
+func (s *AccountPriority) GetBehindBecause() OptString {
+	return s.BehindBecause
+}
+
+// GetUsageRanked returns the value of UsageRanked.
+func (s *AccountPriority) GetUsageRanked() bool {
+	return s.UsageRanked
+}
+
+// GetBlocked returns the value of Blocked.
+func (s *AccountPriority) GetBlocked() bool {
+	return s.Blocked
+}
+
+// GetBlockedUntil returns the value of BlockedUntil.
+func (s *AccountPriority) GetBlockedUntil() OptDateTime {
+	return s.BlockedUntil
+}
+
+// GetInReserve returns the value of InReserve.
+func (s *AccountPriority) GetInReserve() bool {
+	return s.InReserve
+}
+
+// GetReservePct returns the value of ReservePct.
+func (s *AccountPriority) GetReservePct() OptFloat64 {
+	return s.ReservePct
+}
+
+// GetHot returns the value of Hot.
+func (s *AccountPriority) GetHot() bool {
+	return s.Hot
+}
+
+// GetAccountPriority returns the value of AccountPriority.
+func (s *AccountPriority) GetAccountPriority() int {
+	return s.AccountPriority
+}
+
+// GetWeekUsed returns the value of WeekUsed.
+func (s *AccountPriority) GetWeekUsed() OptFloat64 {
+	return s.WeekUsed
+}
+
+// GetLapsingAt returns the value of LapsingAt.
+func (s *AccountPriority) GetLapsingAt() OptDateTime {
+	return s.LapsingAt
+}
+
+// SetPosition sets the value of Position.
+func (s *AccountPriority) SetPosition(val int) {
+	s.Position = val
+}
+
+// SetRank sets the value of Rank.
+func (s *AccountPriority) SetRank(val OptInt) {
+	s.Rank = val
+}
+
+// SetStanding sets the value of Standing.
+func (s *AccountPriority) SetStanding(val AccountPriorityStanding) {
+	s.Standing = val
+}
+
+// SetReason sets the value of Reason.
+func (s *AccountPriority) SetReason(val AccountPriorityReason) {
+	s.Reason = val
+}
+
+// SetBehindBecause sets the value of BehindBecause.
+func (s *AccountPriority) SetBehindBecause(val OptString) {
+	s.BehindBecause = val
+}
+
+// SetUsageRanked sets the value of UsageRanked.
+func (s *AccountPriority) SetUsageRanked(val bool) {
+	s.UsageRanked = val
+}
+
+// SetBlocked sets the value of Blocked.
+func (s *AccountPriority) SetBlocked(val bool) {
+	s.Blocked = val
+}
+
+// SetBlockedUntil sets the value of BlockedUntil.
+func (s *AccountPriority) SetBlockedUntil(val OptDateTime) {
+	s.BlockedUntil = val
+}
+
+// SetInReserve sets the value of InReserve.
+func (s *AccountPriority) SetInReserve(val bool) {
+	s.InReserve = val
+}
+
+// SetReservePct sets the value of ReservePct.
+func (s *AccountPriority) SetReservePct(val OptFloat64) {
+	s.ReservePct = val
+}
+
+// SetHot sets the value of Hot.
+func (s *AccountPriority) SetHot(val bool) {
+	s.Hot = val
+}
+
+// SetAccountPriority sets the value of AccountPriority.
+func (s *AccountPriority) SetAccountPriority(val int) {
+	s.AccountPriority = val
+}
+
+// SetWeekUsed sets the value of WeekUsed.
+func (s *AccountPriority) SetWeekUsed(val OptFloat64) {
+	s.WeekUsed = val
+}
+
+// SetLapsingAt sets the value of LapsingAt.
+func (s *AccountPriority) SetLapsingAt(val OptDateTime) {
+	s.LapsingAt = val
+}
+
+// Why it stands there. `lapsing`: a saved reset expires before its week resets, so its week is due
+// first (`lapsingAt`); `priority`: its configured priority puts it ahead; `headroom`: its week's
+// headroom and reset time; `order`: nothing tells it apart.
+type AccountPriorityReason string
+
+const (
+	AccountPriorityReasonPaused         AccountPriorityReason = "paused"
+	AccountPriorityReasonBlocked        AccountPriorityReason = "blocked"
+	AccountPriorityReasonAllowanceSpent AccountPriorityReason = "allowance-spent"
+	AccountPriorityReasonReserve        AccountPriorityReason = "reserve"
+	AccountPriorityReasonHot            AccountPriorityReason = "hot"
+	AccountPriorityReasonLapsing        AccountPriorityReason = "lapsing"
+	AccountPriorityReasonBoost          AccountPriorityReason = "boost"
+	AccountPriorityReasonPriority       AccountPriorityReason = "priority"
+	AccountPriorityReasonUnmeasured     AccountPriorityReason = "unmeasured"
+	AccountPriorityReasonHeadroom       AccountPriorityReason = "headroom"
+	AccountPriorityReasonOrder          AccountPriorityReason = "order"
+)
+
+// AllValues returns all AccountPriorityReason values.
+func (AccountPriorityReason) AllValues() []AccountPriorityReason {
+	return []AccountPriorityReason{
+		AccountPriorityReasonPaused,
+		AccountPriorityReasonBlocked,
+		AccountPriorityReasonAllowanceSpent,
+		AccountPriorityReasonReserve,
+		AccountPriorityReasonHot,
+		AccountPriorityReasonLapsing,
+		AccountPriorityReasonBoost,
+		AccountPriorityReasonPriority,
+		AccountPriorityReasonUnmeasured,
+		AccountPriorityReasonHeadroom,
+		AccountPriorityReasonOrder,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AccountPriorityReason) MarshalText() ([]byte, error) {
+	switch s {
+	case AccountPriorityReasonPaused:
+		return []byte(s), nil
+	case AccountPriorityReasonBlocked:
+		return []byte(s), nil
+	case AccountPriorityReasonAllowanceSpent:
+		return []byte(s), nil
+	case AccountPriorityReasonReserve:
+		return []byte(s), nil
+	case AccountPriorityReasonHot:
+		return []byte(s), nil
+	case AccountPriorityReasonLapsing:
+		return []byte(s), nil
+	case AccountPriorityReasonBoost:
+		return []byte(s), nil
+	case AccountPriorityReasonPriority:
+		return []byte(s), nil
+	case AccountPriorityReasonUnmeasured:
+		return []byte(s), nil
+	case AccountPriorityReasonHeadroom:
+		return []byte(s), nil
+	case AccountPriorityReasonOrder:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AccountPriorityReason) UnmarshalText(data []byte) error {
+	switch AccountPriorityReason(data) {
+	case AccountPriorityReasonPaused:
+		*s = AccountPriorityReasonPaused
+		return nil
+	case AccountPriorityReasonBlocked:
+		*s = AccountPriorityReasonBlocked
+		return nil
+	case AccountPriorityReasonAllowanceSpent:
+		*s = AccountPriorityReasonAllowanceSpent
+		return nil
+	case AccountPriorityReasonReserve:
+		*s = AccountPriorityReasonReserve
+		return nil
+	case AccountPriorityReasonHot:
+		*s = AccountPriorityReasonHot
+		return nil
+	case AccountPriorityReasonLapsing:
+		*s = AccountPriorityReasonLapsing
+		return nil
+	case AccountPriorityReasonBoost:
+		*s = AccountPriorityReasonBoost
+		return nil
+	case AccountPriorityReasonPriority:
+		*s = AccountPriorityReasonPriority
+		return nil
+	case AccountPriorityReasonUnmeasured:
+		*s = AccountPriorityReasonUnmeasured
+		return nil
+	case AccountPriorityReasonHeadroom:
+		*s = AccountPriorityReasonHeadroom
+		return nil
+	case AccountPriorityReasonOrder:
+		*s = AccountPriorityReasonOrder
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// `ranked`: picked in `rank` order; `later`: held back while a sibling is free (in its reserve, short
+// window nearly full, allowance spent); `last`: blocked or paused, picked only when every sibling is.
+type AccountPriorityStanding string
+
+const (
+	AccountPriorityStandingRanked AccountPriorityStanding = "ranked"
+	AccountPriorityStandingLater  AccountPriorityStanding = "later"
+	AccountPriorityStandingLast   AccountPriorityStanding = "last"
+)
+
+// AllValues returns all AccountPriorityStanding values.
+func (AccountPriorityStanding) AllValues() []AccountPriorityStanding {
+	return []AccountPriorityStanding{
+		AccountPriorityStandingRanked,
+		AccountPriorityStandingLater,
+		AccountPriorityStandingLast,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AccountPriorityStanding) MarshalText() ([]byte, error) {
+	switch s {
+	case AccountPriorityStandingRanked:
+		return []byte(s), nil
+	case AccountPriorityStandingLater:
+		return []byte(s), nil
+	case AccountPriorityStandingLast:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AccountPriorityStanding) UnmarshalText(data []byte) error {
+	switch AccountPriorityStanding(data) {
+	case AccountPriorityStandingRanked:
+		*s = AccountPriorityStandingRanked
+		return nil
+	case AccountPriorityStandingLater:
+		*s = AccountPriorityStandingLater
+		return nil
+	case AccountPriorityStandingLast:
+		*s = AccountPriorityStandingLast
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // A block omp put on an account. Until it ends omp sends the account no traffic in its scope.
@@ -1311,6 +1681,52 @@ func (o OptAccountKind) Or(d AccountKind) AccountKind {
 	return d
 }
 
+// NewOptAccountPriority returns new OptAccountPriority with value set to v.
+func NewOptAccountPriority(v AccountPriority) OptAccountPriority {
+	return OptAccountPriority{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAccountPriority is optional AccountPriority.
+type OptAccountPriority struct {
+	Value AccountPriority
+	Set   bool
+}
+
+// IsSet returns true if OptAccountPriority was set.
+func (o OptAccountPriority) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAccountPriority) Reset() {
+	var v AccountPriority
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAccountPriority) SetTo(v AccountPriority) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAccountPriority) Get() (v AccountPriority, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAccountPriority) Or(d AccountPriority) AccountPriority {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptBool returns new OptBool with value set to v.
 func NewOptBool(v bool) OptBool {
 	return OptBool{
@@ -1541,6 +1957,144 @@ func (o OptLimitStatus) Or(d LimitStatus) LimitStatus {
 	return d
 }
 
+// NewOptResetPlan returns new OptResetPlan with value set to v.
+func NewOptResetPlan(v ResetPlan) OptResetPlan {
+	return OptResetPlan{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetPlan is optional ResetPlan.
+type OptResetPlan struct {
+	Value ResetPlan
+	Set   bool
+}
+
+// IsSet returns true if OptResetPlan was set.
+func (o OptResetPlan) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetPlan) Reset() {
+	var v ResetPlan
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetPlan) SetTo(v ResetPlan) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetPlan) Get() (v ResetPlan, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetPlan) Or(d ResetPlan) ResetPlan {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptResetPlanHold returns new OptResetPlanHold with value set to v.
+func NewOptResetPlanHold(v ResetPlanHold) OptResetPlanHold {
+	return OptResetPlanHold{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetPlanHold is optional ResetPlanHold.
+type OptResetPlanHold struct {
+	Value ResetPlanHold
+	Set   bool
+}
+
+// IsSet returns true if OptResetPlanHold was set.
+func (o OptResetPlanHold) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetPlanHold) Reset() {
+	var v ResetPlanHold
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetPlanHold) SetTo(v ResetPlanHold) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetPlanHold) Get() (v ResetPlanHold, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetPlanHold) Or(d ResetPlanHold) ResetPlanHold {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptResetSpent returns new OptResetSpent with value set to v.
+func NewOptResetSpent(v ResetSpent) OptResetSpent {
+	return OptResetSpent{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetSpent is optional ResetSpent.
+type OptResetSpent struct {
+	Value ResetSpent
+	Set   bool
+}
+
+// IsSet returns true if OptResetSpent was set.
+func (o OptResetSpent) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetSpent) Reset() {
+	var v ResetSpent
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetSpent) SetTo(v ResetSpent) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetSpent) Get() (v ResetSpent, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetSpent) Or(d ResetSpent) ResetSpent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptResets returns new OptResets with value set to v.
 func NewOptResets(v Resets) OptResets {
 	return OptResets{
@@ -1581,6 +2135,52 @@ func (o OptResets) Get() (v Resets, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptResets) Or(d Resets) Resets {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSavedResetUsedFractions returns new OptSavedResetUsedFractions with value set to v.
+func NewOptSavedResetUsedFractions(v SavedResetUsedFractions) OptSavedResetUsedFractions {
+	return OptSavedResetUsedFractions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSavedResetUsedFractions is optional SavedResetUsedFractions.
+type OptSavedResetUsedFractions struct {
+	Value SavedResetUsedFractions
+	Set   bool
+}
+
+// IsSet returns true if OptSavedResetUsedFractions was set.
+func (o OptSavedResetUsedFractions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSavedResetUsedFractions) Reset() {
+	var v SavedResetUsedFractions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSavedResetUsedFractions) SetTo(v SavedResetUsedFractions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSavedResetUsedFractions) Get() (v SavedResetUsedFractions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSavedResetUsedFractions) Or(d SavedResetUsedFractions) SavedResetUsedFractions {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -1984,6 +2584,473 @@ func (s *RequestUsage) SetCostUsd(val float64) {
 	s.CostUsd = val
 }
 
+// What the gateway's own sweep plans for the account's next saved reset. A forecast, not a promise:
+// when it is spent depends on demand. Absent when the gateway plans none or does not serve its plan.
+// Ref: #/components/schemas/ResetPlan
+type ResetPlan struct {
+	// `filling` while the window it refills is filled first, then it is spent; `next-window` when that
+	// window ends by itself first and the reset is spent in the next; `due` when the next sweep spends it;
+	// `held` when it is not spent now, for `hold`.
+	State ResetPlanState `json:"state"`
+	// Why it is held; absent unless `state` is `held`.
+	Hold OptResetPlanHold `json:"hold"`
+	// What it clears, as a saved reset's `scope`.
+	Scope ResetPlanScope `json:"scope"`
+	// The model whose limit it clears, when `scope` is `model`.
+	Model OptString `json:"model"`
+	// When the gateway last planned. It plans every 5 minutes.
+	PlannedAt OptDateTime `json:"plannedAt"`
+	// The limit it refills.
+	LimitId OptString `json:"limitId"`
+	// When that limit's current window ends by itself.
+	ResetsAt OptDateTime `json:"resetsAt"`
+	// It is spent once the window's used share reaches this.
+	SpendAtUsed OptFloat64 `json:"spendAtUsed"`
+	// The least used share it is spent at from `spendBy` on.
+	MinUsed OptFloat64 `json:"minUsed"`
+	// The gateway prefers the account so its window is full by then; past means it is the most urgent.
+	// With `next-window`, this, `spendBy` and `lostBy` are the next window's.
+	FillBy OptDateTime `json:"fillBy"`
+	// From then on it is spent without waiting for a full window.
+	SpendBy OptDateTime `json:"spendBy"`
+	// From then on it is worth nothing to this window.
+	LostBy    OptDateTime `json:"lostBy"`
+	ExpiresAt OptDateTime `json:"expiresAt"`
+}
+
+// GetState returns the value of State.
+func (s *ResetPlan) GetState() ResetPlanState {
+	return s.State
+}
+
+// GetHold returns the value of Hold.
+func (s *ResetPlan) GetHold() OptResetPlanHold {
+	return s.Hold
+}
+
+// GetScope returns the value of Scope.
+func (s *ResetPlan) GetScope() ResetPlanScope {
+	return s.Scope
+}
+
+// GetModel returns the value of Model.
+func (s *ResetPlan) GetModel() OptString {
+	return s.Model
+}
+
+// GetPlannedAt returns the value of PlannedAt.
+func (s *ResetPlan) GetPlannedAt() OptDateTime {
+	return s.PlannedAt
+}
+
+// GetLimitId returns the value of LimitId.
+func (s *ResetPlan) GetLimitId() OptString {
+	return s.LimitId
+}
+
+// GetResetsAt returns the value of ResetsAt.
+func (s *ResetPlan) GetResetsAt() OptDateTime {
+	return s.ResetsAt
+}
+
+// GetSpendAtUsed returns the value of SpendAtUsed.
+func (s *ResetPlan) GetSpendAtUsed() OptFloat64 {
+	return s.SpendAtUsed
+}
+
+// GetMinUsed returns the value of MinUsed.
+func (s *ResetPlan) GetMinUsed() OptFloat64 {
+	return s.MinUsed
+}
+
+// GetFillBy returns the value of FillBy.
+func (s *ResetPlan) GetFillBy() OptDateTime {
+	return s.FillBy
+}
+
+// GetSpendBy returns the value of SpendBy.
+func (s *ResetPlan) GetSpendBy() OptDateTime {
+	return s.SpendBy
+}
+
+// GetLostBy returns the value of LostBy.
+func (s *ResetPlan) GetLostBy() OptDateTime {
+	return s.LostBy
+}
+
+// GetExpiresAt returns the value of ExpiresAt.
+func (s *ResetPlan) GetExpiresAt() OptDateTime {
+	return s.ExpiresAt
+}
+
+// SetState sets the value of State.
+func (s *ResetPlan) SetState(val ResetPlanState) {
+	s.State = val
+}
+
+// SetHold sets the value of Hold.
+func (s *ResetPlan) SetHold(val OptResetPlanHold) {
+	s.Hold = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ResetPlan) SetScope(val ResetPlanScope) {
+	s.Scope = val
+}
+
+// SetModel sets the value of Model.
+func (s *ResetPlan) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetPlannedAt sets the value of PlannedAt.
+func (s *ResetPlan) SetPlannedAt(val OptDateTime) {
+	s.PlannedAt = val
+}
+
+// SetLimitId sets the value of LimitId.
+func (s *ResetPlan) SetLimitId(val OptString) {
+	s.LimitId = val
+}
+
+// SetResetsAt sets the value of ResetsAt.
+func (s *ResetPlan) SetResetsAt(val OptDateTime) {
+	s.ResetsAt = val
+}
+
+// SetSpendAtUsed sets the value of SpendAtUsed.
+func (s *ResetPlan) SetSpendAtUsed(val OptFloat64) {
+	s.SpendAtUsed = val
+}
+
+// SetMinUsed sets the value of MinUsed.
+func (s *ResetPlan) SetMinUsed(val OptFloat64) {
+	s.MinUsed = val
+}
+
+// SetFillBy sets the value of FillBy.
+func (s *ResetPlan) SetFillBy(val OptDateTime) {
+	s.FillBy = val
+}
+
+// SetSpendBy sets the value of SpendBy.
+func (s *ResetPlan) SetSpendBy(val OptDateTime) {
+	s.SpendBy = val
+}
+
+// SetLostBy sets the value of LostBy.
+func (s *ResetPlan) SetLostBy(val OptDateTime) {
+	s.LostBy = val
+}
+
+// SetExpiresAt sets the value of ExpiresAt.
+func (s *ResetPlan) SetExpiresAt(val OptDateTime) {
+	s.ExpiresAt = val
+}
+
+// Why it is held; absent unless `state` is `held`.
+type ResetPlanHold string
+
+const (
+	ResetPlanHoldCooldown    ResetPlanHold = "cooldown"
+	ResetPlanHoldRetrying    ResetPlanHold = "retrying"
+	ResetPlanHoldAttempted   ResetPlanHold = "attempted"
+	ResetPlanHoldLowUsage    ResetPlanHold = "low-usage"
+	ResetPlanHoldOldUsage    ResetPlanHold = "old-usage"
+	ResetPlanHoldTurnedOff   ResetPlanHold = "turned-off"
+	ResetPlanHoldNotCovered  ResetPlanHold = "not-covered"
+	ResetPlanHoldNotNeeded   ResetPlanHold = "not-needed"
+	ResetPlanHoldNotExpiring ResetPlanHold = "not-expiring"
+	ResetPlanHoldReserve     ResetPlanHold = "reserve"
+	ResetPlanHoldUnusable    ResetPlanHold = "unusable"
+	ResetPlanHoldOther       ResetPlanHold = "other"
+)
+
+// AllValues returns all ResetPlanHold values.
+func (ResetPlanHold) AllValues() []ResetPlanHold {
+	return []ResetPlanHold{
+		ResetPlanHoldCooldown,
+		ResetPlanHoldRetrying,
+		ResetPlanHoldAttempted,
+		ResetPlanHoldLowUsage,
+		ResetPlanHoldOldUsage,
+		ResetPlanHoldTurnedOff,
+		ResetPlanHoldNotCovered,
+		ResetPlanHoldNotNeeded,
+		ResetPlanHoldNotExpiring,
+		ResetPlanHoldReserve,
+		ResetPlanHoldUnusable,
+		ResetPlanHoldOther,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanHold) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanHoldCooldown:
+		return []byte(s), nil
+	case ResetPlanHoldRetrying:
+		return []byte(s), nil
+	case ResetPlanHoldAttempted:
+		return []byte(s), nil
+	case ResetPlanHoldLowUsage:
+		return []byte(s), nil
+	case ResetPlanHoldOldUsage:
+		return []byte(s), nil
+	case ResetPlanHoldTurnedOff:
+		return []byte(s), nil
+	case ResetPlanHoldNotCovered:
+		return []byte(s), nil
+	case ResetPlanHoldNotNeeded:
+		return []byte(s), nil
+	case ResetPlanHoldNotExpiring:
+		return []byte(s), nil
+	case ResetPlanHoldReserve:
+		return []byte(s), nil
+	case ResetPlanHoldUnusable:
+		return []byte(s), nil
+	case ResetPlanHoldOther:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanHold) UnmarshalText(data []byte) error {
+	switch ResetPlanHold(data) {
+	case ResetPlanHoldCooldown:
+		*s = ResetPlanHoldCooldown
+		return nil
+	case ResetPlanHoldRetrying:
+		*s = ResetPlanHoldRetrying
+		return nil
+	case ResetPlanHoldAttempted:
+		*s = ResetPlanHoldAttempted
+		return nil
+	case ResetPlanHoldLowUsage:
+		*s = ResetPlanHoldLowUsage
+		return nil
+	case ResetPlanHoldOldUsage:
+		*s = ResetPlanHoldOldUsage
+		return nil
+	case ResetPlanHoldTurnedOff:
+		*s = ResetPlanHoldTurnedOff
+		return nil
+	case ResetPlanHoldNotCovered:
+		*s = ResetPlanHoldNotCovered
+		return nil
+	case ResetPlanHoldNotNeeded:
+		*s = ResetPlanHoldNotNeeded
+		return nil
+	case ResetPlanHoldNotExpiring:
+		*s = ResetPlanHoldNotExpiring
+		return nil
+	case ResetPlanHoldReserve:
+		*s = ResetPlanHoldReserve
+		return nil
+	case ResetPlanHoldUnusable:
+		*s = ResetPlanHoldUnusable
+		return nil
+	case ResetPlanHoldOther:
+		*s = ResetPlanHoldOther
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// What it clears, as a saved reset's `scope`.
+type ResetPlanScope string
+
+const (
+	ResetPlanScopeFull  ResetPlanScope = "full"
+	ResetPlanScopeModel ResetPlanScope = "model"
+)
+
+// AllValues returns all ResetPlanScope values.
+func (ResetPlanScope) AllValues() []ResetPlanScope {
+	return []ResetPlanScope{
+		ResetPlanScopeFull,
+		ResetPlanScopeModel,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanScope) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanScopeFull:
+		return []byte(s), nil
+	case ResetPlanScopeModel:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanScope) UnmarshalText(data []byte) error {
+	switch ResetPlanScope(data) {
+	case ResetPlanScopeFull:
+		*s = ResetPlanScopeFull
+		return nil
+	case ResetPlanScopeModel:
+		*s = ResetPlanScopeModel
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// `filling` while the window it refills is filled first, then it is spent; `next-window` when that
+// window ends by itself first and the reset is spent in the next; `due` when the next sweep spends it;
+// `held` when it is not spent now, for `hold`.
+type ResetPlanState string
+
+const (
+	ResetPlanStateFilling    ResetPlanState = "filling"
+	ResetPlanStateNextWindow ResetPlanState = "next-window"
+	ResetPlanStateDue        ResetPlanState = "due"
+	ResetPlanStateHeld       ResetPlanState = "held"
+)
+
+// AllValues returns all ResetPlanState values.
+func (ResetPlanState) AllValues() []ResetPlanState {
+	return []ResetPlanState{
+		ResetPlanStateFilling,
+		ResetPlanStateNextWindow,
+		ResetPlanStateDue,
+		ResetPlanStateHeld,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanState) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanStateFilling:
+		return []byte(s), nil
+	case ResetPlanStateNextWindow:
+		return []byte(s), nil
+	case ResetPlanStateDue:
+		return []byte(s), nil
+	case ResetPlanStateHeld:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanState) UnmarshalText(data []byte) error {
+	switch ResetPlanState(data) {
+	case ResetPlanStateFilling:
+		*s = ResetPlanStateFilling
+		return nil
+	case ResetPlanStateNextWindow:
+		*s = ResetPlanStateNextWindow
+		return nil
+	case ResetPlanStateDue:
+		*s = ResetPlanStateDue
+		return nil
+	case ResetPlanStateHeld:
+		*s = ResetPlanStateHeld
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The last saved reset the gateway spent for the account since the gateway started.
+// Ref: #/components/schemas/ResetSpent
+type ResetSpent struct {
+	At    time.Time       `json:"at"`
+	Scope ResetSpentScope `json:"scope"`
+	Model OptString       `json:"model"`
+	// The used share of the window it cleared, when it was spent.
+	Used OptFloat64 `json:"used"`
+}
+
+// GetAt returns the value of At.
+func (s *ResetSpent) GetAt() time.Time {
+	return s.At
+}
+
+// GetScope returns the value of Scope.
+func (s *ResetSpent) GetScope() ResetSpentScope {
+	return s.Scope
+}
+
+// GetModel returns the value of Model.
+func (s *ResetSpent) GetModel() OptString {
+	return s.Model
+}
+
+// GetUsed returns the value of Used.
+func (s *ResetSpent) GetUsed() OptFloat64 {
+	return s.Used
+}
+
+// SetAt sets the value of At.
+func (s *ResetSpent) SetAt(val time.Time) {
+	s.At = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ResetSpent) SetScope(val ResetSpentScope) {
+	s.Scope = val
+}
+
+// SetModel sets the value of Model.
+func (s *ResetSpent) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetUsed sets the value of Used.
+func (s *ResetSpent) SetUsed(val OptFloat64) {
+	s.Used = val
+}
+
+type ResetSpentScope string
+
+const (
+	ResetSpentScopeFull  ResetSpentScope = "full"
+	ResetSpentScopeModel ResetSpentScope = "model"
+)
+
+// AllValues returns all ResetSpentScope values.
+func (ResetSpentScope) AllValues() []ResetSpentScope {
+	return []ResetSpentScope{
+		ResetSpentScopeFull,
+		ResetSpentScopeModel,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetSpentScope) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetSpentScopeFull:
+		return []byte(s), nil
+	case ResetSpentScopeModel:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetSpentScope) UnmarshalText(data []byte) error {
+	switch ResetSpentScope(data) {
+	case ResetSpentScopeFull:
+		*s = ResetSpentScopeFull
+		return nil
+	case ResetSpentScopeModel:
+		*s = ResetSpentScopeModel
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // An account's saved limit resets.
 // Ref: #/components/schemas/Resets
 type Resets struct {
@@ -1991,9 +3058,13 @@ type Resets struct {
 	Available int `json:"available"`
 	// How many can be spent now. Absent when the provider does not say.
 	Usable OptInt `json:"usable"`
-	// When the first of them expires.
+	// When the first of them that can be spent now, or may be, expires. One the provider calls unavailable
+	// does not count.
 	SoonestExpiresAt OptDateTime `json:"soonestExpiresAt"`
-	// The resets the provider described. It may list fewer than `available`.
+	// Until when the provider refuses to spend another. Absent when it does not say.
+	CooldownUntil OptDateTime `json:"cooldownUntil"`
+	// The unspent resets the provider described, soonest expiry first. Spent and expired ones are left
+	// out. It may list fewer than `available`.
 	Saved []SavedReset `json:"saved"`
 }
 
@@ -2010,6 +3081,11 @@ func (s *Resets) GetUsable() OptInt {
 // GetSoonestExpiresAt returns the value of SoonestExpiresAt.
 func (s *Resets) GetSoonestExpiresAt() OptDateTime {
 	return s.SoonestExpiresAt
+}
+
+// GetCooldownUntil returns the value of CooldownUntil.
+func (s *Resets) GetCooldownUntil() OptDateTime {
+	return s.CooldownUntil
 }
 
 // GetSaved returns the value of Saved.
@@ -2032,6 +3108,11 @@ func (s *Resets) SetSoonestExpiresAt(val OptDateTime) {
 	s.SoonestExpiresAt = val
 }
 
+// SetCooldownUntil sets the value of CooldownUntil.
+func (s *Resets) SetCooldownUntil(val OptDateTime) {
+	s.CooldownUntil = val
+}
+
 // SetSaved sets the value of Saved.
 func (s *Resets) SetSaved(val []SavedReset) {
 	s.Saved = val
@@ -2040,14 +3121,40 @@ func (s *Resets) SetSaved(val []SavedReset) {
 // One limit reset an account holds and has not spent.
 // Ref: #/components/schemas/SavedReset
 type SavedReset struct {
+	// Whether it is the one the account's `resetPlan` is for; absent when not.
+	Planned OptBool `json:"planned"`
 	// The provider's name for it. Absent when it gave none.
 	Title OptString `json:"title"`
+	// The provider's reset program.
+	Program OptString `json:"program"`
+	// The provider's own status for it.
+	Status OptString `json:"status"`
+	// How many resets it still holds. Absent when the provider does not say.
+	RemainingCount OptInt `json:"remainingCount"`
 	// Whether it can be spent now. Absent when the provider does not say.
 	Usable OptBool `json:"usable"`
+	// `ready`: it can be spent now; `cooldown`: it can once the account's cooldown ends (`cooldownUntil`);
+	// `unavailable`: the provider will not spend it yet, such as a grant that waits for tenure; `unknown`:
+	// the provider does not say.
+	State SavedResetState `json:"state"`
+	// `full`: it clears the account's own windows (or names none, so clears them all); `model`: it clears
+	// only a model's own limit, such as Claude's Fable week, and the short window with it.
+	Scope SavedResetScope `json:"scope"`
+	// The model whose limit it clears when `scope` is `model`.
+	Model OptString `json:"model"`
 	// The `id` of each limit that spending it would reset.
 	Clears []string `json:"clears"`
+	// The used share of each limit it clears when the provider last said, by limit `id`.
+	UsedFractions OptSavedResetUsedFractions `json:"usedFractions"`
+	// When it was granted. Absent when the provider does not say.
+	GrantedAt OptDateTime `json:"grantedAt"`
 	// When it expires. Absent when it does not.
 	ExpiresAt OptDateTime `json:"expiresAt"`
+}
+
+// GetPlanned returns the value of Planned.
+func (s *SavedReset) GetPlanned() OptBool {
+	return s.Planned
 }
 
 // GetTitle returns the value of Title.
@@ -2055,9 +3162,39 @@ func (s *SavedReset) GetTitle() OptString {
 	return s.Title
 }
 
+// GetProgram returns the value of Program.
+func (s *SavedReset) GetProgram() OptString {
+	return s.Program
+}
+
+// GetStatus returns the value of Status.
+func (s *SavedReset) GetStatus() OptString {
+	return s.Status
+}
+
+// GetRemainingCount returns the value of RemainingCount.
+func (s *SavedReset) GetRemainingCount() OptInt {
+	return s.RemainingCount
+}
+
 // GetUsable returns the value of Usable.
 func (s *SavedReset) GetUsable() OptBool {
 	return s.Usable
+}
+
+// GetState returns the value of State.
+func (s *SavedReset) GetState() SavedResetState {
+	return s.State
+}
+
+// GetScope returns the value of Scope.
+func (s *SavedReset) GetScope() SavedResetScope {
+	return s.Scope
+}
+
+// GetModel returns the value of Model.
+func (s *SavedReset) GetModel() OptString {
+	return s.Model
 }
 
 // GetClears returns the value of Clears.
@@ -2065,9 +3202,24 @@ func (s *SavedReset) GetClears() []string {
 	return s.Clears
 }
 
+// GetUsedFractions returns the value of UsedFractions.
+func (s *SavedReset) GetUsedFractions() OptSavedResetUsedFractions {
+	return s.UsedFractions
+}
+
+// GetGrantedAt returns the value of GrantedAt.
+func (s *SavedReset) GetGrantedAt() OptDateTime {
+	return s.GrantedAt
+}
+
 // GetExpiresAt returns the value of ExpiresAt.
 func (s *SavedReset) GetExpiresAt() OptDateTime {
 	return s.ExpiresAt
+}
+
+// SetPlanned sets the value of Planned.
+func (s *SavedReset) SetPlanned(val OptBool) {
+	s.Planned = val
 }
 
 // SetTitle sets the value of Title.
@@ -2075,9 +3227,39 @@ func (s *SavedReset) SetTitle(val OptString) {
 	s.Title = val
 }
 
+// SetProgram sets the value of Program.
+func (s *SavedReset) SetProgram(val OptString) {
+	s.Program = val
+}
+
+// SetStatus sets the value of Status.
+func (s *SavedReset) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetRemainingCount sets the value of RemainingCount.
+func (s *SavedReset) SetRemainingCount(val OptInt) {
+	s.RemainingCount = val
+}
+
 // SetUsable sets the value of Usable.
 func (s *SavedReset) SetUsable(val OptBool) {
 	s.Usable = val
+}
+
+// SetState sets the value of State.
+func (s *SavedReset) SetState(val SavedResetState) {
+	s.State = val
+}
+
+// SetScope sets the value of Scope.
+func (s *SavedReset) SetScope(val SavedResetScope) {
+	s.Scope = val
+}
+
+// SetModel sets the value of Model.
+func (s *SavedReset) SetModel(val OptString) {
+	s.Model = val
 }
 
 // SetClears sets the value of Clears.
@@ -2085,9 +3267,132 @@ func (s *SavedReset) SetClears(val []string) {
 	s.Clears = val
 }
 
+// SetUsedFractions sets the value of UsedFractions.
+func (s *SavedReset) SetUsedFractions(val OptSavedResetUsedFractions) {
+	s.UsedFractions = val
+}
+
+// SetGrantedAt sets the value of GrantedAt.
+func (s *SavedReset) SetGrantedAt(val OptDateTime) {
+	s.GrantedAt = val
+}
+
 // SetExpiresAt sets the value of ExpiresAt.
 func (s *SavedReset) SetExpiresAt(val OptDateTime) {
 	s.ExpiresAt = val
+}
+
+// `full`: it clears the account's own windows (or names none, so clears them all); `model`: it clears
+// only a model's own limit, such as Claude's Fable week, and the short window with it.
+type SavedResetScope string
+
+const (
+	SavedResetScopeFull  SavedResetScope = "full"
+	SavedResetScopeModel SavedResetScope = "model"
+)
+
+// AllValues returns all SavedResetScope values.
+func (SavedResetScope) AllValues() []SavedResetScope {
+	return []SavedResetScope{
+		SavedResetScopeFull,
+		SavedResetScopeModel,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SavedResetScope) MarshalText() ([]byte, error) {
+	switch s {
+	case SavedResetScopeFull:
+		return []byte(s), nil
+	case SavedResetScopeModel:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SavedResetScope) UnmarshalText(data []byte) error {
+	switch SavedResetScope(data) {
+	case SavedResetScopeFull:
+		*s = SavedResetScopeFull
+		return nil
+	case SavedResetScopeModel:
+		*s = SavedResetScopeModel
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// `ready`: it can be spent now; `cooldown`: it can once the account's cooldown ends (`cooldownUntil`);
+// `unavailable`: the provider will not spend it yet, such as a grant that waits for tenure; `unknown`:
+// the provider does not say.
+type SavedResetState string
+
+const (
+	SavedResetStateReady       SavedResetState = "ready"
+	SavedResetStateCooldown    SavedResetState = "cooldown"
+	SavedResetStateUnavailable SavedResetState = "unavailable"
+	SavedResetStateUnknown     SavedResetState = "unknown"
+)
+
+// AllValues returns all SavedResetState values.
+func (SavedResetState) AllValues() []SavedResetState {
+	return []SavedResetState{
+		SavedResetStateReady,
+		SavedResetStateCooldown,
+		SavedResetStateUnavailable,
+		SavedResetStateUnknown,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SavedResetState) MarshalText() ([]byte, error) {
+	switch s {
+	case SavedResetStateReady:
+		return []byte(s), nil
+	case SavedResetStateCooldown:
+		return []byte(s), nil
+	case SavedResetStateUnavailable:
+		return []byte(s), nil
+	case SavedResetStateUnknown:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SavedResetState) UnmarshalText(data []byte) error {
+	switch SavedResetState(data) {
+	case SavedResetStateReady:
+		*s = SavedResetStateReady
+		return nil
+	case SavedResetStateCooldown:
+		*s = SavedResetStateCooldown
+		return nil
+	case SavedResetStateUnavailable:
+		*s = SavedResetStateUnavailable
+		return nil
+	case SavedResetStateUnknown:
+		*s = SavedResetStateUnknown
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The used share of each limit it clears when the provider last said, by limit `id`.
+type SavedResetUsedFractions map[string]float64
+
+func (s *SavedResetUsedFractions) init() SavedResetUsedFractions {
+	m := *s
+	if m == nil {
+		m = map[string]float64{}
+		*s = m
+	}
+	return m
 }
 
 // One session and its newest requests.

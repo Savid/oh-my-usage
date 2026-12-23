@@ -10,7 +10,6 @@ const meta = {
   parameters: { layout: 'padded', msw: { handlers: [pauseHandlers.ok] } },
   args: {
     account: seatFixture,
-    priority: { standing: 'ranked', rank: 1, reason: '24% left', position: 0 },
     controls: true,
     samples: historyFixture.samples,
     now: NOW_MS,
@@ -35,16 +34,18 @@ export const Default: Story = {
 };
 
 export const Paused: Story = {
-  args: { account: pausedSeatFixture, priority: { standing: 'last', reason: 'paused', position: 1 } },
+  args: { account: pausedSeatFixture },
   play: async ({ canvas }) => {
     await expect(canvas.getByText('paused')).toHaveAttribute('data-tone', 'warn');
   },
 };
 
 export const NoBroker: Story = {
-  args: { controls: false, priority: undefined },
+  args: { controls: false, account: { ...seatFixture, priority: undefined } },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
+    // A gateway without its ranking: no place rather than a guessed one.
+    await expect(canvas.queryByTestId('priority')).not.toBeInTheDocument();
   },
 };
 

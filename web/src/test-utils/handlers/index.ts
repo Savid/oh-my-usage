@@ -34,3 +34,4 @@ export {
 } from './sessions';
 export { breakdownHandlers, buildBreakdown } from './breakdown';
 export { wrappedFixture, wrappedHandlers } from './wrapped';
+export { resetPlanSeats, resetPlansHandlers, resetPlanTrends } from './resetPlans';

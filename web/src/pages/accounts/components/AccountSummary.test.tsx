@@ -6,15 +6,7 @@ import { AccountSummary } from './AccountSummary';
 
 describe('AccountSummary', () => {
   it('says who it is, where the gateway picks it, that it takes traffic, and each window, the main one first', () => {
-    render(
-      <AccountSummary
-        account={seatFixture}
-        priority={{ standing: 'ranked', rank: 1, reason: '24% left', position: 0 }}
-        controls
-        samples={historyFixture.samples}
-        now={NOW_MS}
-      />
-    );
+    render(<AccountSummary account={seatFixture} controls samples={historyFixture.samples} now={NOW_MS} />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'one@example.com' })).toBeInTheDocument();
     expect(screen.getByTestId('priority')).toHaveTextContent('1st · 24% left');

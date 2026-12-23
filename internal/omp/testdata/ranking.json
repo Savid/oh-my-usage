@@ -1,0 +1,69 @@
+{
+  "generatedAt": 1795000000000,
+  "rankings": [
+    {
+      "provider": "anthropic",
+      "usageRanked": true,
+      "reservePct": 10,
+      "places": [
+        {
+          "credentialId": 6,
+          "position": 0,
+          "blocked": false,
+          "inReserve": false,
+          "accountPriority": 0,
+          "allowanceSpent": false,
+          "priorityBoost": false,
+          "hot": false,
+          "usageMeasured": true,
+          "planPriority": 0,
+          "secondaryUsed": 0.42,
+          "secondaryDrain": 0.031,
+          "secondaryDeadline": 1795086400000,
+          "primaryUsed": 0.1,
+          "primaryDrain": 0.2
+        },
+        {
+          "credentialId": 1,
+          "position": 1,
+          "blocked": true,
+          "blockedUntil": 1795010000000,
+          "inReserve": false,
+          "accountPriority": 5,
+          "allowanceSpent": false,
+          "priorityBoost": false,
+          "hot": false,
+          "usageMeasured": true,
+          "planPriority": 0,
+          "secondaryUsed": 1,
+          "secondaryDrain": 0,
+          "primaryUsed": 0.3,
+          "primaryDrain": 0.1,
+          "behindBecause": "blocked"
+        }
+      ]
+    },
+    {
+      "provider": "openai-codex",
+      "usageRanked": false,
+      "places": [
+        {
+          "credentialId": 2,
+          "position": 0,
+          "blocked": false,
+          "inReserve": false,
+          "accountPriority": 0,
+          "allowanceSpent": false,
+          "priorityBoost": false,
+          "hot": false,
+          "usageMeasured": false,
+          "planPriority": 0,
+          "secondaryUsed": 0.5,
+          "secondaryDrain": 0,
+          "primaryUsed": 0.5,
+          "primaryDrain": 0
+        }
+      ]
+    }
+  ]
+}

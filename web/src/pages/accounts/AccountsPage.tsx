@@ -5,7 +5,6 @@ import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
 import { orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
-import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
 import type { PoolForecast } from '@/api';
 import { headlinePools, poolLimits } from '@/lib/pools';
@@ -13,6 +12,7 @@ import { timelineSpan } from '@/lib/timeline';
 import { AccountRow } from './components/AccountRow';
 import { FleetBand } from './components/FleetBand';
 import { OrderSwitch } from './components/OrderSwitch';
+import { PlannedResets } from './components/PlannedResets';
 import { SourceAlerts } from './components/SourceAlerts';
 import { TimelineAxis } from './components/TimelineAxis';
 import { useAccounts } from './hooks/useAccounts';
@@ -25,7 +25,8 @@ import { limitKey, poolKey, useForecasts } from './hooks/useForecasts';
  * whether it lasts, and with a broker the traffic through the gateway as it
  * happens; then every account on a lane of one shared timeline, its record
  * to now and the server's forecast after, in the order the gateway picks
- * them unless another order is picked.
+ * them unless another order is picked, and under them the saved resets it plans
+ * to spend.
  */
 export function AccountsPage(): JSX.Element {
   const now = useNow();
@@ -46,7 +47,6 @@ export function AccountsPage(): JSX.Element {
     if (forecast) poolForecasts.set(pool.provider, forecast);
   }
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
-  const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
   // One timeline for every lane, on one scale: the history's week, now, and half a week ahead.
   const span = timelineSpan(charts.since, now);
   const [cursor, setCursor] = useState<number>();
@@ -109,7 +109,7 @@ export function AccountsPage(): JSX.Element {
                 </div>
               </div>
               <div className="divide-y divide-border">
-                {orderAccounts(views, order, priorities).map(view => (
+                {orderAccounts(views, order).map(view => (
                   <AccountRow
                     key={view.account.id}
                     account={view.account}
@@ -132,6 +132,7 @@ export function AccountsPage(): JSX.Element {
               </div>
             </Panel>
           )}
+          <PlannedResets accounts={list.accounts} now={now} />
         </>
       )}
     </section>

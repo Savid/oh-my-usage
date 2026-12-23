@@ -10,10 +10,12 @@ import {
   lapsingSeatFixture,
   pausedSeatFixture,
   pauseHandlers,
+  resetPlanSeats,
   seatFixture,
   strayFixture,
   trendsFixture,
 } from '@/test-utils/handlers';
+import { formatDateTime } from '@/lib/format';
 import { at, NOW_MS } from '@/test-utils/time';
 import { AccountRow } from './AccountRow';
 
@@ -35,7 +37,7 @@ describe('AccountRow', () => {
     // The second look waits on hover over the name: who it is, its saved resets, its pace.
     expect(within(row).getByRole('link', { name: 'one@example.com' })).toHaveAttribute(
       'title',
-      'One Org · $200/mo · 2 saved resets, 1 usable now; the first lapses in 28d · +10.7%/day'
+      `One Org · $200/mo · 2 saved resets, 1 usable now; full reset expires ${formatDateTime(NOW_MS + 28 * 86_400_000)}, in 28d · +10.7%/day`
     );
     // Saved resets that are not about to lapse are not on the row.
     expect(within(row).queryByTestId('lapsing')).not.toBeInTheDocument();
@@ -251,7 +253,7 @@ describe('AccountRow', () => {
     // A provider that does not say how many resets are usable gets no count.
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d`
     );
   });
 
@@ -259,9 +261,9 @@ describe('AccountRow', () => {
     render(<AccountRow {...base} account={lapsingSeatFixture} />);
 
     const row = screen.getByRole('article', { name: 'one@example.com' });
-    expect(within(row).getByTestId('lapsing')).toHaveTextContent('▲ spend 1 in 12h');
+    expect(within(row).getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend in 12h');
     expect(
-      within(row).getByText('Saved reset: spend one within 12h, before its window resets, or lose it.')
+      within(row).getByText('Saved reset: spend the full reset within 12h, before its window resets, or lose it.')
     ).toBeInTheDocument();
     // The main window's own state is not changed by it.
     expect(row).toHaveAttribute('data-severity', 'normal');
@@ -416,7 +418,7 @@ describe('AccountRow, looking ahead', () => {
     );
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d · +2.0%/h'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d · +2.0%/h`
     );
 
     const flat = { ...climbing, points: climbing.points.map(point => ({ ...point, usedFraction: 0.5 })) };
@@ -425,7 +427,45 @@ describe('AccountRow, looking ahead', () => {
     expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d`
     );
+  });
+
+  it('says what the gateway plans for its saved reset, once, and drops the alarm it handles', () => {
+    const { rerender } = render(<AccountRow {...base} account={resetPlanSeats.fillingFirst} />);
+
+    expect(screen.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
+    // It would lapse before the week resets, but the gateway spends it: a quiet mark, no alarm.
+    expect(screen.queryByTestId('lapsing')).not.toBeInTheDocument();
+    expect(screen.getByTestId('planned-reset')).toHaveTextContent('full reset within 1d 8h');
+    expect(
+      screen.getByText('The gateway plans to spend its full reset within 1d 8h at the latest.')
+    ).toBeInTheDocument();
+
+    // Held, or paused so it never fills, it may still be lost: the alarm stands.
+    for (const account of [resetPlanSeats.held, resetPlanSeats.paused]) {
+      rerender(<AccountRow {...base} account={account} />);
+      expect(screen.getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend in 1d 14h');
+      expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();
+    }
+  });
+
+  it('gives the week its reset time once: in the plan when the plan opens on it', () => {
+    const { rerender } = render(
+      <AccountRow {...base} account={{ ...resetPlanSeats.nextWindow, blockedUntil: undefined, blocks: [] }} />
+    );
+    expect(screen.queryByTestId('row-reset')).not.toBeInTheDocument();
+
+    rerender(<AccountRow {...base} account={resetPlanSeats.filling} />);
+    expect(screen.getByTestId('row-reset')).toHaveTextContent('7dresets in3d');
+
+    rerender(<AccountRow {...base} account={seatFixture} />);
+    expect(screen.queryByTestId('row-plan')).not.toBeInTheDocument();
+  });
+
+  it('says how old a plan is once it is too old to stand on', () => {
+    render(<AccountRow {...base} account={resetPlanSeats.old} />);
+    expect(screen.getByText(/plan 22m old/)).toHaveClass('text-warn');
+    expect(screen.getByTestId('lapsing')).toBeInTheDocument();
   });
 });

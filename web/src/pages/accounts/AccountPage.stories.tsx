@@ -8,6 +8,8 @@ import {
   sessionsHandlers,
   trendsHandlers,
   pausedSeatFixture,
+  resetPlanSeats,
+  resetPlansHandlers,
   seatFixture,
 } from '@/test-utils/handlers';
 import { AccountPage } from './AccountPage';
@@ -64,6 +66,18 @@ export const WithoutRequestLog: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/this gateway keeps none/)).toBeVisible();
+  },
+};
+
+/** Its week ends by itself first, then it fills, then the gateway spends its saved reset. */
+export const PlannedReset: Story = {
+  args: { accountId: resetPlanSeats.nextWindow.id },
+  parameters: {
+    msw: { handlers: [configHandlers.ok, ...resetPlansHandlers, historyHandlers.ok, ...logged] },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('region', { name: 'What happens next' })).toBeVisible();
+    await expect(canvas.getByText(/the gateway plans to spend it/)).toBeVisible();
   },
 };
 

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, UsageTrend } from '@/api';
+import type { Account, AccountPriority, UsageTrend } from '@/api';
 import { at, NOW_MS } from '@/test-utils/time';
 import { isIdle, orderAccounts, trendSamples, viewAccount, type AccountView } from './fleet';
-import type { Priority } from './priority';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -95,53 +94,36 @@ describe('viewAccount', () => {
 });
 
 describe('orderAccounts', () => {
+  // The gateway's ranking within each provider; 'none' is not one it ranks.
+  const priority = (position: number): AccountPriority => ({
+    position,
+    rank: position + 1,
+    standing: 'ranked',
+    reason: 'headroom',
+    usageRanked: true,
+    blocked: false,
+    inReserve: false,
+    hot: false,
+    accountPriority: 0,
+  });
+  const ranked = (id: string, used: number, position: number, more: Partial<Account> = {}): Account =>
+    account(id, used, { ...more, priority: priority(position) });
   const views: AccountView[] = [
-    { account: account('quiet', 0.2), primary: account('quiet', 0.2).limits[0], limits: [] },
-    { account: account('busy', 0.9), primary: account('busy', 0.9).limits[0], limits: [] },
-    { account: account('worst', 0.6), primary: account('worst', 0.6).limits[0], limits: [] },
-    { account: account('codex', 0.1, { provider: 'openai-codex' }), limits: [] },
-    { account: account('paused', 0.95, { paused: true }), primary: account('paused', 0.95).limits[0], limits: [] },
+    { account: ranked('quiet', 0.2, 1), primary: account('quiet', 0.2).limits[0], limits: [] },
+    { account: ranked('busy', 0.9, 2), primary: account('busy', 0.9).limits[0], limits: [] },
+    { account: ranked('worst', 0.6, 0), primary: account('worst', 0.6).limits[0], limits: [] },
+    { account: ranked('codex', 0.1, 0, { provider: 'openai-codex' }), limits: [] },
+    { account: ranked('paused', 0.95, 3, { paused: true }), primary: account('paused', 0.95).limits[0], limits: [] },
     { account: account('none', undefined), limits: [] },
   ];
   const ids = (list: AccountView[]): string[] => list.map(view => view.account.id);
 
-  const priority = (position: number): Priority => ({ standing: 'ranked', rank: position + 1, reason: '', position });
-  // The gateway's picks within each provider; 'none' is not one it picks.
-  const priorities = new Map([
-    ['worst', priority(0)],
-    ['quiet', priority(1)],
-    ['busy', priority(2)],
-    ['paused', priority(3)],
-    ['codex', priority(0)],
-  ]);
-
   it("groups by provider in the order they first appear, each in the gateway's order, unpicked last", () => {
-    expect(ids(orderAccounts(views, 'priority', priorities))).toEqual([
-      'worst',
-      'quiet',
-      'busy',
-      'paused',
-      'none',
-      'codex',
-    ]);
+    expect(ids(orderAccounts(views, 'priority'))).toEqual(['worst', 'quiet', 'busy', 'paused', 'none', 'codex']);
   });
 
   it('orders by the main window used, or as listed', () => {
-    expect(ids(orderAccounts(views, 'used', priorities))).toEqual([
-      'paused',
-      'busy',
-      'worst',
-      'quiet',
-      'codex',
-      'none',
-    ]);
-    expect(ids(orderAccounts(views, 'listed', priorities))).toEqual([
-      'quiet',
-      'busy',
-      'worst',
-      'codex',
-      'paused',
-      'none',
-    ]);
+    expect(ids(orderAccounts(views, 'used'))).toEqual(['paused', 'busy', 'worst', 'quiet', 'codex', 'none']);
+    expect(ids(orderAccounts(views, 'listed'))).toEqual(['quiet', 'busy', 'worst', 'codex', 'paused', 'none']);
   });
 });

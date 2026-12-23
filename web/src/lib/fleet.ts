@@ -1,7 +1,6 @@
 import type { Account, Limit, UsageSample, UsageTrend } from '@/api';
 import { primaryLimit } from './accounts';
 import { forecast, verdictOf, type Forecast, type Verdict } from './forecast';
-import type { Priority } from './priority';
 
 const HOUR = 3_600_000;
 
@@ -111,22 +110,19 @@ function usedOf(view: AccountView): number {
 
 /**
  * The accounts in an order. `priority`: by provider, each in the order the
- * gateway picks them (`gatewayPriority`), then those it does not pick;
+ * gateway's own ranking picks them (`Account.priority`), then those it does
+ * not rank, as when the gateway serves no ranking;
  * `used`: the most used first; `listed`: as the server sent them. Ties keep
  * the server's order.
  */
-export function orderAccounts(
-  views: readonly AccountView[],
-  order: AccountOrder,
-  priorities: ReadonlyMap<string, Priority>
-): AccountView[] {
+export function orderAccounts(views: readonly AccountView[], order: AccountOrder): AccountView[] {
   const sorted = [...views];
   if (order === 'used') return sorted.sort((a, b) => usedOf(b) - usedOf(a));
   if (order === 'listed') return sorted;
 
   const providers = [...new Set(views.map(view => view.account.provider))];
   // Accounts the gateway does not pick come after those it does, in the server's order.
-  const place = (view: AccountView): number => priorities.get(view.account.id)?.position ?? Number.MAX_SAFE_INTEGER;
+  const place = (view: AccountView): number => view.account.priority?.position ?? Number.MAX_SAFE_INTEGER;
   return sorted.sort(
     (a, b) => providers.indexOf(a.account.provider) - providers.indexOf(b.account.provider) || place(a) - place(b)
   );

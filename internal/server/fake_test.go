@@ -41,15 +41,30 @@ func testState() monitor.State {
 				},
 				Resets: &accounts.Resets{
 					Available: 2, Usable: new(1), SoonestExpiresAt: testNow.Add(720 * time.Hour),
+					CooldownUntil: testNow.Add(time.Hour),
 					Saved: []accounts.SavedReset{
 						{
-							Title: "One full limit reset", Usable: new(true), Clears: []string{"anthropic:7d"},
-							ExpiresAt: testNow.Add(720 * time.Hour),
+							Title: "One full limit reset", Program: "cedar_ember", Status: "available", Remaining: new(1),
+							Usable: new(true), State: accounts.ResetReady, Scope: accounts.ResetFull,
+							Clears: []string{"anthropic:7d"}, UsedFractions: map[string]float64{"anthropic:7d": 0.76},
+							GrantedAt: testNow.Add(-48 * time.Hour), ExpiresAt: testNow.Add(720 * time.Hour), Planned: true,
 						},
-						{},
+						{State: accounts.ResetUnknown, Scope: accounts.ResetFull},
 					},
 				},
 				FetchedAt: testNow.Add(-time.Minute),
+				Priority: &accounts.Priority{
+					Provider: "anthropic", CredentialID: 1, Position: 0, UsageRanked: true, UsageMeasured: true,
+					ReservePct: new(10.0), SecondaryUsed: 0.76, SecondaryDeadline: testNow.Add(24 * time.Hour),
+					Standing: accounts.StandingRanked, Rank: 1, Reason: "lapsing",
+				},
+				ResetPlan: &accounts.ResetPlan{
+					State: "held", Hold: "cooldown", Scope: accounts.ResetFull, PlannedAt: testNow.Add(-time.Minute),
+					LimitID: "anthropic:7d", ResetsAt: testNow.Add(21 * time.Hour), SpendAtUsed: 0.98, MinUsed: 0.25,
+					FillBy: testNow.Add(-time.Hour), SpendBy: testNow.Add(15 * time.Hour), LostBy: testNow.Add(20 * time.Hour),
+					ExpiresAt: testNow.Add(22 * time.Hour),
+				},
+				ResetSpent: &accounts.ResetSpent{At: testNow.Add(-time.Hour), Scope: accounts.ResetModel, Model: "Fable", Used: new(0.99)},
 			},
 			{ID: strayID, Provider: "opencode-go", Limits: nil},
 		},

@@ -31,6 +31,10 @@ var (
 // Gateway is what the monitor reads from an omp auth gateway.
 type Gateway interface {
 	Usage(ctx context.Context) ([]accounts.Report, error)
+	// Ranking returns accounts.ErrNoRanking when the gateway does not serve one.
+	Ranking(ctx context.Context) ([]accounts.RankingPlace, error)
+	// ResetPlan returns accounts.ErrNoResetPlan when the gateway does not serve one.
+	ResetPlan(ctx context.Context) (accounts.ResetForecast, error)
 	Version(ctx context.Context) (string, error)
 }
 
@@ -89,6 +93,8 @@ type Monitor struct {
 	// polling serialises polls: the ticker's and those a pause triggers.
 	polling     sync.Mutex
 	reports     []accounts.Report
+	ranking     []accounts.RankingPlace
+	resetPlan   accounts.ResetForecast
 	credentials []accounts.Credential
 	prunedAt    time.Time
 
@@ -253,6 +259,9 @@ func (m *Monitor) Refresh(ctx context.Context) {
 		if version, versionErr := m.cfg.Gateway.Version(ctx); versionErr == nil {
 			next.GatewayVersion = version
 		}
+
+		m.pollRanking(ctx)
+		m.pollResetPlan(ctx)
 	}
 
 	if m.cfg.Broker != nil {
@@ -266,6 +275,8 @@ func (m *Monitor) Refresh(ctx context.Context) {
 	}
 
 	next.Accounts = accounts.Merge(m.reports, m.credentials, now)
+	accounts.ApplyRanking(next.Accounts, m.ranking)
+	accounts.ApplyResetForecast(next.Accounts, m.resetPlan)
 
 	m.mu.Lock()
 	m.state = next
@@ -299,6 +310,42 @@ func (m *Monitor) pollGateway(ctx context.Context) (bool, error) {
 	m.reports = reports
 
 	return true, nil
+}
+
+// pollRanking refreshes the gateway's account ranking. A gateway without one
+// clears it, so no account shows a stale priority; a failed read keeps the
+// last one, as the usage reports are kept.
+func (m *Monitor) pollRanking(ctx context.Context) {
+	ranking, err := m.cfg.Gateway.Ranking(ctx)
+
+	switch {
+	case err == nil:
+		m.ranking = ranking
+	case errors.Is(err, accounts.ErrNoRanking):
+		if m.ranking != nil {
+			m.log.InfoContext(ctx, "the gateway no longer serves its account ranking")
+		}
+
+		m.ranking = nil
+	default:
+		m.log.WarnContext(ctx, "read the gateway's account ranking", "error", err)
+	}
+}
+
+// pollResetPlan refreshes what the gateway plans for saved resets. A gateway
+// without a plan clears it; a failed read keeps the last one, which says when
+// it was made.
+func (m *Monitor) pollResetPlan(ctx context.Context) {
+	plan, err := m.cfg.Gateway.ResetPlan(ctx)
+
+	switch {
+	case err == nil:
+		m.resetPlan = plan
+	case errors.Is(err, accounts.ErrNoResetPlan):
+		m.resetPlan = accounts.ResetForecast{}
+	default:
+		m.log.WarnContext(ctx, "read the gateway's saved-reset plan", "error", err)
+	}
 }
 
 // settle turns a poll's outcome into the source's health, logging only when
