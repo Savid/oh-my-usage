@@ -42,6 +42,11 @@ const (
 	// new window: providers report a week's reset a second or two apart.
 	resetSlack = time.Minute
 
+	// spentFall is a fall of the used share that is a saved reset spent, though
+	// the window's reset stays where it was. The gateway spends none on a
+	// window under a quarter used; the provider's own corrections are small.
+	spentFall = 0.2
+
 	// maxGap is the longest stretch between two samples whose rise is spread
 	// over it as observed use. Over a longer gap the daemon was not watching:
 	// the rise is real but when it happened is not known, so those hours are
@@ -82,7 +87,8 @@ const (
 
 	// recentWindow and recentHalfLife define the recent level: the last
 	// twelve hours, the latest six counting most.
-	recentWindow   = 12 * time.Hour
+	recentHours    = 12
+	recentWindow   = recentHours * time.Hour
 	recentHalfLife = 6 * time.Hour
 
 	// levelPrior is the evidence, in busy hours the profile expected over the
@@ -149,8 +155,12 @@ type Input struct {
 	// HeldUntil is when the account takes traffic again; zero when it is not
 	// held. A pause is a deadline far ahead.
 	HeldUntil time.Time
+	// Paused holds it even once a saved reset is spent, which lifts a block.
+	Paused bool
 	// Horizon is how far ahead the hourly demand is wanted, for a pool.
 	Horizon time.Duration
+	// Spend is the saved reset planned for it; nil for none.
+	Spend *Spend
 }
 
 // Status says whether a forecast could be made.
@@ -191,7 +201,8 @@ type Forecast struct {
 	// Points run from now to the reset (rolled forward by the window when the
 	// reported one is missing or past), or the default horizon when neither
 	// is known; ending early at the moment the p50 reaches 100%. Shares stop
-	// at 1.
+	// at 1. With a planned spend, two points share a moment where the share
+	// drops, and one that waits for the reset runs on through the next window.
 	Points []Point
 	// RunOutAt is when the p50 reaches 100% before the reset; zero if not, and
 	// always zero on a `recent` basis, which is too thin to be sure of.
@@ -205,6 +216,18 @@ type Forecast struct {
 	Demand []float64
 	// Variance is the variance of each hour's demand.
 	Variance []float64
+	// Recent is how the last hours ran against the profile, for a pool.
+	Recent Recent
+}
+
+// Recent is how a limit's last hours ran against what its profile expected.
+type Recent struct {
+	// level scales the profile in Demand; zero when nothing was read.
+	level float64
+	// actual and expected are the burn of the hours in recentWindow, the
+	// latest counting most, and busy each one's chance of being busy.
+	actual, expected float64
+	busy             [recentHours]float64
 }
 
 // observation is one hour of history: when it started and its burn rate.
@@ -238,7 +261,8 @@ func Project(in Input) Forecast {
 	}
 
 	p := buildProfile(obs)
-	level := recentLevel(obs, p, in.Now)
+	out.Recent = readRecent(obs, p, in.Now)
+	level := out.Recent.level
 	s := residualSpread(obs, p)
 
 	out.Status = StatusOK
@@ -271,21 +295,28 @@ func basis(now time.Time, obs []observation, hours float64) Basis {
 	return b
 }
 
-// resetBetween reports whether the window reset between two samples: the
-// reported reset moved on, or the later sample is at or past the earlier
-// one's reset and lower than it (a sample at the reset still showing the old
-// window's share is not the new window yet). A fall with no such sign is a
-// correction, not a reset.
+// resetBetween reports whether the window reset between two samples. Past the
+// earlier one's reset, it did once the reported reset moved on or the share
+// fell (a sample at the reset still showing the old window's share is not the
+// new window yet). Before it, it did when the share fell far, a saved reset
+// spent, or by half as the reported reset moved. Some providers move the
+// reported reset a little at every read, and correct a share by a point: that
+// is no reset.
 func resetBetween(a, b Sample) bool {
+	if a.Used-b.Used >= spentFall {
+		return true
+	}
+
 	if a.ResetsAt.IsZero() {
 		return false
 	}
 
-	if !b.ResetsAt.IsZero() && b.ResetsAt.Sub(a.ResetsAt) > resetSlack {
-		return true
+	moved := !b.ResetsAt.IsZero() && b.ResetsAt.Sub(a.ResetsAt) > resetSlack
+	if b.At.Before(a.ResetsAt) {
+		return moved && b.Used < a.Used/2
 	}
 
-	return !b.At.Before(a.ResetsAt) && b.Used < a.Used
+	return moved || b.Used < a.Used
 }
 
 // observe turns samples into hourly burn: each rise in the used share spread
@@ -572,12 +603,13 @@ func weightedQuantile(values, weights []float64, q float64) float64 {
 	return values[order[len(order)-1]]
 }
 
-// recentLevel compares the burn of the last recentWindow with what the
-// profile expected of those hours, the latest counting most, and returns the
-// ratio shrunk towards 1 by how few busy hours the profile expected there,
-// kept between levelMin and levelMax.
-func recentLevel(obs []observation, p *profile, now time.Time) float64 {
-	var actual, expected, weight, evidence float64
+// readRecent compares the burn of the last recentWindow with what the profile
+// expected of those hours, the latest counting most.
+func readRecent(obs []observation, p *profile, now time.Time) Recent {
+	var (
+		r                Recent
+		weight, evidence float64
+	)
 
 	for _, o := range obs {
 		age := now.Sub(o.start.Add(30 * time.Minute))
@@ -586,17 +618,33 @@ func recentLevel(obs []observation, p *profile, now time.Time) float64 {
 		}
 
 		w := math.Exp2(-age.Hours() / recentHalfLife.Hours())
-		actual += w * o.rate
-		expected += w * p.mean[hourOfWeek(o.start)]
+		hour := hourOfWeek(o.start)
+		r.actual += w * o.rate
+		r.expected += w * p.mean[hour]
 		weight += w
-		evidence += p.busy[hourOfWeek(o.start)]
+		evidence += p.busy[hour]
+
+		if i := int(max(0, age) / time.Hour); i < recentHours {
+			r.busy[i] = p.busy[hour]
+		}
 	}
 
 	if weight == 0 {
-		return 1
+		r.level = 1
+
+		return r
 	}
 
-	ratio := (actual/weight + levelFloor) / (expected/weight + levelFloor)
+	r.level = levelOf(r.actual/weight, r.expected/weight, evidence)
+
+	return r
+}
+
+// levelOf is the ratio of what was burnt to what was expected, shrunk towards
+// 1 by how few busy hours the profile expected there, kept between levelMin
+// and levelMax.
+func levelOf(actual, expected, evidence float64) float64 {
+	ratio := (actual + levelFloor) / (expected + levelFloor)
 
 	return min(levelMax, max(levelMin, shrink(ratio, evidence, 1, levelPrior)))
 }
@@ -680,6 +728,12 @@ func (f *Forecast) project(in Input, p *profile, s *spread, level float64) {
 		mean := max(0, p.at(t)*level)
 		sd := hourSD(mean, s[t.UTC().Hour()]*level, p.blend(&p.n, t))
 		f.Demand[i], f.Variance[i] = mean, sd*sd
+	}
+
+	if in.Spend != nil {
+		f.projectSpend(in, p, s, level)
+
+		return
 	}
 
 	stop := nextReset(in)

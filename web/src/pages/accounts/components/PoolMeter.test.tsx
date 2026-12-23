@@ -24,6 +24,7 @@ function simulated(overrides: Partial<PoolForecast> = {}): PoolForecast {
     provider: 'anthropic',
     limitId: 'anthropic:7d',
     seats: 8,
+    seatsLeftOut: 0,
     horizonSeconds: 7 * 24 * 3600,
     ahead: 0.6,
     wasted: { p10: 0.2, p50: 0.28, p90: 0.35 },
@@ -54,6 +55,12 @@ describe('PoolMeter', () => {
     expect(container.querySelector('rect.fill-anthropic')).toHaveAttribute('width', '42.5');
     expect(screen.queryByTestId('pool-forecast')).not.toBeInTheDocument();
     expect(screen.queryByTestId('verdict')).not.toBeInTheDocument();
+  });
+
+  it('says how many of its seats a partial forecast is from', () => {
+    renderMeter({ seats: 13 }, simulated({ seats: 12, seatsLeftOut: 1 }));
+
+    expect(screen.getByRole('listitem').getAttribute('title')).toContain('Forecast from 12 of 13 seats');
   });
 
   it('says when the reset is, not the next one, when every account resets together', () => {

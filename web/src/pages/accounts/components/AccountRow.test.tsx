@@ -431,41 +431,27 @@ describe('AccountRow, looking ahead', () => {
     );
   });
 
-  it('says what the gateway plans for its saved reset, once, and drops the alarm it handles', () => {
+  it('leaves the plan to the second look, and drops the alarm it handles', () => {
     const { rerender } = render(<AccountRow {...base} account={resetPlanSeats.fillingFirst} />);
 
-    expect(screen.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
-    // It would lapse before the week resets, but the gateway spends it: a quiet mark, no alarm.
+    expect(screen.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('First now, to fill and spend its full reset')
+    );
+    // Under the name, only when the window resets: a plan makes no row taller.
+    expect(screen.getByTestId('row-reset').parentElement?.children).toHaveLength(1);
+    // It would lapse before the week resets, but the gateway spends it: no alarm.
     expect(screen.queryByTestId('lapsing')).not.toBeInTheDocument();
-    expect(screen.getByTestId('planned-reset')).toHaveTextContent('full reset within 1d 8h');
     expect(
       screen.getByText('The gateway plans to spend its full reset within 1d 8h at the latest.')
     ).toBeInTheDocument();
 
-    // Held, or paused so it never fills, it may still be lost: the alarm stands.
-    for (const account of [resetPlanSeats.held, resetPlanSeats.paused]) {
+    // Held, or paused with too little used to spend it on, it may still be lost: the alarm stands.
+    const paused = resetPlanSeats.paused;
+    const low = { ...paused, resetPlan: { ...paused.resetPlan!, minUsed: 0.5 } };
+    for (const account of [resetPlanSeats.held, low]) {
       rerender(<AccountRow {...base} account={account} />);
       expect(screen.getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend in 1d 14h');
-      expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();
     }
-  });
-
-  it('gives the week its reset time once: in the plan when the plan opens on it', () => {
-    const { rerender } = render(
-      <AccountRow {...base} account={{ ...resetPlanSeats.nextWindow, blockedUntil: undefined, blocks: [] }} />
-    );
-    expect(screen.queryByTestId('row-reset')).not.toBeInTheDocument();
-
-    rerender(<AccountRow {...base} account={resetPlanSeats.filling} />);
-    expect(screen.getByTestId('row-reset')).toHaveTextContent('7dresets in3d');
-
-    rerender(<AccountRow {...base} account={seatFixture} />);
-    expect(screen.queryByTestId('row-plan')).not.toBeInTheDocument();
-  });
-
-  it('says how old a plan is once it is too old to stand on', () => {
-    render(<AccountRow {...base} account={resetPlanSeats.old} />);
-    expect(screen.getByText(/plan 22m old/)).toHaveClass('text-warn');
-    expect(screen.getByTestId('lapsing')).toBeInTheDocument();
   });
 });

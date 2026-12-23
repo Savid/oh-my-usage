@@ -280,3 +280,132 @@ func TestListForecastsAgainAfterAPause(t *testing.T) {
 		}
 	}
 }
+
+// The plan the gateway serves drops the share when its reset is spent. A held
+// one, an old plan, one spent since, or a plan for another limit does not.
+func TestListForecastsSpendsPlannedResets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		change func(*accounts.Account)
+		drops  int
+	}{
+		{"filling", func(*accounts.Account) {}, 1},
+		{"held", func(a *accounts.Account) { a.ResetPlan.State = accounts.ResetHeld }, 0},
+		{"old plan", func(a *accounts.Account) { a.ResetPlan.PlannedAt = testNow.Add(-20 * time.Minute) }, 0},
+		{"spent since", func(a *accounts.Account) {
+			a.ResetSpent = &accounts.ResetSpent{At: a.ResetPlan.PlannedAt.Add(time.Second)}
+		}, 0},
+		{"spent before", func(a *accounts.Account) {
+			a.ResetSpent = &accounts.ResetSpent{At: a.ResetPlan.PlannedAt.Add(-time.Hour)}
+		}, 1},
+		{"paused, spent all the same", func(a *accounts.Account) { a.Paused = true }, 1},
+		{"another limit", func(a *accounts.Account) { a.ResetPlan.LimitID = "anthropic:7d:fable" }, 0},
+		{"next window", func(a *accounts.Account) {
+			a.ResetPlan.State = accounts.ResetNextWindow
+			a.ResetPlan.ResetsAt = a.Limits[0].ResetsAt
+			a.ResetPlan.SpendBy = a.Limits[0].ResetsAt.Add(60 * time.Hour)
+			a.ResetPlan.LostBy = a.Limits[0].ResetsAt.Add(66 * time.Hour)
+		}, 2},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := newTestServer(t)
+			state, samples := twoSeats()
+			seat := &state.Accounts[0]
+			seat.ResetPlan = &accounts.ResetPlan{
+				PlannedAt: testNow.Add(-4 * time.Minute),
+				State:     "filling", LimitID: "anthropic:7d", ResetsAt: seat.Limits[0].ResetsAt, SpendAtUsed: 0.98, MinUsed: 0.25,
+				SpendBy: testNow.Add(60 * time.Hour), LostBy: testNow.Add(66 * time.Hour), ExpiresAt: testNow.Add(66 * time.Hour),
+			}
+			tt.change(seat)
+
+			srv.monitor.state, srv.history.samples = state, samples
+			list, _ := listForecasts(t, srv)
+
+			drops := 0
+
+			points := list.Forecasts[0].Points
+			for i := 1; i < len(points); i++ {
+				if points[i].P50 < points[i-1].P50-0.1 {
+					drops++
+				}
+			}
+
+			if drops != tt.drops {
+				t.Errorf("the share drops %d times, want %d", drops, tt.drops)
+			}
+
+			// A reset spent in this window is capacity the pool did not have:
+			// without it the two run dry in fifty hours.
+			at, ok := list.Pools[0].RunOutAt.Get()
+			if more := !ok || at.After(testNow.Add(60*time.Hour)); more != (tt.drops == 1) {
+				t.Errorf("the pool runs out %v (%t), want later only with a reset to spend in time", at, ok)
+			}
+		})
+	}
+}
+
+// A seat that cannot be simulated is left out and counted; half of them or
+// more, and there is no verdict. A plan that is not known is not another plan.
+func TestListForecastsLeavesSeatsOut(t *testing.T) {
+	t.Parallel()
+
+	srv := newTestServer(t)
+	state, samples := twoSeats()
+	more, moreSamples := twoSeats("", "max")
+
+	for i := range more.Accounts {
+		old := more.Accounts[i].ID
+		more.Accounts[i].ID = "c" + old[1:]
+
+		for j := range moreSamples {
+			if moreSamples[j].AccountID == old {
+				moreSamples[j].AccountID = more.Accounts[i].ID
+			}
+		}
+	}
+
+	state.Accounts = append(state.Accounts, more.Accounts...)
+	state.Accounts[3].FetchedAt = testNow.Add(-2 * time.Hour)
+	samples = append(samples, moreSamples...)
+	srv.monitor.state, srv.history.samples = state, samples
+
+	list, _ := listForecasts(t, srv)
+	if len(list.Pools) != 1 || list.Pools[0].Seats != 3 || list.Pools[0].SeatsLeftOut != 1 {
+		t.Fatalf("pools %+v, skipped %+v; want three seats and one left out", list.Pools, list.Skipped)
+	}
+
+	// The reset plan is part of what is kept: a change computes it again.
+	srv.monitor.state.Accounts[2].FetchedAt = testNow.Add(-2 * time.Hour)
+	srv.monitor.state.Accounts[0].ResetSpent = &accounts.ResetSpent{At: testNow}
+
+	list, _ = listForecasts(t, srv)
+	if len(list.Pools) != 0 || len(list.Skipped) != 1 || list.Skipped[0].Reason != rest.SkippedPoolReasonStaleUsage {
+		t.Errorf("pools %+v, skipped %+v; want none with half its seats out", list.Pools, list.Skipped)
+	}
+}
+
+func TestBlockedUntilReadsTheScope(t *testing.T) {
+	t.Parallel()
+
+	until := testNow.Add(time.Hour)
+	for _, tt := range []struct {
+		scope, limit string
+		want         bool
+	}{
+		{"", "anthropic:7d", true},
+		{"tier:fable", "anthropic:7d", false},
+		{"tier:fable", "anthropic:7d:fable", true},
+		{"service-tier:priority", "anthropic:7d", false},
+	} {
+		a := accounts.Account{Blocks: []accounts.Block{{Scope: tt.scope, Until: until}}}
+		if got := !blockedUntil(a, tt.limit, testNow).IsZero(); got != tt.want {
+			t.Errorf("a block on %q holds %s = %t, want %t", tt.scope, tt.limit, got, tt.want)
+		}
+	}
+}

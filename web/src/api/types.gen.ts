@@ -429,7 +429,7 @@ export type SkippedPool = {
   provider: string;
   limitId: string;
   /**
-   * `mixed-plans`: its seats are on different plans, whose capacities are not known to compare; `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's usage is old.
+   * `mixed-plans`: its seats are on different plans, whose capacities are not known to compare; `insufficient-history`: half its seats or more have too little history or old usage, the first the former; `stale-usage`: the same, the first the latter.
    */
   reason: 'mixed-plans' | 'insufficient-history' | 'stale-usage';
 };
@@ -442,7 +442,7 @@ export type LimitForecast = {
   limitId: string;
   basis: ForecastBasis;
   /**
-   * From now, hourly, to the reset (or a week ahead without one), ending early at the moment the p50 reaches 100%. Shares stop at 1.
+   * From now, hourly, to the reset (or a week ahead without one), ending early at the moment the p50 reaches 100%. Shares stop at 1. Two points at one moment are a drop: a planned saved reset spent. One planned for the next window runs the path on through that window. While the reset may or may not have been spent, the band spans both.
    */
   points: Array<ForecastPoint>;
   /**
@@ -486,7 +486,14 @@ export type ForecastPoint = {
 export type PoolForecast = {
   provider: string;
   limitId: string;
+  /**
+   * How many seats were simulated.
+   */
   seats: number;
+  /**
+   * How many more it has whose usage is old, or whose history is too short to forecast.
+   */
+  seatsLeftOut: number;
   /**
    * How far ahead it was run.
    */
@@ -507,7 +514,7 @@ export type PoolForecast = {
 };
 
 /**
- * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+ * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool; a planned saved reset that expires unspent is a window of its seat's. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
  */
 export type WasteRange = {
   p10: number;

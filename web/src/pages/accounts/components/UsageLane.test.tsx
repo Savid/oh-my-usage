@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Account } from '@/api';
 import { fireEvent, render, screen, within } from '@/test-utils';
 import {
   buildForecast,
+  buildPlannedForecast,
   forecastsFixture,
   keyFixture,
   resetPlanSeats,
@@ -127,6 +129,90 @@ describe('UsageLane', () => {
     expect(reset.getAttribute('y')).not.toBe(runOut.querySelector('text')!.getAttribute('y'));
   });
 
+  it('drops the forecast where the gateway spends a saved reset, and runs on to the reset', () => {
+    const planned = buildPlannedForecast(
+      { accountId: strayFixture.id, limitId: 'codex:7d', used: 0.5, perHour: 0.02, resetsIn: 50 * HOUR },
+      [[18 * HOUR, 24 * HOUR, 30 * HOUR]]
+    );
+    const { rerender } = render(
+      <UsageLane {...base} account={codex} forecast={planned} cursor={NOW_MS + 25 * HOUR} pinned />
+    );
+
+    expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
+    expect(readoutLines()).toContain('7d 2% 1d 1h');
+    expect(
+      screen.getByText('7 days: at this pace it reaches 52% by its reset in 2d 2h; based on 4 wk.')
+    ).toBeInTheDocument();
+
+    // Spent now, it is out until then, not until its own reset.
+    const spent = { ...codex, limits: [{ ...week, usedFraction: 1 }] };
+    const soon = buildPlannedForecast(
+      { accountId: strayFixture.id, limitId: 'codex:7d', used: 1, perHour: 0.01, resetsIn: 50 * HOUR },
+      [[5 * HOUR, 5 * HOUR, 5 * HOUR]]
+    );
+    rerender(<UsageLane {...base} account={spent} forecast={soon} />);
+    expect(screen.getByText('7 days is spent until the gateway spends its saved reset.')).toBeInTheDocument();
+    const dead = Number(screen.getByTestId('dead').getAttribute('width'));
+    expect(dead).toBeCloseTo((5 / (14 * 24)) * 960, 0);
+  });
+
+  it('never says it runs out before a reset the gateway spends first', () => {
+    // A forecast from before the plan still runs out.
+    const { limits, resetPlan } = resetPlanSeats.filling;
+    const old = buildForecast({
+      accountId: resetPlanSeats.filling.id,
+      limitId: 'anthropic:7d',
+      used: limits[1]!.usedFraction!,
+      perHour: 0.03,
+      resetsIn: 3 * 24 * HOUR,
+    });
+    const { rerender } = render(<UsageLane {...base} account={resetPlanSeats.filling} forecast={old} />);
+    expect(resetPlan).toBeDefined();
+    expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('lapsing')).not.toBeInTheDocument();
+    // The drop in the forecast says it: no words are added to the lane.
+    expect(screen.queryByText(/priority|full reset within/, { selector: 'text' })).not.toBeInTheDocument();
+
+    // With no plan it does run out, and its reset is best spent then: one thing to do, not two dates.
+    const bare = { ...resetPlanSeats.fillingFirst, resetPlan: undefined };
+    rerender(<UsageLane {...base} account={bare} forecast={{ ...old, accountId: bare.id }} />);
+    expect(screen.getByTestId('runout')).toHaveTextContent('■ out');
+    expect(screen.getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend once out');
+  });
+
+  it('climbs again once a block lifts, and not for a block on another model', () => {
+    const climbs = (): number =>
+      new Set(
+        [
+          ...screen
+            .getByTestId('forecast')
+            .getAttribute('d')!
+            .matchAll(/[ML][\d.]+ ([\d.]+)/g),
+        ].map(m => m[1])
+      ).size;
+    const knows = codexForecast(0.008);
+    knows.points = knows.points.map(point =>
+      Date.parse(point.at) <= NOW_MS + 2 * HOUR ? { ...point, p10: 0.5, p50: 0.5, p90: 0.5 } : point
+    );
+    const blocked = (scope: string): Account => ({
+      ...codex,
+      blockedUntil: at(2 * HOUR),
+      blocks: [{ scope, until: at(2 * HOUR) }],
+    });
+
+    const { rerender } = render(<UsageLane {...base} account={blocked('')} forecast={knows} />);
+    expect(screen.getByTestId('held')).toHaveTextContent('blocked 2h · holds');
+    expect(climbs()).toBeGreaterThan(5);
+
+    rerender(<UsageLane {...base} account={blocked('tier:fable')} forecast={codexForecast(0.008)} />);
+    expect(screen.queryByTestId('held')).not.toBeInTheDocument();
+    expect(climbs()).toBeGreaterThan(5);
+
+    // A forecast from before the block climbs at once: level, not that.
+    rerender(<UsageLane {...base} account={blocked('')} forecast={codexForecast(0.008)} />);
+    expect(climbs()).toBe(1);
+  });
+
   it('never draws a climb or a run-out while held, whatever an older forecast says', () => {
     // A forecast from before the pause, running out in a day.
     render(<UsageLane {...base} account={codex} forecast={codexForecast(0.02)} paused />);
@@ -186,14 +272,5 @@ describe('UsageLane', () => {
     rerender(<UsageLane {...base} account={keyFixture} onPin={onPin} cursor={NOW_MS + DAY} pinned />);
     expect(screen.getByTestId('cursor')).toHaveAttribute('data-pinned', 'true');
     expect(screen.getByTestId('cursor').querySelector('line')).toHaveClass('stroke-accent');
-  });
-
-  it('marks the latest a planned reset is spent, inside the lane only', () => {
-    const { rerender } = render(<UsageLane {...base} account={resetPlanSeats.fillingFirst} />);
-    expect(screen.getByTestId('planned-reset')).toBeInTheDocument();
-
-    // Its latest moment is past the lane's end: the row's own line says it.
-    rerender(<UsageLane {...base} span={{ ...span, end: NOW_MS + DAY }} account={resetPlanSeats.fillingFirst} />);
-    expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();
   });
 });

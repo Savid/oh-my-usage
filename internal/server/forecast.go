@@ -19,6 +19,10 @@ const (
 	// projected from. The gateway reads an idle account every 15 to 20 minutes.
 	forecastStale = 30 * time.Minute
 
+	// planStale is how old the gateway's saved-reset plan may be and still be
+	// projected from; it plans every five minutes.
+	planStale = 15 * time.Minute
+
 	// forecastHorizon is how far ahead a pool is run when its window is
 	// unknown or shorter, and forecastMaxHorizon how far at most: a month.
 	forecastHorizon    = 7 * 24 * time.Hour
@@ -49,11 +53,22 @@ type forecasts struct {
 }
 
 // heldState is what of the accounts a forecast depends on beyond time: which
-// are paused or blocked, and until when.
+// are paused or blocked, and until when, and what is planned or was spent of
+// their saved resets.
 func heldState(state monitor.State) string {
 	var b strings.Builder
 	for _, a := range state.Accounts {
-		fmt.Fprintf(&b, "%s:%t:%d;", a.ID, a.Paused, a.BlockedUntil.UnixMilli())
+		fmt.Fprintf(&b, "%s:%t:%d", a.ID, a.Paused, a.BlockedUntil.UnixMilli())
+
+		if a.ResetPlan != nil {
+			fmt.Fprintf(&b, ":%s:%s", a.ResetPlan.State, a.ResetPlan.CreditID)
+		}
+
+		if a.ResetSpent != nil {
+			fmt.Fprintf(&b, ":%d", a.ResetSpent.At.UnixMilli())
+		}
+
+		b.WriteByte(';')
 	}
 
 	return b.String()
@@ -96,14 +111,15 @@ type seriesKey struct{ account, limit string }
 
 type poolKey struct{ provider, limit string }
 
-// poolSeats gathers a pool's seats and their plans; a seat with no forecast
-// that is not idle, or old usage, spoils it.
+// poolSeats gathers a pool's seats and the plans known of them. A seat with
+// old usage, or no forecast though it is not idle, is left out.
 type poolSeats struct {
 	key    poolKey
 	window time.Duration
 	seats  []forecast.Seat
 	plans  map[string]bool
-	reason rest.SkippedPoolReason
+	left   int
+	reason rest.SkippedPoolReason // why the first was left out
 }
 
 // horizonFor is how far ahead a window is projected: a week, or its own
@@ -114,12 +130,53 @@ func horizonFor(window time.Duration) time.Duration {
 
 // heldUntil is when an account takes traffic again: never while paused,
 // after omp's own block, or now.
-func heldUntil(a accounts.Account, now time.Time) time.Time {
-	switch {
-	case a.Paused:
+func heldUntil(a accounts.Account, limitID string, now time.Time) time.Time {
+	if a.Paused {
 		return accounts.PausedUntil()
-	case a.BlockedUntil.After(now):
-		return a.BlockedUntil
+	}
+
+	return blockedUntil(a, limitID, now)
+}
+
+// blockedUntil is when omp's own longest block on a limit ends; zero when none.
+// A block on a model ("tier:fable") or service tier leaves the account's other
+// limits serving.
+func blockedUntil(a accounts.Account, limitID string, now time.Time) time.Time {
+	for _, b := range a.Blocks {
+		_, tier, tiered := strings.Cut(b.Scope, "tier:")
+		if b.Until.After(now) && (!tiered || strings.HasSuffix(limitID, ":"+tier)) {
+			return b.Until
+		}
+	}
+
+	return time.Time{}
+}
+
+// plannedSpend is the saved reset the gateway is on its way to spend on a
+// limit; nil when it plans none for it, or holds it. A paused account's is
+// spent too: a pause stops traffic, not the sweep. One on an old plan, or spent
+// since the plan, is no plan.
+func plannedSpend(a accounts.Account, limitID string, now time.Time) *forecast.Spend {
+	p := a.ResetPlan
+	if p == nil || p.State == accounts.ResetHeld || p.LimitID != limitID || p.SpendBy.IsZero() ||
+		now.Sub(p.PlannedAt) > planStale || (a.ResetSpent != nil && !a.ResetSpent.At.Before(p.PlannedAt)) {
+		return nil
+	}
+
+	return &forecast.Spend{
+		AtUsed: p.SpendAtUsed, MinUsed: p.MinUsed, SpendBy: p.SpendBy, LostBy: p.LostBy, ExpiresAt: p.ExpiresAt,
+		NextWindow: p.State == accounts.ResetNextWindow && p.ResetsAt.After(now),
+	}
+}
+
+// drainBy is when the gateway wants a limit full because a saved reset is
+// about to lapse: by its plan, else (a held one still counts) by its ranking.
+func drainBy(a accounts.Account, limitID string, spend *forecast.Spend) time.Time {
+	switch {
+	case spend != nil:
+		return a.ResetPlan.FillBy
+	case a.ResetPlan != nil && a.ResetPlan.LimitID == limitID && a.Priority != nil:
+		return a.Priority.SecondaryDeadline
 	}
 
 	return time.Time{}
@@ -133,11 +190,13 @@ type forecaster struct {
 	pools  []*poolSeats
 }
 
-// spoil marks a pool to be skipped, keeping the first reason.
-func (p *poolSeats) spoil(reason rest.SkippedPoolReason) {
-	if p.reason == "" {
+// leaveOut counts a seat that cannot be simulated, keeping the first reason.
+func (p *poolSeats) leaveOut(reason rest.SkippedPoolReason) {
+	if p.left == 0 {
 		p.reason = reason
 	}
+
+	p.left++
 }
 
 func (f *forecaster) pool(k poolKey) *poolSeats {
@@ -154,42 +213,51 @@ func (f *forecaster) pool(k poolKey) *poolSeats {
 }
 
 // account projects each of an account's limits that has a share, and adds it
-// to its pool: as a seat when it has a forecast or is idle, else spoiling it.
+// to its pool: as a seat when it has a forecast or is idle, else as one left out.
 // A held account's own path stays level; the pool takes its users' demand,
 // which moves to the other seats.
 func (f *forecaster) account(acct accounts.Account) {
 	stale := acct.FetchedAt.IsZero() || f.now.Sub(acct.FetchedAt) > forecastStale
-	held := heldUntil(acct, f.now)
 
 	for _, limit := range acct.Limits {
 		if limit.UsedFraction == nil {
 			continue
 		}
 
+		spend := plannedSpend(acct, limit.ID, f.now)
 		projected := forecast.Project(forecast.Input{
-			Now: f.now, Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, Window: limit.Window, HeldUntil: held,
-			Samples: f.series[seriesKey{acct.ID, limit.ID}], Horizon: horizonFor(limit.Window),
+			Now: f.now, Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, Window: limit.Window,
+			HeldUntil: heldUntil(acct, limit.ID, f.now), Paused: acct.Paused,
+			Samples: f.series[seriesKey{acct.ID, limit.ID}], Horizon: horizonFor(limit.Window), Spend: spend,
 		})
 
 		pool := f.pool(poolKey{acct.Provider, limit.ID})
 		pool.window = max(pool.window, limit.Window)
-		pool.plans[acct.Plan] = true
 
 		switch {
 		case stale:
-			pool.spoil(rest.SkippedPoolReasonStaleUsage)
+			pool.leaveOut(rest.SkippedPoolReasonStaleUsage)
 
 			continue
 		case projected.Status == forecast.StatusInsufficient:
-			pool.spoil(rest.SkippedPoolReasonInsufficientHistory)
+			pool.leaveOut(rest.SkippedPoolReasonInsufficientHistory)
 
 			continue
 		}
 
-		pool.seats = append(pool.seats, forecast.Seat{
+		seat := forecast.Seat{
 			Used: *limit.UsedFraction, ResetsAt: limit.ResetsAt, Window: limit.Window,
-			Demand: projected.Demand, Variance: projected.Variance, Paused: acct.Paused,
-		})
+			Demand: projected.Demand, Variance: projected.Variance, Recent: projected.Recent, Paused: acct.Paused,
+			BlockedUntil: blockedUntil(acct, limit.ID, f.now), Spend: spend, DrainBy: drainBy(acct, limit.ID, spend),
+		}
+		if acct.Priority != nil {
+			seat.Priority = acct.Priority.AccountPriority
+		}
+
+		pool.seats = append(pool.seats, seat)
+		if acct.Plan != "" {
+			pool.plans[acct.Plan] = true
+		}
 
 		if projected.Status == forecast.StatusOK {
 			f.out.Forecasts = append(f.out.Forecasts, limitForecast(acct.ID, limit.ID, projected))
@@ -198,7 +266,8 @@ func (f *forecaster) account(acct accounts.Account) {
 }
 
 // forecastList projects every limit with a share and simulates every pool
-// whose seats can be compared: one plan, each with a forecast or idle.
+// whose seats can be compared: one plan, as far as is known, and most of them
+// with a forecast or idle.
 func forecastList(state monitor.State, series map[seriesKey][]forecast.Sample, now time.Time) *rest.ForecastList {
 	f := &forecaster{
 		now:    now,
@@ -213,13 +282,13 @@ func forecastList(state monitor.State, series map[seriesKey][]forecast.Sample, n
 	}
 
 	for _, p := range f.pools {
-		// Seats on different plans hold different capacities, which are not known.
-		if len(p.plans) > 1 {
-			p.spoil(rest.SkippedPoolReasonMixedPlans)
-		}
-
 		switch {
-		case p.reason != "":
+		case len(p.plans) > 1:
+			// Seats on different plans hold different capacities, which are not known.
+			f.out.Skipped = append(f.out.Skipped, rest.SkippedPool{
+				Provider: p.key.provider, LimitId: p.key.limit, Reason: rest.SkippedPoolReasonMixedPlans,
+			})
+		case p.left > 0 && p.left >= len(p.seats):
 			f.out.Skipped = append(f.out.Skipped, rest.SkippedPool{Provider: p.key.provider, LimitId: p.key.limit, Reason: p.reason})
 		case len(p.seats) > 0:
 			f.out.Pools = append(f.out.Pools, poolForecast(p, now))
@@ -266,6 +335,7 @@ func poolForecast(p *poolSeats, now time.Time) rest.PoolForecast {
 		LimitId:        p.key.limit,
 		Seats:          len(p.seats),
 		HorizonSeconds: int(horizon / time.Second),
+		SeatsLeftOut:   p.left,
 		Ahead:          run.Expected.Ahead,
 		// Busy demand wastes least: it is the low end of the waste.
 		Wasted: rest.WasteRange{P10: run.Busy.Wasted, P50: run.Expected.Wasted, P90: run.Quiet.Wasted},

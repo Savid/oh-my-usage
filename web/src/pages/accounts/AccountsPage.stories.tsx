@@ -90,19 +90,12 @@ export const Showcase: Story = {
 export const PlannedResets: Story = {
   parameters: {
     msw: {
-      handlers: [
-        forecastsHandlers.ok,
-        configHandlers.ok,
-        ...resetPlansHandlers,
-        trafficHandlers.ok,
-        breakdownHandlers.ok,
-      ],
+      handlers: [configHandlers.ok, ...resetPlansHandlers, trafficHandlers.ok, breakdownHandlers.ok],
     },
   },
   play: async ({ canvas }) => {
     const planned = await canvas.findByRole('region', { name: 'Planned resets' });
     await expect(within(planned).getAllByRole('listitem')).toHaveLength(8);
-    await expect(canvas.getAllByTestId('row-plan')).toHaveLength(9);
   },
 };
 
