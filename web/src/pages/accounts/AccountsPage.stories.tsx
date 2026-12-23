@@ -5,6 +5,7 @@ import {
   accountsHandlers,
   configHandlers,
   forecastsHandlers,
+  resetPlansHandlers,
   showcaseHandlers,
   trafficHandlers,
   trendsHandlers,
@@ -82,6 +83,26 @@ export const Showcase: Story = {
       'href',
       expect.stringMatching(/^\/traffic\?metric=output&by=/)
     );
+  },
+};
+
+/** A seat in each state of a saved reset's plan, and the plans together under the accounts. */
+export const PlannedResets: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        forecastsHandlers.ok,
+        configHandlers.ok,
+        ...resetPlansHandlers,
+        trafficHandlers.ok,
+        breakdownHandlers.ok,
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    const planned = await canvas.findByRole('region', { name: 'Planned resets' });
+    await expect(within(planned).getAllByRole('listitem')).toHaveLength(8);
+    await expect(canvas.getAllByTestId('row-plan')).toHaveLength(9);
   },
 };
 

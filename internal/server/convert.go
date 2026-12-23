@@ -81,6 +81,14 @@ func account(a accounts.Account, prices pricing.Table) rest.Account {
 		out.Priority = rest.NewOptAccountPriority(priority(*a.Priority))
 	}
 
+	if a.ResetPlan != nil {
+		out.ResetPlan = rest.NewOptResetPlan(resetPlan(*a.ResetPlan))
+	}
+
+	if a.ResetSpent != nil {
+		out.ResetSpent = rest.NewOptResetSpent(resetSpent(*a.ResetSpent))
+	}
+
 	return out
 }
 
@@ -114,6 +122,44 @@ func priority(p accounts.Priority) rest.AccountPriority {
 	return out
 }
 
+func resetPlan(p accounts.ResetPlan) rest.ResetPlan {
+	out := rest.ResetPlan{
+		State:     rest.ResetPlanState(p.State),
+		Scope:     rest.ResetPlanScope(p.Scope),
+		Model:     optString(p.Model),
+		PlannedAt: optTime(p.PlannedAt),
+		LimitId:   optString(p.LimitID),
+		ResetsAt:  optTime(p.ResetsAt),
+		FillBy:    optTime(p.FillBy),
+		SpendBy:   optTime(p.SpendBy),
+		LostBy:    optTime(p.LostBy),
+		ExpiresAt: optTime(p.ExpiresAt),
+	}
+
+	if p.Hold != "" {
+		out.Hold = rest.NewOptResetPlanHold(rest.ResetPlanHold(p.Hold))
+	}
+
+	if p.SpendAtUsed > 0 {
+		out.SpendAtUsed = rest.NewOptFloat64(p.SpendAtUsed)
+	}
+
+	if p.MinUsed > 0 {
+		out.MinUsed = rest.NewOptFloat64(p.MinUsed)
+	}
+
+	return out
+}
+
+func resetSpent(s accounts.ResetSpent) rest.ResetSpent {
+	out := rest.ResetSpent{At: s.At.UTC(), Scope: rest.ResetSpentScope(s.Scope), Model: optString(s.Model)}
+	if s.Used != nil {
+		out.Used = rest.NewOptFloat64(max(0, *s.Used))
+	}
+
+	return out
+}
+
 func resets(r accounts.Resets) rest.Resets {
 	out := rest.Resets{
 		Available:        max(0, r.Available),
@@ -137,6 +183,10 @@ func resets(r accounts.Resets) rest.Resets {
 			GrantedAt: optTime(saved.GrantedAt),
 			ExpiresAt: optTime(saved.ExpiresAt),
 		}
+		if saved.Planned {
+			entry.Planned = rest.NewOptBool(true)
+		}
+
 		if saved.Usable != nil {
 			entry.Usable = rest.NewOptBool(*saved.Usable)
 		}

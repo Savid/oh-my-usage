@@ -51,7 +51,7 @@ from row to row so a column can be scanned. On a narrow screen a row's parts sta
 grid.
 
 **In the order the gateway picks.** The list follows the gateway's own order for a new conversation, provider by
-provider, mirrored from omp's ranking: what would go to waste soonest first, a saved reset about to lapse counting as
+provider, as its own ranking gives it: what would go to waste soonest first, a saved reset about to lapse counting as
 its deadline; a nearly full short window or the reserve later; blocked, spent or paused last. The order says it: a
 row does not repeat its place. The account's own page names it and why.
 
@@ -81,6 +81,16 @@ to be spent in: that is trouble, so it is a dotted amber line on the lane at its
 names the first to expire, what it clears and its date: `full reset expires 25 Dec, 07:59, in 1d 20h`, since spending
 a reset early gives back only what the window has used. Only unspent resets are shown; one the provider will not
 spend yet (a tenure grant) is listed on the account's page, `not usable yet`, and never counted as lapsing.
+
+**What is planned is said as a forecast.** A gateway that spends saved resets by itself serves what it plans
+(`/v1/usage/reset-plan`), and the row says it in one quiet line under the name, in the order it happens: `Week resets
+in 69m, then fills, then spends its full reset`, `Filling to 98%, then spends its full reset`, `Full reset held: cooling
+down for 5h`, `Spent its full reset 12m ago`. A line that opens on the week's own reset takes its place, so the time is
+said once. When a reset is spent depends on demand, so nothing promises a moment, only a latest one. A reset the gateway
+is on its way to spend is no trouble: its amber line on the lane gives way to a thin grey one at the latest moment it is
+spent, `full reset within 1d 8h`. It turns amber again when the reset is held, the account is paused so it never fills,
+or the plan is over 15 minutes old, which the line says. Without a plan nothing is said, never a guess. Every word of it
+comes from one place, `lib/resetPlan.ts`.
 
 **Priority is the gateway's, not ours.** The Priority order and each account's pill come from the gateway's own
 ranking (`/v1/usage/ranking`), with the comparator step that put an account behind the one before it on hover. A
@@ -125,6 +135,10 @@ head, the timeline's axis over the lanes, on one line: `NOW` in a pill with what
 forecast to its right, and each day after its midnight where it has room. The gutter under it is left empty: the marks
 explain themselves, and a lane's readout names what is under the pointer.
 
+Under the accounts, when the gateway plans to spend any, its planned resets on one line each, the one that must be spent
+soonest first: by when at the latest, whose, and what comes before it. It is the one thing the rows cannot say, in which
+order. With none planned the panel is not there.
+
 There is no bar of pages and no line of fleet totals: the rows say it. A stream that is down is named beside the mark,
 wherever it is.
 
@@ -142,7 +156,9 @@ as the totals are, the main one first: a meter with a tick where an even pace wo
 resets, and under it in a few words where it is heading and how fast it fills, `▲ Out in 1d 14h, 5d 9h before it
 resets` in the warning colour when it runs out first; the whole sentence on hover. On the right, the week of every
 window, the main one in its provider's colour with its glow, a chip per line naming it with its value, the day under
-each midnight, and a table on request. Under the band, its saved resets and what it is.
+each midnight, and a table on request. Under the band, when the gateway plans for its saved reset, `What happens next`:
+dated steps from the one under way (`Now`) to the reset's expiry, side by side where there is room, each with what it
+waits for and at the latest when. Then its traffic, its saved resets and what it is.
 
 **The Traffic page** opens on the traffic as it happens, filling the band under the mark, with two switches that
 redraw every chart on the page: what is drawn (tokens out or in, the share cached, the cost, requests) and what it is

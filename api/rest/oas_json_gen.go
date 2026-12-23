@@ -103,6 +103,18 @@ func (s *Account) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ResetPlan.Set {
+			e.FieldStart("resetPlan")
+			s.ResetPlan.Encode(e)
+		}
+	}
+	{
+		if s.ResetSpent.Set {
+			e.FieldStart("resetSpent")
+			s.ResetSpent.Encode(e)
+		}
+	}
+	{
 		if s.Priority.Set {
 			e.FieldStart("priority")
 			s.Priority.Encode(e)
@@ -110,7 +122,7 @@ func (s *Account) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAccount = [15]string{
+var jsonFieldsNameOfAccount = [17]string{
 	0:  "id",
 	1:  "provider",
 	2:  "kind",
@@ -125,7 +137,9 @@ var jsonFieldsNameOfAccount = [15]string{
 	11: "resets",
 	12: "fetchedAt",
 	13: "monthlyUsd",
-	14: "priority",
+	14: "resetPlan",
+	15: "resetSpent",
+	16: "priority",
 }
 
 // Decode decodes Account from json.
@@ -133,7 +147,7 @@ func (s *Account) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode Account to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -301,6 +315,26 @@ func (s *Account) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"monthlyUsd\"")
 			}
+		case "resetPlan":
+			if err := func() error {
+				s.ResetPlan.Reset()
+				if err := s.ResetPlan.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"resetPlan\"")
+			}
+		case "resetSpent":
+			if err := func() error {
+				s.ResetSpent.Reset()
+				if err := s.ResetSpent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"resetSpent\"")
+			}
 		case "priority":
 			if err := func() error {
 				s.Priority.Reset()
@@ -320,9 +354,10 @@ func (s *Account) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11000011,
 		0b00000110,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -3506,6 +3541,105 @@ func (s *OptLimitStatus) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ResetPlan as json.
+func (o OptResetPlan) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ResetPlan from json.
+func (o *OptResetPlan) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptResetPlan to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptResetPlan) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptResetPlan) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetPlanHold as json.
+func (o OptResetPlanHold) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ResetPlanHold from json.
+func (o *OptResetPlanHold) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptResetPlanHold to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptResetPlanHold) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptResetPlanHold) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetSpent as json.
+func (o OptResetSpent) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ResetSpent from json.
+func (o *OptResetSpent) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptResetSpent to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptResetSpent) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptResetSpent) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes Resets as json.
 func (o OptResets) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -4315,6 +4449,632 @@ func (s *RequestUsage) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *ResetPlan) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ResetPlan) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("state")
+		s.State.Encode(e)
+	}
+	{
+		if s.Hold.Set {
+			e.FieldStart("hold")
+			s.Hold.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("scope")
+		s.Scope.Encode(e)
+	}
+	{
+		if s.Model.Set {
+			e.FieldStart("model")
+			s.Model.Encode(e)
+		}
+	}
+	{
+		if s.PlannedAt.Set {
+			e.FieldStart("plannedAt")
+			s.PlannedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.LimitId.Set {
+			e.FieldStart("limitId")
+			s.LimitId.Encode(e)
+		}
+	}
+	{
+		if s.ResetsAt.Set {
+			e.FieldStart("resetsAt")
+			s.ResetsAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.SpendAtUsed.Set {
+			e.FieldStart("spendAtUsed")
+			s.SpendAtUsed.Encode(e)
+		}
+	}
+	{
+		if s.MinUsed.Set {
+			e.FieldStart("minUsed")
+			s.MinUsed.Encode(e)
+		}
+	}
+	{
+		if s.FillBy.Set {
+			e.FieldStart("fillBy")
+			s.FillBy.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.SpendBy.Set {
+			e.FieldStart("spendBy")
+			s.SpendBy.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.LostBy.Set {
+			e.FieldStart("lostBy")
+			s.LostBy.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.ExpiresAt.Set {
+			e.FieldStart("expiresAt")
+			s.ExpiresAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+}
+
+var jsonFieldsNameOfResetPlan = [13]string{
+	0:  "state",
+	1:  "hold",
+	2:  "scope",
+	3:  "model",
+	4:  "plannedAt",
+	5:  "limitId",
+	6:  "resetsAt",
+	7:  "spendAtUsed",
+	8:  "minUsed",
+	9:  "fillBy",
+	10: "spendBy",
+	11: "lostBy",
+	12: "expiresAt",
+}
+
+// Decode decodes ResetPlan from json.
+func (s *ResetPlan) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetPlan to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "state":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.State.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"state\"")
+			}
+		case "hold":
+			if err := func() error {
+				s.Hold.Reset()
+				if err := s.Hold.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"hold\"")
+			}
+		case "scope":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.Scope.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scope\"")
+			}
+		case "model":
+			if err := func() error {
+				s.Model.Reset()
+				if err := s.Model.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"model\"")
+			}
+		case "plannedAt":
+			if err := func() error {
+				s.PlannedAt.Reset()
+				if err := s.PlannedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plannedAt\"")
+			}
+		case "limitId":
+			if err := func() error {
+				s.LimitId.Reset()
+				if err := s.LimitId.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"limitId\"")
+			}
+		case "resetsAt":
+			if err := func() error {
+				s.ResetsAt.Reset()
+				if err := s.ResetsAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"resetsAt\"")
+			}
+		case "spendAtUsed":
+			if err := func() error {
+				s.SpendAtUsed.Reset()
+				if err := s.SpendAtUsed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"spendAtUsed\"")
+			}
+		case "minUsed":
+			if err := func() error {
+				s.MinUsed.Reset()
+				if err := s.MinUsed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"minUsed\"")
+			}
+		case "fillBy":
+			if err := func() error {
+				s.FillBy.Reset()
+				if err := s.FillBy.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fillBy\"")
+			}
+		case "spendBy":
+			if err := func() error {
+				s.SpendBy.Reset()
+				if err := s.SpendBy.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"spendBy\"")
+			}
+		case "lostBy":
+			if err := func() error {
+				s.LostBy.Reset()
+				if err := s.LostBy.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lostBy\"")
+			}
+		case "expiresAt":
+			if err := func() error {
+				s.ExpiresAt.Reset()
+				if err := s.ExpiresAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"expiresAt\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ResetPlan")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00000101,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfResetPlan) {
+					name = jsonFieldsNameOfResetPlan[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ResetPlan) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetPlan) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetPlanHold as json.
+func (s ResetPlanHold) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ResetPlanHold from json.
+func (s *ResetPlanHold) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetPlanHold to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ResetPlanHold(v) {
+	case ResetPlanHoldCooldown:
+		*s = ResetPlanHoldCooldown
+	case ResetPlanHoldRetrying:
+		*s = ResetPlanHoldRetrying
+	case ResetPlanHoldAttempted:
+		*s = ResetPlanHoldAttempted
+	case ResetPlanHoldLowUsage:
+		*s = ResetPlanHoldLowUsage
+	case ResetPlanHoldOldUsage:
+		*s = ResetPlanHoldOldUsage
+	case ResetPlanHoldTurnedOff:
+		*s = ResetPlanHoldTurnedOff
+	case ResetPlanHoldNotCovered:
+		*s = ResetPlanHoldNotCovered
+	case ResetPlanHoldNotNeeded:
+		*s = ResetPlanHoldNotNeeded
+	case ResetPlanHoldNotExpiring:
+		*s = ResetPlanHoldNotExpiring
+	case ResetPlanHoldReserve:
+		*s = ResetPlanHoldReserve
+	case ResetPlanHoldUnusable:
+		*s = ResetPlanHoldUnusable
+	case ResetPlanHoldOther:
+		*s = ResetPlanHoldOther
+	default:
+		*s = ResetPlanHold(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ResetPlanHold) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetPlanHold) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetPlanScope as json.
+func (s ResetPlanScope) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ResetPlanScope from json.
+func (s *ResetPlanScope) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetPlanScope to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ResetPlanScope(v) {
+	case ResetPlanScopeFull:
+		*s = ResetPlanScopeFull
+	case ResetPlanScopeModel:
+		*s = ResetPlanScopeModel
+	default:
+		*s = ResetPlanScope(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ResetPlanScope) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetPlanScope) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetPlanState as json.
+func (s ResetPlanState) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ResetPlanState from json.
+func (s *ResetPlanState) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetPlanState to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ResetPlanState(v) {
+	case ResetPlanStateFilling:
+		*s = ResetPlanStateFilling
+	case ResetPlanStateNextWindow:
+		*s = ResetPlanStateNextWindow
+	case ResetPlanStateDue:
+		*s = ResetPlanStateDue
+	case ResetPlanStateHeld:
+		*s = ResetPlanStateHeld
+	default:
+		*s = ResetPlanState(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ResetPlanState) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetPlanState) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ResetSpent) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ResetSpent) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("at")
+		json.EncodeDateTime(e, s.At)
+	}
+	{
+		e.FieldStart("scope")
+		s.Scope.Encode(e)
+	}
+	{
+		if s.Model.Set {
+			e.FieldStart("model")
+			s.Model.Encode(e)
+		}
+	}
+	{
+		if s.Used.Set {
+			e.FieldStart("used")
+			s.Used.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfResetSpent = [4]string{
+	0: "at",
+	1: "scope",
+	2: "model",
+	3: "used",
+}
+
+// Decode decodes ResetSpent from json.
+func (s *ResetSpent) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetSpent to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "at":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeDateTime(d)
+				s.At = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"at\"")
+			}
+		case "scope":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.Scope.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scope\"")
+			}
+		case "model":
+			if err := func() error {
+				s.Model.Reset()
+				if err := s.Model.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"model\"")
+			}
+		case "used":
+			if err := func() error {
+				s.Used.Reset()
+				if err := s.Used.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"used\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ResetSpent")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfResetSpent) {
+					name = jsonFieldsNameOfResetSpent[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ResetSpent) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetSpent) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ResetSpentScope as json.
+func (s ResetSpentScope) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ResetSpentScope from json.
+func (s *ResetSpentScope) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ResetSpentScope to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ResetSpentScope(v) {
+	case ResetSpentScopeFull:
+		*s = ResetSpentScopeFull
+	case ResetSpentScopeModel:
+		*s = ResetSpentScopeModel
+	default:
+		*s = ResetSpentScope(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ResetSpentScope) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ResetSpentScope) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *Resets) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -4499,6 +5259,12 @@ func (s *SavedReset) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *SavedReset) encodeFields(e *jx.Encoder) {
 	{
+		if s.Planned.Set {
+			e.FieldStart("planned")
+			s.Planned.Encode(e)
+		}
+	}
+	{
 		if s.Title.Set {
 			e.FieldStart("title")
 			s.Title.Encode(e)
@@ -4570,19 +5336,20 @@ func (s *SavedReset) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSavedReset = [12]string{
-	0:  "title",
-	1:  "program",
-	2:  "status",
-	3:  "remainingCount",
-	4:  "usable",
-	5:  "state",
-	6:  "scope",
-	7:  "model",
-	8:  "clears",
-	9:  "usedFractions",
-	10: "grantedAt",
-	11: "expiresAt",
+var jsonFieldsNameOfSavedReset = [13]string{
+	0:  "planned",
+	1:  "title",
+	2:  "program",
+	3:  "status",
+	4:  "remainingCount",
+	5:  "usable",
+	6:  "state",
+	7:  "scope",
+	8:  "model",
+	9:  "clears",
+	10: "usedFractions",
+	11: "grantedAt",
+	12: "expiresAt",
 }
 
 // Decode decodes SavedReset from json.
@@ -4594,6 +5361,16 @@ func (s *SavedReset) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "planned":
+			if err := func() error {
+				s.Planned.Reset()
+				if err := s.Planned.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned\"")
+			}
 		case "title":
 			if err := func() error {
 				s.Title.Reset()
@@ -4645,7 +5422,7 @@ func (s *SavedReset) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"usable\"")
 			}
 		case "state":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				if err := s.State.Decode(d); err != nil {
 					return err
@@ -4655,7 +5432,7 @@ func (s *SavedReset) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"state\"")
 			}
 		case "scope":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Scope.Decode(d); err != nil {
 					return err
@@ -4675,7 +5452,7 @@ func (s *SavedReset) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"model\"")
 			}
 		case "clears":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				s.Clears = make([]string, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -4734,8 +5511,8 @@ func (s *SavedReset) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b01100000,
-		0b00000001,
+		0b11000000,
+		0b00000010,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

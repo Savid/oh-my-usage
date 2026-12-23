@@ -1,0 +1,41 @@
+{
+  "generatedAt": 1795000060000,
+  "providers": ["anthropic", "openai-codex"],
+  "plannedAt": 1795000000000,
+  "plans": [
+    {
+      "provider": "anthropic",
+      "credentialId": 6,
+      "creditId": "full-reset-2611",
+      "program": "cedar_ember",
+      "title": "One full limit reset (November 2026)",
+      "state": "next-window",
+      "reason": "next-window",
+      "expiresAt": 1795150740000,
+      "limitId": "anthropic:7d",
+      "used": 1,
+      "resetsAt": 1795004140000,
+      "spendAtUsed": 0.98,
+      "drainBy": 1794977940000.25,
+      "spendBy": 1795129140000,
+      "minUsed": 0.25,
+      "lostBy": 1795150740000
+    },
+    {
+      "provider": "anthropic",
+      "credentialId": 7,
+      "creditId": "full-reset-2611",
+      "program": "cedar_ember",
+      "state": "held",
+      "reason": "window-disabled",
+      "expiresAt": 1795150740000,
+      "limitId": "anthropic:7d",
+      "used": 0.4,
+      "resetsAt": 1795304140000
+    }
+  ],
+  "spends": [
+    { "provider": "anthropic", "credentialId": 9, "creditId": "full-reset-2611", "at": 1794999280000, "code": "reset", "limitId": "anthropic:7d", "used": 0.98 },
+    { "provider": "openai-codex", "credentialId": 12, "at": 1794990000000, "code": "nothing_to_reset", "limitId": "weekly" }
+  ]
+}

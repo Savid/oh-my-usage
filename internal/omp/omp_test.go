@@ -221,6 +221,56 @@ func TestGatewayRankingUnsupported(t *testing.T) {
 	}
 }
 
+// The plan keeps the planner's own state and reason; a time the gateway worked
+// out from hours may carry a fraction of a millisecond, and one it leaves out
+// is zero.
+func TestGatewayResetPlan(t *testing.T) {
+	t.Parallel()
+
+	srv := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/reset-plan": fixture(t, "reset-plan.json")})
+
+	gateway, err := omp.NewGateway(srv.URL, token, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	forecast, err := gateway.ResetPlan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !forecast.PlannedAt.Equal(time.UnixMilli(1795000000000)) || len(forecast.Plans) != 2 || len(forecast.Spends) != 2 {
+		t.Fatalf("forecast: %+v", forecast)
+	}
+
+	want := accounts.PlannedReset{ //nolint:gosec // G101: a saved reset's ID, not a credential
+		Provider: "anthropic", CredentialID: 6, CreditID: "full-reset-2611", State: "next-window", Reason: "next-window",
+		ExpiresAt: time.UnixMilli(1795150740000).UTC(), LimitID: "anthropic:7d", ResetsAt: time.UnixMilli(1795004140000).UTC(),
+		SpendAtUsed: 0.98, MinUsed: 0.25, FillBy: time.UnixMilli(1794977940000).UTC(),
+		SpendBy: time.UnixMilli(1795129140000).UTC(), LostBy: time.UnixMilli(1795150740000).UTC(),
+	}
+	if forecast.Plans[0] != want {
+		t.Errorf("plan = %+v, want %+v", forecast.Plans[0], want)
+	}
+
+	if held := forecast.Plans[1]; held.State != "held" || held.Reason != "window-disabled" || !held.SpendBy.IsZero() {
+		t.Errorf("held plan: %+v", held)
+	}
+
+	if spend := forecast.Spends[0]; spend.Code != "reset" || spend.CredentialID != 9 || spend.Used == nil || *spend.Used != 0.98 {
+		t.Errorf("spend: %+v", spend)
+	}
+
+	stock := serve(t, map[string]http.HandlerFunc{})
+	if gateway, err = omp.NewGateway(stock.URL, token, stock.Client()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = gateway.ResetPlan(context.Background()); !errors.Is(err, accounts.ErrNoResetPlan) {
+		t.Errorf("a gateway without a plan: %v", err)
+	}
+}
+
 func TestGatewayUsageToleratesOddMetadata(t *testing.T) {
 	t.Parallel()
 

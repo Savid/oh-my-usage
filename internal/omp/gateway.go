@@ -124,6 +124,78 @@ func (g *Gateway) Ranking(ctx context.Context) ([]accounts.RankingPlace, error) 
 	return places, nil
 }
 
+// ResetPlan reads what the gateway's saved-reset sweep last planned for each
+// account and what it has spent. The gateway answers from memory and asks
+// nothing upstream. One without `/v1/usage/reset-plan`, or that spends no saved
+// resets, answers accounts.ErrNoResetPlan.
+func (g *Gateway) ResetPlan(ctx context.Context) (accounts.ResetForecast, error) {
+	// The times are JavaScript numbers, some worked out from settings in hours,
+	// so they may carry a fraction.
+	var out struct {
+		PlannedAt float64 `json:"plannedAt"`
+		Plans     []struct {
+			Provider     string  `json:"provider"`
+			CredentialID int64   `json:"credentialId"`
+			CreditID     string  `json:"creditId"`
+			State        string  `json:"state"`
+			Reason       string  `json:"reason"`
+			ExpiresAt    float64 `json:"expiresAt"`
+			LimitID      string  `json:"limitId"`
+			ResetsAt     float64 `json:"resetsAt"`
+			SpendAtUsed  float64 `json:"spendAtUsed"`
+			MinUsed      float64 `json:"minUsed"`
+			DrainBy      float64 `json:"drainBy"`
+			SpendBy      float64 `json:"spendBy"`
+			LostBy       float64 `json:"lostBy"`
+		} `json:"plans"`
+		Spends []struct {
+			Provider     string   `json:"provider"`
+			CredentialID int64    `json:"credentialId"`
+			At           float64  `json:"at"`
+			Code         string   `json:"code"`
+			LimitID      string   `json:"limitId"`
+			Used         *float64 `json:"used"`
+		} `json:"spends"`
+	}
+
+	if err := g.c.do(ctx, http.MethodGet, "/v1/usage/reset-plan", nil, nil, &out); err != nil {
+		if statusErr, ok := errors.AsType[*StatusError](err); ok && statusErr.Status == http.StatusNotFound {
+			return accounts.ResetForecast{}, accounts.ErrNoResetPlan
+		}
+
+		return accounts.ResetForecast{}, err
+	}
+
+	forecast := accounts.ResetForecast{PlannedAt: fromMillis(int64(out.PlannedAt))}
+
+	for _, p := range out.Plans {
+		forecast.Plans = append(forecast.Plans, accounts.PlannedReset{
+			Provider:     p.Provider,
+			CredentialID: p.CredentialID,
+			CreditID:     p.CreditID,
+			State:        p.State,
+			Reason:       p.Reason,
+			ExpiresAt:    fromMillis(int64(p.ExpiresAt)),
+			LimitID:      p.LimitID,
+			ResetsAt:     fromMillis(int64(p.ResetsAt)),
+			SpendAtUsed:  p.SpendAtUsed,
+			MinUsed:      p.MinUsed,
+			FillBy:       fromMillis(int64(p.DrainBy)),
+			SpendBy:      fromMillis(int64(p.SpendBy)),
+			LostBy:       fromMillis(int64(p.LostBy)),
+		})
+	}
+
+	for _, s := range out.Spends {
+		forecast.Spends = append(forecast.Spends, accounts.ResetAttempt{
+			Provider: s.Provider, CredentialID: s.CredentialID, At: fromMillis(int64(s.At)),
+			Code: s.Code, LimitID: s.LimitID, Used: s.Used,
+		})
+	}
+
+	return forecast, nil
+}
+
 // usageReport is omp's UsageReport (packages/ai/src/usage.ts). Epoch fields
 // are milliseconds.
 type usageReport struct {
@@ -160,6 +232,7 @@ type resetCredits struct {
 	RedeemableCount *int   `json:"redeemableCount"`
 	CooldownUntil   string `json:"cooldownUntil"`
 	Credits         []struct {
+		ID             string             `json:"id"`
 		Title          string             `json:"title"`
 		Program        string             `json:"program"`
 		Status         string             `json:"status"`
@@ -239,6 +312,7 @@ func (c resetCredits) inventory() *accounts.ResetInventory {
 
 	for _, credit := range c.Credits {
 		out.Credits = append(out.Credits, accounts.Credit{
+			ID:            credit.ID,
 			Title:         credit.Title,
 			Program:       credit.Program,
 			Status:        credit.Status,

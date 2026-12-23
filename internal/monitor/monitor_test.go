@@ -22,6 +22,29 @@ type fakeGateway struct {
 	version string
 	ranking []accounts.RankingPlace
 	rankErr error
+	plan    *accounts.ResetForecast
+	planErr error
+}
+
+func (g *fakeGateway) ResetPlan(context.Context) (accounts.ResetForecast, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	switch {
+	case g.planErr != nil:
+		return accounts.ResetForecast{}, g.planErr
+	case g.plan == nil:
+		return accounts.ResetForecast{}, accounts.ErrNoResetPlan
+	}
+
+	return *g.plan, nil
+}
+
+func (g *fakeGateway) setPlan(plan *accounts.ResetForecast, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.plan, g.planErr = plan, err
 }
 
 func (g *fakeGateway) Ranking(context.Context) ([]accounts.RankingPlace, error) {
@@ -320,6 +343,44 @@ func TestRankingSetsPriority(t *testing.T) {
 			t.Errorf("priority kept after the gateway stopped serving a ranking: %+v", a)
 		}
 	}
+}
+
+// Each broker account takes its saved reset's plan from the gateway. A failed
+// read keeps the last, still dated when it was made; a gateway that serves none
+// clears it.
+func TestResetPlanPerAccount(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	r := newRig(t, true)
+	r.gateway.setPlan(&accounts.ResetForecast{
+		PlannedAt: t0,
+		Plans:     []accounts.PlannedReset{{Provider: "anthropic", CredentialID: 6, State: "filling", Reason: "window-filling"}},
+		Spends:    []accounts.ResetAttempt{{Provider: "anthropic", CredentialID: 1, At: t0, Code: "reset"}},
+	}, nil)
+
+	check := func(when string, want bool) {
+		t.Helper()
+		r.monitor.Refresh(ctx)
+
+		state := r.monitor.State()
+		two, one := find(t, state, "two@example.com"), find(t, state, "one@example.com")
+
+		if planned := two.ResetPlan != nil && two.ResetPlan.PlannedAt.Equal(t0); planned != want || one.ResetPlan != nil {
+			t.Errorf("%s: plans = %+v, %+v", when, two.ResetPlan, one.ResetPlan)
+		}
+
+		if spent := one.ResetSpent != nil; spent != want || two.ResetSpent != nil {
+			t.Errorf("%s: spent = %+v, %+v", when, one.ResetSpent, two.ResetSpent)
+		}
+	}
+	check("planned", true)
+
+	r.gateway.setPlan(nil, errors.New("connection reset"))
+	check("after a failed read", true)
+
+	r.gateway.setPlan(nil, nil)
+	check("no plan served", false)
 }
 
 func TestEmptyFirstPollIsNotAnError(t *testing.T) {

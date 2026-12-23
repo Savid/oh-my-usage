@@ -102,7 +102,89 @@ export type Account = {
    * What the account's subscription costs a month, in US dollars, as the daemon's price file says. Absent when the file prices nothing for it or there is no price file.
    */
   monthlyUsd?: number;
+  resetPlan?: ResetPlan;
+  resetSpent?: ResetSpent;
   priority?: AccountPriority;
+};
+
+/**
+ * What the gateway's own sweep plans for the account's next saved reset. A forecast, not a promise: when it is spent depends on demand. Absent when the gateway plans none or does not serve its plan.
+ */
+export type ResetPlan = {
+  /**
+   * `filling` while the window it refills is filled first, then it is spent; `next-window` when that window ends by itself first and the reset is spent in the next; `due` when the next sweep spends it; `held` when it is not spent now, for `hold`.
+   */
+  state: 'filling' | 'next-window' | 'due' | 'held';
+  /**
+   * Why it is held; absent unless `state` is `held`.
+   */
+  hold?:
+    | 'cooldown'
+    | 'retrying'
+    | 'attempted'
+    | 'low-usage'
+    | 'old-usage'
+    | 'turned-off'
+    | 'not-covered'
+    | 'not-needed'
+    | 'not-expiring'
+    | 'reserve'
+    | 'unusable'
+    | 'other';
+  /**
+   * What it clears, as a saved reset's `scope`.
+   */
+  scope: 'full' | 'model';
+  /**
+   * The model whose limit it clears, when `scope` is `model`.
+   */
+  model?: string;
+  /**
+   * When the gateway last planned. It plans every 5 minutes.
+   */
+  plannedAt?: string;
+  /**
+   * The limit it refills.
+   */
+  limitId?: string;
+  /**
+   * When that limit's current window ends by itself.
+   */
+  resetsAt?: string;
+  /**
+   * It is spent once the window's used share reaches this.
+   */
+  spendAtUsed?: number;
+  /**
+   * The least used share it is spent at from `spendBy` on.
+   */
+  minUsed?: number;
+  /**
+   * The gateway prefers the account so its window is full by then; past means it is the most urgent. With `next-window`, this, `spendBy` and `lostBy` are the next window's.
+   */
+  fillBy?: string;
+  /**
+   * From then on it is spent without waiting for a full window.
+   */
+  spendBy?: string;
+  /**
+   * From then on it is worth nothing to this window.
+   */
+  lostBy?: string;
+  expiresAt?: string;
+};
+
+/**
+ * The last saved reset the gateway spent for the account since the gateway started.
+ */
+export type ResetSpent = {
+  at: string;
+  scope: 'full' | 'model';
+  model?: string;
+  /**
+   * The used share of the window it cleared, when it was spent.
+   */
+  used?: number;
 };
 
 /**
@@ -227,6 +309,10 @@ export type Resets = {
  * One limit reset an account holds and has not spent.
  */
 export type SavedReset = {
+  /**
+   * Whether it is the one the account's `resetPlan` is for; absent when not.
+   */
+  planned?: boolean;
   /**
    * The provider's name for it. Absent when it gave none.
    */

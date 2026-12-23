@@ -8,10 +8,12 @@ import { Panel } from '@/components/Layout/Panel';
 import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { providerName } from '@/lib/accounts';
+import { planOnTrack } from '@/lib/resetPlan';
 import type { AccountPageProps } from './AccountPage.types';
 import { AccountFacts } from './components/AccountFacts';
 import { AccountTraffic } from './components/AccountTraffic';
 import { AccountSummary } from './components/AccountSummary';
+import { ResetSteps } from './components/ResetSteps';
 import { SavedResets } from './components/SavedResets';
 import { SourceAlerts } from './components/SourceAlerts';
 import { UsageHistoryChart } from './components/UsageHistoryChart';
@@ -25,7 +27,8 @@ const NO_SAMPLES: readonly UsageSample[] = [];
  * under the mark: who it is, where the gateway would pick it, whether it takes
  * traffic and the button that pauses it, then each usage window on a line
  * with where it is heading. On its right, what it used over the last seven
- * days. Under the band, what it answered (its traffic by session or client,
+ * days. Under the band, what the gateway plans for its saved reset when it
+ * plans anything, what it answered (its traffic by session or client,
  * and the sessions it served), then the resets it has saved and what it is.
  */
 export function AccountPage({ accountId }: AccountPageProps): JSX.Element {
@@ -106,11 +109,13 @@ export function AccountPage({ accountId }: AccountPageProps): JSX.Element {
       )}
       {list && <SourceAlerts list={list} stale={accounts.isError} now={now} />}
 
+      {account && <ResetSteps account={account} now={now} />}
+
       {account && <AccountTraffic accountId={account.id} now={now} />}
 
       {account && (
         <div className="grid items-start gap-2 lg:grid-cols-2">
-          <SavedResets resets={account.resets} limits={account.limits} now={now} />
+          <SavedResets resets={account.resets} limits={account.limits} onTrack={planOnTrack(account, now)} now={now} />
           <AccountFacts account={account} now={now} />
         </div>
       )}

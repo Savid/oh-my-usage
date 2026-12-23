@@ -109,6 +109,8 @@ const (
 
 // SavedReset is one limit reset an account holds and has not spent.
 type SavedReset struct {
+	// ID is the provider's own; empty when it gave none.
+	ID string
 	// Title is the provider's name for it; empty when it gave none.
 	Title   string
 	Program string
@@ -131,10 +133,14 @@ type SavedReset struct {
 	GrantedAt time.Time
 	// ExpiresAt is zero when it does not expire.
 	ExpiresAt time.Time
+	// Planned is whether the account's ResetPlan is for it.
+	Planned bool
 }
 
 // Credit is one reset credit as the provider lists it, spent or not.
 type Credit struct {
+	// ID is empty when the provider gave none.
+	ID            string
 	Title         string
 	Program       string
 	Status        string
@@ -225,7 +231,7 @@ func SavedResets(inv ResetInventory, limits []Limit, now time.Time) *Resets {
 
 func savedReset(c Credit, limits []Limit, coolingDown bool) SavedReset {
 	saved := SavedReset{
-		Title: c.Title, Program: c.Program, Status: c.Status, Remaining: c.Remaining, Usable: c.Usable,
+		ID: c.ID, Title: c.Title, Program: c.Program, Status: c.Status, Remaining: c.Remaining, Usable: c.Usable,
 		Clears: c.Clears, UsedFractions: c.UsedFractions, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
 		State: resetState(c, coolingDown),
 	}
@@ -373,6 +379,11 @@ type Account struct {
 	// Priority is nil when the gateway serves no ranking or does not rank the
 	// account.
 	Priority *Priority
+	// ResetPlan is nil when the gateway plans no saved reset for the account or
+	// does not say.
+	ResetPlan *ResetPlan
+	// ResetSpent is nil when the gateway has spent none for it since it started.
+	ResetSpent *ResetSpent
 }
 
 // Pausable reports whether the account has a broker credential to block.

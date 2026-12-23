@@ -16,7 +16,8 @@ passing through. One static binary with the UI built in.
   p90 band; and for each provider whether its seats run dry before they reset
   or how much capacity will reset unused. Amber ▲ at 80% used, red ■ at 100%.
 - **An account's page**: each window's pace and whether it runs out before it
-  resets, its saved resets, and any blocks omp has put on it.
+  resets, what the gateway plans for its saved reset step by step, its saved
+  resets, and any blocks omp has put on it.
 - **Traffic** (needs the broker): requests, tokens and cost at API prices,
   live on the accounts page, the last ten minutes in five-second steps
   (tokens out or in, cache share, cost an hour, requests a minute), broken
@@ -178,6 +179,10 @@ startup.
 - **Saved resets are only the unspent ones.** A reset the provider calls
   redeemed or expired, or holds none of, is left out; one it will not spend
   yet (a tenure grant) is listed but does not set the soonest expiry.
+- **A planned reset is a forecast.** What the gateway's own sweep plans for
+  each saved reset, and what it has spent, is read with the usage at every poll
+  (`GET /v1/usage/reset-plan`, also from omp-patches). A gateway without it, or
+  one that spends none, shows no plan. A plan over 15 minutes old says so.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
   saved Codex reset in omp also clears a pause.

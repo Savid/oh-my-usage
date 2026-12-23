@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
-import { lapsingSeatFixture, seatFixture, strayFixture } from '@/test-utils/handlers';
+import { lapsingSeatFixture, resetPlanSeats, seatFixture, strayFixture } from '@/test-utils/handlers';
 import { NOW_MS } from '@/test-utils/time';
 import { SavedResets } from './SavedResets';
 
@@ -33,6 +33,15 @@ export const Lapsing: Story = {
   args: { resets: lapsingSeatFixture.resets, limits: lapsingSeatFixture.limits },
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/before 7 Day resets: spend it or lose it/)).toHaveClass('text-warn');
+  },
+};
+
+/** Two, one of which the gateway is on its way to spend by itself. */
+export const Planned: Story = {
+  args: { resets: resetPlanSeats.several.resets, limits: resetPlanSeats.several.limits, onTrack: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByText(/the gateway plans to spend it/)).toHaveLength(1);
+    await expect(canvas.queryByText(/spend it or lose it/)).not.toBeInTheDocument();
   },
 };
 

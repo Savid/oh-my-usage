@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -80,6 +81,32 @@ func checkSeat(t *testing.T, seat rest.Account) {
 
 	checkResets(t, seat.Resets.Value)
 	checkPriority(t, seat.Priority)
+	checkResetPlan(t, seat)
+}
+
+func checkResetPlan(t *testing.T, seat rest.Account) {
+	t.Helper()
+
+	at := testNow.UTC()
+	want := rest.ResetPlan{
+		State: rest.ResetPlanStateHeld, Hold: rest.NewOptResetPlanHold(rest.ResetPlanHoldCooldown), Scope: rest.ResetPlanScopeFull,
+		PlannedAt: rest.NewOptDateTime(at.Add(-time.Minute)), LimitId: rest.NewOptString("anthropic:7d"),
+		ResetsAt: rest.NewOptDateTime(at.Add(21 * time.Hour)), SpendAtUsed: rest.NewOptFloat64(0.98), MinUsed: rest.NewOptFloat64(0.25),
+		FillBy: rest.NewOptDateTime(at.Add(-time.Hour)), SpendBy: rest.NewOptDateTime(at.Add(15 * time.Hour)),
+		LostBy: rest.NewOptDateTime(at.Add(20 * time.Hour)), ExpiresAt: rest.NewOptDateTime(at.Add(22 * time.Hour)),
+	}
+	if !seat.ResetPlan.Set || !reflect.DeepEqual(seat.ResetPlan.Value, want) {
+		t.Errorf("reset plan = %+v, want %+v", seat.ResetPlan, want)
+	}
+
+	if spent := seat.ResetSpent.Value; !spent.At.Equal(testNow.Add(-time.Hour)) || spent.Scope != rest.ResetSpentScopeModel ||
+		spent.Model.Value != "Fable" || spent.Used.Value != 0.99 {
+		t.Errorf("reset spent = %+v", seat.ResetSpent)
+	}
+
+	if saved := seat.Resets.Value.Saved; !saved[0].Planned.Value || saved[1].Planned.Set {
+		t.Errorf("planned resets = %+v", saved)
+	}
 }
 
 func checkPriority(t *testing.T, opt rest.OptAccountPriority) {

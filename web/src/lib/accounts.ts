@@ -294,8 +294,12 @@ export interface ResetOutlook {
   lapsingReset?: SavedReset;
 }
 
-/** An account's saved resets read against its windows' clocks. */
-export function resetOutlook(account: Account, now: number): ResetOutlook {
+/**
+ * An account's saved resets read against its windows' clocks. With `handled`,
+ * the one the gateway is on its way to spend by itself is not called lapsing:
+ * nobody has to act on it.
+ */
+export function resetOutlook(account: Account, now: number, handled = false): ResetOutlook {
   const outlook: ResetOutlook = { lapsing: 0 };
   for (const reset of account.resets?.saved ?? []) {
     if (!spendable(reset) || reset.expiresAt === undefined) continue;
@@ -306,6 +310,7 @@ export function resetOutlook(account: Account, now: number): ResetOutlook {
       outlook.nextAt = expires;
       outlook.next = reset;
     }
+    if (handled && reset.planned && (reset.remainingCount ?? 1) === 1) continue;
     if (isLapsing(reset, account.limits, now)) {
       outlook.lapsing += 1;
       if (outlook.lapsingAt === undefined || expires < outlook.lapsingAt) {

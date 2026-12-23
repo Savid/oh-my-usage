@@ -4,6 +4,7 @@ import {
   buildForecast,
   forecastsFixture,
   keyFixture,
+  resetPlanSeats,
   seatFixture,
   strayFixture,
   trendsFixture,
@@ -185,5 +186,14 @@ describe('UsageLane', () => {
     rerender(<UsageLane {...base} account={keyFixture} onPin={onPin} cursor={NOW_MS + DAY} pinned />);
     expect(screen.getByTestId('cursor')).toHaveAttribute('data-pinned', 'true');
     expect(screen.getByTestId('cursor').querySelector('line')).toHaveClass('stroke-accent');
+  });
+
+  it('marks the latest a planned reset is spent, inside the lane only', () => {
+    const { rerender } = render(<UsageLane {...base} account={resetPlanSeats.fillingFirst} />);
+    expect(screen.getByTestId('planned-reset')).toBeInTheDocument();
+
+    // Its latest moment is past the lane's end: the row's own line says it.
+    rerender(<UsageLane {...base} span={{ ...span, end: NOW_MS + DAY }} account={resetPlanSeats.fillingFirst} />);
+    expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();
   });
 });

@@ -5,6 +5,8 @@ import {
   lapsingSeatFixture,
   pausedSeatFixture,
   pauseHandlers,
+  resetPlanSeats,
+  resetPlanTrends,
   seatFixture,
   strayFixture,
   trendsFixture,
@@ -144,5 +146,83 @@ export const PauseFailedInteraction: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Pause' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('Could not pause the account');
     await expect(canvas.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  },
+};
+
+export const PlanNextWindow: Story = {
+  args: { account: resetPlanSeats.nextWindow, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
+      'Week resets in 69m, then fills, then spends its full reset'
+    );
+  },
+};
+
+export const PlanFilling: Story = {
+  args: { account: resetPlanSeats.filling, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling to 98%, then spends its full reset');
+  },
+};
+
+export const PlanFillingFirst: Story = {
+  args: { account: resetPlanSeats.fillingFirst, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
+  },
+};
+
+export const PlanDue: Story = {
+  args: { account: resetPlanSeats.due, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('About to spend its full reset');
+  },
+};
+
+export const PlanHeld: Story = {
+  args: { account: resetPlanSeats.held, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Full reset held: cooling down for 5h');
+  },
+};
+
+export const PlanPaused: Story = {
+  args: { account: resetPlanSeats.paused, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
+      'Fills to 98% only once resumed, then spends its full reset'
+    );
+  },
+};
+
+export const PlanBlocked: Story = {
+  args: { account: resetPlanSeats.blocked, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
+      'Fills to 98% once unblocked, then spends its full reset'
+    );
+  },
+};
+
+export const PlanSpent: Story = {
+  args: { account: resetPlanSeats.spent, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Spent its full reset 12m ago');
+  },
+};
+
+export const PlanOld: Story = {
+  args: { account: resetPlanSeats.old, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
+      'Filling first to 98%, then spends its full reset · plan 22m old'
+    );
+  },
+};
+
+export const PlanLongName: Story = {
+  args: { account: resetPlanSeats.several, trends: resetPlanTrends },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
   },
 };

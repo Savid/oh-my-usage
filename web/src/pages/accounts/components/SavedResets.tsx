@@ -35,19 +35,22 @@ function stateBadge(
  * what each is and what it clears (a full reset or a model's week), whether
  * it can be spent now, on cooldown or not yet, and when it expires, marked
  * when that is before its window resets and it must be spent in this one or
- * lost. Spending one is done in omp, not here.
+ * lost, or that the gateway plans to spend it. Spending one is done in omp,
+ * not here.
  */
-export function SavedResets({ resets, limits, now }: SavedResetsProps): JSX.Element {
+export function SavedResets({ resets, limits, onTrack = false, now }: SavedResetsProps): JSX.Element {
   // The provider gives a reset no ID: its key is what it says, numbered where two say the same.
   const seen = new Map<string, number>();
   const saved = (resets?.saved ?? []).map(reset => {
     const said = `${reset.title ?? ''}|${reset.clears.join(',')}|${reset.expiresAt ?? ''}`;
     const nth = seen.get(said) ?? 0;
     seen.set(said, nth + 1);
-    const lapsing = isLapsing(reset, limits, now);
+    const handled = onTrack && reset.planned === true;
+    const lapsing = !handled && isLapsing(reset, limits, now);
     return {
       ...reset,
       key: `${said}#${nth}`,
+      handled,
       lapsing,
       budget: lapsing ? resetWindow(reset, limits) : undefined,
       badge: stateBadge(reset, resets?.cooldownUntil, now),
@@ -119,6 +122,7 @@ export function SavedResets({ resets, limits, now }: SavedResetsProps): JSX.Elem
                         <span className="font-semibold text-foreground tabular-nums">
                           {formatShort(Date.parse(reset.expiresAt) - now)}
                         </span>
+                        {reset.handled && '; the gateway plans to spend it'}
                       </>
                     )}
                   </p>

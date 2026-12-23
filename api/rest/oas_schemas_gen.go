@@ -41,6 +41,8 @@ type Account struct {
 	// What the account's subscription costs a month, in US dollars, as the daemon's price file says.
 	// Absent when the file prices nothing for it or there is no price file.
 	MonthlyUsd OptFloat64         `json:"monthlyUsd"`
+	ResetPlan  OptResetPlan       `json:"resetPlan"`
+	ResetSpent OptResetSpent      `json:"resetSpent"`
 	Priority   OptAccountPriority `json:"priority"`
 }
 
@@ -112,6 +114,16 @@ func (s *Account) GetFetchedAt() OptDateTime {
 // GetMonthlyUsd returns the value of MonthlyUsd.
 func (s *Account) GetMonthlyUsd() OptFloat64 {
 	return s.MonthlyUsd
+}
+
+// GetResetPlan returns the value of ResetPlan.
+func (s *Account) GetResetPlan() OptResetPlan {
+	return s.ResetPlan
+}
+
+// GetResetSpent returns the value of ResetSpent.
+func (s *Account) GetResetSpent() OptResetSpent {
+	return s.ResetSpent
 }
 
 // GetPriority returns the value of Priority.
@@ -187,6 +199,16 @@ func (s *Account) SetFetchedAt(val OptDateTime) {
 // SetMonthlyUsd sets the value of MonthlyUsd.
 func (s *Account) SetMonthlyUsd(val OptFloat64) {
 	s.MonthlyUsd = val
+}
+
+// SetResetPlan sets the value of ResetPlan.
+func (s *Account) SetResetPlan(val OptResetPlan) {
+	s.ResetPlan = val
+}
+
+// SetResetSpent sets the value of ResetSpent.
+func (s *Account) SetResetSpent(val OptResetSpent) {
+	s.ResetSpent = val
 }
 
 // SetPriority sets the value of Priority.
@@ -1935,6 +1957,144 @@ func (o OptLimitStatus) Or(d LimitStatus) LimitStatus {
 	return d
 }
 
+// NewOptResetPlan returns new OptResetPlan with value set to v.
+func NewOptResetPlan(v ResetPlan) OptResetPlan {
+	return OptResetPlan{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetPlan is optional ResetPlan.
+type OptResetPlan struct {
+	Value ResetPlan
+	Set   bool
+}
+
+// IsSet returns true if OptResetPlan was set.
+func (o OptResetPlan) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetPlan) Reset() {
+	var v ResetPlan
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetPlan) SetTo(v ResetPlan) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetPlan) Get() (v ResetPlan, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetPlan) Or(d ResetPlan) ResetPlan {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptResetPlanHold returns new OptResetPlanHold with value set to v.
+func NewOptResetPlanHold(v ResetPlanHold) OptResetPlanHold {
+	return OptResetPlanHold{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetPlanHold is optional ResetPlanHold.
+type OptResetPlanHold struct {
+	Value ResetPlanHold
+	Set   bool
+}
+
+// IsSet returns true if OptResetPlanHold was set.
+func (o OptResetPlanHold) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetPlanHold) Reset() {
+	var v ResetPlanHold
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetPlanHold) SetTo(v ResetPlanHold) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetPlanHold) Get() (v ResetPlanHold, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetPlanHold) Or(d ResetPlanHold) ResetPlanHold {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptResetSpent returns new OptResetSpent with value set to v.
+func NewOptResetSpent(v ResetSpent) OptResetSpent {
+	return OptResetSpent{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptResetSpent is optional ResetSpent.
+type OptResetSpent struct {
+	Value ResetSpent
+	Set   bool
+}
+
+// IsSet returns true if OptResetSpent was set.
+func (o OptResetSpent) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptResetSpent) Reset() {
+	var v ResetSpent
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptResetSpent) SetTo(v ResetSpent) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptResetSpent) Get() (v ResetSpent, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptResetSpent) Or(d ResetSpent) ResetSpent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptResets returns new OptResets with value set to v.
 func NewOptResets(v Resets) OptResets {
 	return OptResets{
@@ -2424,6 +2584,473 @@ func (s *RequestUsage) SetCostUsd(val float64) {
 	s.CostUsd = val
 }
 
+// What the gateway's own sweep plans for the account's next saved reset. A forecast, not a promise:
+// when it is spent depends on demand. Absent when the gateway plans none or does not serve its plan.
+// Ref: #/components/schemas/ResetPlan
+type ResetPlan struct {
+	// `filling` while the window it refills is filled first, then it is spent; `next-window` when that
+	// window ends by itself first and the reset is spent in the next; `due` when the next sweep spends it;
+	// `held` when it is not spent now, for `hold`.
+	State ResetPlanState `json:"state"`
+	// Why it is held; absent unless `state` is `held`.
+	Hold OptResetPlanHold `json:"hold"`
+	// What it clears, as a saved reset's `scope`.
+	Scope ResetPlanScope `json:"scope"`
+	// The model whose limit it clears, when `scope` is `model`.
+	Model OptString `json:"model"`
+	// When the gateway last planned. It plans every 5 minutes.
+	PlannedAt OptDateTime `json:"plannedAt"`
+	// The limit it refills.
+	LimitId OptString `json:"limitId"`
+	// When that limit's current window ends by itself.
+	ResetsAt OptDateTime `json:"resetsAt"`
+	// It is spent once the window's used share reaches this.
+	SpendAtUsed OptFloat64 `json:"spendAtUsed"`
+	// The least used share it is spent at from `spendBy` on.
+	MinUsed OptFloat64 `json:"minUsed"`
+	// The gateway prefers the account so its window is full by then; past means it is the most urgent.
+	// With `next-window`, this, `spendBy` and `lostBy` are the next window's.
+	FillBy OptDateTime `json:"fillBy"`
+	// From then on it is spent without waiting for a full window.
+	SpendBy OptDateTime `json:"spendBy"`
+	// From then on it is worth nothing to this window.
+	LostBy    OptDateTime `json:"lostBy"`
+	ExpiresAt OptDateTime `json:"expiresAt"`
+}
+
+// GetState returns the value of State.
+func (s *ResetPlan) GetState() ResetPlanState {
+	return s.State
+}
+
+// GetHold returns the value of Hold.
+func (s *ResetPlan) GetHold() OptResetPlanHold {
+	return s.Hold
+}
+
+// GetScope returns the value of Scope.
+func (s *ResetPlan) GetScope() ResetPlanScope {
+	return s.Scope
+}
+
+// GetModel returns the value of Model.
+func (s *ResetPlan) GetModel() OptString {
+	return s.Model
+}
+
+// GetPlannedAt returns the value of PlannedAt.
+func (s *ResetPlan) GetPlannedAt() OptDateTime {
+	return s.PlannedAt
+}
+
+// GetLimitId returns the value of LimitId.
+func (s *ResetPlan) GetLimitId() OptString {
+	return s.LimitId
+}
+
+// GetResetsAt returns the value of ResetsAt.
+func (s *ResetPlan) GetResetsAt() OptDateTime {
+	return s.ResetsAt
+}
+
+// GetSpendAtUsed returns the value of SpendAtUsed.
+func (s *ResetPlan) GetSpendAtUsed() OptFloat64 {
+	return s.SpendAtUsed
+}
+
+// GetMinUsed returns the value of MinUsed.
+func (s *ResetPlan) GetMinUsed() OptFloat64 {
+	return s.MinUsed
+}
+
+// GetFillBy returns the value of FillBy.
+func (s *ResetPlan) GetFillBy() OptDateTime {
+	return s.FillBy
+}
+
+// GetSpendBy returns the value of SpendBy.
+func (s *ResetPlan) GetSpendBy() OptDateTime {
+	return s.SpendBy
+}
+
+// GetLostBy returns the value of LostBy.
+func (s *ResetPlan) GetLostBy() OptDateTime {
+	return s.LostBy
+}
+
+// GetExpiresAt returns the value of ExpiresAt.
+func (s *ResetPlan) GetExpiresAt() OptDateTime {
+	return s.ExpiresAt
+}
+
+// SetState sets the value of State.
+func (s *ResetPlan) SetState(val ResetPlanState) {
+	s.State = val
+}
+
+// SetHold sets the value of Hold.
+func (s *ResetPlan) SetHold(val OptResetPlanHold) {
+	s.Hold = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ResetPlan) SetScope(val ResetPlanScope) {
+	s.Scope = val
+}
+
+// SetModel sets the value of Model.
+func (s *ResetPlan) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetPlannedAt sets the value of PlannedAt.
+func (s *ResetPlan) SetPlannedAt(val OptDateTime) {
+	s.PlannedAt = val
+}
+
+// SetLimitId sets the value of LimitId.
+func (s *ResetPlan) SetLimitId(val OptString) {
+	s.LimitId = val
+}
+
+// SetResetsAt sets the value of ResetsAt.
+func (s *ResetPlan) SetResetsAt(val OptDateTime) {
+	s.ResetsAt = val
+}
+
+// SetSpendAtUsed sets the value of SpendAtUsed.
+func (s *ResetPlan) SetSpendAtUsed(val OptFloat64) {
+	s.SpendAtUsed = val
+}
+
+// SetMinUsed sets the value of MinUsed.
+func (s *ResetPlan) SetMinUsed(val OptFloat64) {
+	s.MinUsed = val
+}
+
+// SetFillBy sets the value of FillBy.
+func (s *ResetPlan) SetFillBy(val OptDateTime) {
+	s.FillBy = val
+}
+
+// SetSpendBy sets the value of SpendBy.
+func (s *ResetPlan) SetSpendBy(val OptDateTime) {
+	s.SpendBy = val
+}
+
+// SetLostBy sets the value of LostBy.
+func (s *ResetPlan) SetLostBy(val OptDateTime) {
+	s.LostBy = val
+}
+
+// SetExpiresAt sets the value of ExpiresAt.
+func (s *ResetPlan) SetExpiresAt(val OptDateTime) {
+	s.ExpiresAt = val
+}
+
+// Why it is held; absent unless `state` is `held`.
+type ResetPlanHold string
+
+const (
+	ResetPlanHoldCooldown    ResetPlanHold = "cooldown"
+	ResetPlanHoldRetrying    ResetPlanHold = "retrying"
+	ResetPlanHoldAttempted   ResetPlanHold = "attempted"
+	ResetPlanHoldLowUsage    ResetPlanHold = "low-usage"
+	ResetPlanHoldOldUsage    ResetPlanHold = "old-usage"
+	ResetPlanHoldTurnedOff   ResetPlanHold = "turned-off"
+	ResetPlanHoldNotCovered  ResetPlanHold = "not-covered"
+	ResetPlanHoldNotNeeded   ResetPlanHold = "not-needed"
+	ResetPlanHoldNotExpiring ResetPlanHold = "not-expiring"
+	ResetPlanHoldReserve     ResetPlanHold = "reserve"
+	ResetPlanHoldUnusable    ResetPlanHold = "unusable"
+	ResetPlanHoldOther       ResetPlanHold = "other"
+)
+
+// AllValues returns all ResetPlanHold values.
+func (ResetPlanHold) AllValues() []ResetPlanHold {
+	return []ResetPlanHold{
+		ResetPlanHoldCooldown,
+		ResetPlanHoldRetrying,
+		ResetPlanHoldAttempted,
+		ResetPlanHoldLowUsage,
+		ResetPlanHoldOldUsage,
+		ResetPlanHoldTurnedOff,
+		ResetPlanHoldNotCovered,
+		ResetPlanHoldNotNeeded,
+		ResetPlanHoldNotExpiring,
+		ResetPlanHoldReserve,
+		ResetPlanHoldUnusable,
+		ResetPlanHoldOther,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanHold) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanHoldCooldown:
+		return []byte(s), nil
+	case ResetPlanHoldRetrying:
+		return []byte(s), nil
+	case ResetPlanHoldAttempted:
+		return []byte(s), nil
+	case ResetPlanHoldLowUsage:
+		return []byte(s), nil
+	case ResetPlanHoldOldUsage:
+		return []byte(s), nil
+	case ResetPlanHoldTurnedOff:
+		return []byte(s), nil
+	case ResetPlanHoldNotCovered:
+		return []byte(s), nil
+	case ResetPlanHoldNotNeeded:
+		return []byte(s), nil
+	case ResetPlanHoldNotExpiring:
+		return []byte(s), nil
+	case ResetPlanHoldReserve:
+		return []byte(s), nil
+	case ResetPlanHoldUnusable:
+		return []byte(s), nil
+	case ResetPlanHoldOther:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanHold) UnmarshalText(data []byte) error {
+	switch ResetPlanHold(data) {
+	case ResetPlanHoldCooldown:
+		*s = ResetPlanHoldCooldown
+		return nil
+	case ResetPlanHoldRetrying:
+		*s = ResetPlanHoldRetrying
+		return nil
+	case ResetPlanHoldAttempted:
+		*s = ResetPlanHoldAttempted
+		return nil
+	case ResetPlanHoldLowUsage:
+		*s = ResetPlanHoldLowUsage
+		return nil
+	case ResetPlanHoldOldUsage:
+		*s = ResetPlanHoldOldUsage
+		return nil
+	case ResetPlanHoldTurnedOff:
+		*s = ResetPlanHoldTurnedOff
+		return nil
+	case ResetPlanHoldNotCovered:
+		*s = ResetPlanHoldNotCovered
+		return nil
+	case ResetPlanHoldNotNeeded:
+		*s = ResetPlanHoldNotNeeded
+		return nil
+	case ResetPlanHoldNotExpiring:
+		*s = ResetPlanHoldNotExpiring
+		return nil
+	case ResetPlanHoldReserve:
+		*s = ResetPlanHoldReserve
+		return nil
+	case ResetPlanHoldUnusable:
+		*s = ResetPlanHoldUnusable
+		return nil
+	case ResetPlanHoldOther:
+		*s = ResetPlanHoldOther
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// What it clears, as a saved reset's `scope`.
+type ResetPlanScope string
+
+const (
+	ResetPlanScopeFull  ResetPlanScope = "full"
+	ResetPlanScopeModel ResetPlanScope = "model"
+)
+
+// AllValues returns all ResetPlanScope values.
+func (ResetPlanScope) AllValues() []ResetPlanScope {
+	return []ResetPlanScope{
+		ResetPlanScopeFull,
+		ResetPlanScopeModel,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanScope) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanScopeFull:
+		return []byte(s), nil
+	case ResetPlanScopeModel:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanScope) UnmarshalText(data []byte) error {
+	switch ResetPlanScope(data) {
+	case ResetPlanScopeFull:
+		*s = ResetPlanScopeFull
+		return nil
+	case ResetPlanScopeModel:
+		*s = ResetPlanScopeModel
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// `filling` while the window it refills is filled first, then it is spent; `next-window` when that
+// window ends by itself first and the reset is spent in the next; `due` when the next sweep spends it;
+// `held` when it is not spent now, for `hold`.
+type ResetPlanState string
+
+const (
+	ResetPlanStateFilling    ResetPlanState = "filling"
+	ResetPlanStateNextWindow ResetPlanState = "next-window"
+	ResetPlanStateDue        ResetPlanState = "due"
+	ResetPlanStateHeld       ResetPlanState = "held"
+)
+
+// AllValues returns all ResetPlanState values.
+func (ResetPlanState) AllValues() []ResetPlanState {
+	return []ResetPlanState{
+		ResetPlanStateFilling,
+		ResetPlanStateNextWindow,
+		ResetPlanStateDue,
+		ResetPlanStateHeld,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetPlanState) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetPlanStateFilling:
+		return []byte(s), nil
+	case ResetPlanStateNextWindow:
+		return []byte(s), nil
+	case ResetPlanStateDue:
+		return []byte(s), nil
+	case ResetPlanStateHeld:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetPlanState) UnmarshalText(data []byte) error {
+	switch ResetPlanState(data) {
+	case ResetPlanStateFilling:
+		*s = ResetPlanStateFilling
+		return nil
+	case ResetPlanStateNextWindow:
+		*s = ResetPlanStateNextWindow
+		return nil
+	case ResetPlanStateDue:
+		*s = ResetPlanStateDue
+		return nil
+	case ResetPlanStateHeld:
+		*s = ResetPlanStateHeld
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The last saved reset the gateway spent for the account since the gateway started.
+// Ref: #/components/schemas/ResetSpent
+type ResetSpent struct {
+	At    time.Time       `json:"at"`
+	Scope ResetSpentScope `json:"scope"`
+	Model OptString       `json:"model"`
+	// The used share of the window it cleared, when it was spent.
+	Used OptFloat64 `json:"used"`
+}
+
+// GetAt returns the value of At.
+func (s *ResetSpent) GetAt() time.Time {
+	return s.At
+}
+
+// GetScope returns the value of Scope.
+func (s *ResetSpent) GetScope() ResetSpentScope {
+	return s.Scope
+}
+
+// GetModel returns the value of Model.
+func (s *ResetSpent) GetModel() OptString {
+	return s.Model
+}
+
+// GetUsed returns the value of Used.
+func (s *ResetSpent) GetUsed() OptFloat64 {
+	return s.Used
+}
+
+// SetAt sets the value of At.
+func (s *ResetSpent) SetAt(val time.Time) {
+	s.At = val
+}
+
+// SetScope sets the value of Scope.
+func (s *ResetSpent) SetScope(val ResetSpentScope) {
+	s.Scope = val
+}
+
+// SetModel sets the value of Model.
+func (s *ResetSpent) SetModel(val OptString) {
+	s.Model = val
+}
+
+// SetUsed sets the value of Used.
+func (s *ResetSpent) SetUsed(val OptFloat64) {
+	s.Used = val
+}
+
+type ResetSpentScope string
+
+const (
+	ResetSpentScopeFull  ResetSpentScope = "full"
+	ResetSpentScopeModel ResetSpentScope = "model"
+)
+
+// AllValues returns all ResetSpentScope values.
+func (ResetSpentScope) AllValues() []ResetSpentScope {
+	return []ResetSpentScope{
+		ResetSpentScopeFull,
+		ResetSpentScopeModel,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ResetSpentScope) MarshalText() ([]byte, error) {
+	switch s {
+	case ResetSpentScopeFull:
+		return []byte(s), nil
+	case ResetSpentScopeModel:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ResetSpentScope) UnmarshalText(data []byte) error {
+	switch ResetSpentScope(data) {
+	case ResetSpentScopeFull:
+		*s = ResetSpentScopeFull
+		return nil
+	case ResetSpentScopeModel:
+		*s = ResetSpentScopeModel
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // An account's saved limit resets.
 // Ref: #/components/schemas/Resets
 type Resets struct {
@@ -2494,6 +3121,8 @@ func (s *Resets) SetSaved(val []SavedReset) {
 // One limit reset an account holds and has not spent.
 // Ref: #/components/schemas/SavedReset
 type SavedReset struct {
+	// Whether it is the one the account's `resetPlan` is for; absent when not.
+	Planned OptBool `json:"planned"`
 	// The provider's name for it. Absent when it gave none.
 	Title OptString `json:"title"`
 	// The provider's reset program.
@@ -2521,6 +3150,11 @@ type SavedReset struct {
 	GrantedAt OptDateTime `json:"grantedAt"`
 	// When it expires. Absent when it does not.
 	ExpiresAt OptDateTime `json:"expiresAt"`
+}
+
+// GetPlanned returns the value of Planned.
+func (s *SavedReset) GetPlanned() OptBool {
+	return s.Planned
 }
 
 // GetTitle returns the value of Title.
@@ -2581,6 +3215,11 @@ func (s *SavedReset) GetGrantedAt() OptDateTime {
 // GetExpiresAt returns the value of ExpiresAt.
 func (s *SavedReset) GetExpiresAt() OptDateTime {
 	return s.ExpiresAt
+}
+
+// SetPlanned sets the value of Planned.
+func (s *SavedReset) SetPlanned(val OptBool) {
+	s.Planned = val
 }
 
 // SetTitle sets the value of Title.

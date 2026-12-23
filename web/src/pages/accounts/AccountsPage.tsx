@@ -12,6 +12,7 @@ import { timelineSpan } from '@/lib/timeline';
 import { AccountRow } from './components/AccountRow';
 import { FleetBand } from './components/FleetBand';
 import { OrderSwitch } from './components/OrderSwitch';
+import { PlannedResets } from './components/PlannedResets';
 import { SourceAlerts } from './components/SourceAlerts';
 import { TimelineAxis } from './components/TimelineAxis';
 import { useAccounts } from './hooks/useAccounts';
@@ -24,7 +25,8 @@ import { limitKey, poolKey, useForecasts } from './hooks/useForecasts';
  * whether it lasts, and with a broker the traffic through the gateway as it
  * happens; then every account on a lane of one shared timeline, its record
  * to now and the server's forecast after, in the order the gateway picks
- * them unless another order is picked.
+ * them unless another order is picked, and under them the saved resets it plans
+ * to spend.
  */
 export function AccountsPage(): JSX.Element {
   const now = useNow();
@@ -130,6 +132,7 @@ export function AccountsPage(): JSX.Element {
               </div>
             </Panel>
           )}
+          <PlannedResets accounts={list.accounts} now={now} />
         </>
       )}
     </section>
