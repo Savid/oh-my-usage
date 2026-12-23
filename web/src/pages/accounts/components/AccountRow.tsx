@@ -9,11 +9,12 @@ import { ResetIcon } from '@/components/Data/ResetIcon';
 import {
   accountTitle,
   limitSeverity,
+  type LimitSeverity,
   limitTag,
   primaryLimit,
   resetKind,
   resetOutlook,
-  type LimitSeverity,
+  STALE_USAGE_MS,
 } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatDateTime, formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
@@ -21,9 +22,6 @@ import { planLine, planOnTrack } from '@/lib/resetPlan';
 import { usePause } from '@/pages/accounts/hooks/usePause';
 import type { AccountRowProps } from './AccountRow.types';
 import { UsageLane } from './UsageLane';
-
-/** Usage older than this is called out: the provider has not answered for a while. */
-const STALE_MS = 15 * 60_000;
 
 const figureClasses: Record<LimitSeverity, string> = {
   normal: 'text-foreground',
@@ -82,7 +80,7 @@ function about(account: Account): string {
 
 /** How old the usage is, when it is old; undefined while it is current. */
 function staleness(account: Account, now: number): string | undefined {
-  if (!account.fetchedAt || now - Date.parse(account.fetchedAt) <= STALE_MS) return undefined;
+  if (!account.fetchedAt || now - Date.parse(account.fetchedAt) <= STALE_USAGE_MS) return undefined;
   return `usage ${formatShort(now - Date.parse(account.fetchedAt))} old`;
 }
 

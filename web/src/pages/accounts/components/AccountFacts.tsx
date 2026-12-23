@@ -1,11 +1,8 @@
 import type { JSX, ReactNode } from 'react';
 import { Panel } from '@/components/Layout/Panel';
-import { providerName } from '@/lib/accounts';
+import { providerName, STALE_USAGE_MS } from '@/lib/accounts';
 import { formatClock, formatPrice, formatShort } from '@/lib/format';
 import type { AccountFactsProps } from './AccountFacts.types';
-
-/** Usage older than this is called out: the provider has not answered for a while. */
-const STALE_MS = 15 * 60_000;
 
 const kinds: Record<string, string> = { oauth: 'OAuth login', api_key: 'API key' };
 
@@ -60,7 +57,7 @@ export function AccountFacts({ account, now }: AccountFactsProps): JSX.Element {
         <Fact name="Usage read">
           {reported === undefined ? (
             <span className="text-muted">The provider has reported no usage.</span>
-          ) : reported > STALE_MS ? (
+          ) : reported > STALE_USAGE_MS ? (
             <span className="text-warn">{formatShort(reported)} ago: the figures above are that old.</span>
           ) : (
             <span className="tabular-nums">{formatShort(reported)} ago</span>

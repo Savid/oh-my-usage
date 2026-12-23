@@ -16,8 +16,8 @@ import (
 
 const (
 	// forecastStale is how old an account's usage may be and still be
-	// projected from.
-	forecastStale = 15 * time.Minute
+	// projected from. The gateway reads an idle account every 15 to 20 minutes.
+	forecastStale = 30 * time.Minute
 
 	// forecastHorizon is how far ahead a pool is run when its window is
 	// unknown or shorter, and forecastMaxHorizon how far at most: a month.

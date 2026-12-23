@@ -1,6 +1,12 @@
 import type { Account, AccountPriority, Limit, SavedReset } from '@/api';
 import { formatShort } from './format';
 
+/**
+ * Usage older than this is called out: the provider has not answered for a
+ * while. The gateway reads an idle account only every 15 to 20 minutes.
+ */
+export const STALE_USAGE_MS = 30 * 60_000;
+
 // Every provider omp (v18.19.0) can hold a credential for, by its ID. The
 // names are omp's own, shortened where omp adds what the login is for.
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
