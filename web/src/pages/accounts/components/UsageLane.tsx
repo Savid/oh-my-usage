@@ -1,7 +1,15 @@
 import { useId, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
 import type { Limit, LimitForecast, TrafficSeries, UsageTrend } from '@/api';
-import { limitSeverity, limitTag, primaryLimit, providerName, resetOutlook, shortLimitLabel } from '@/lib/accounts';
+import {
+  limitSeverity,
+  limitTag,
+  primaryLimit,
+  providerName,
+  resetKind,
+  resetOutlook,
+  shortLimitLabel,
+} from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatCount, formatPercent, formatShort } from '@/lib/format';
 import { providerTone, type ProviderTone } from '@/lib/providerTones';
@@ -566,7 +574,11 @@ export function UsageLane({
       : undefined;
   const heldPlaced = heldText && beside(nowX, bottom - 6, heldText.toUpperCase(), width, 6);
   const lapsingText =
-    lapsingAt === undefined ? undefined : `▲ spend ${outlook.lapsing} in ${formatShort(lapsingAt - now)}`;
+    lapsingAt === undefined
+      ? undefined
+      : outlook.lapsing === 1 && outlook.lapsingReset
+        ? `▲ ${resetKind(outlook.lapsingReset)}: spend in ${formatShort(lapsingAt - now)}`
+        : `▲ spend ${outlook.lapsing} in ${formatShort(lapsingAt - now)}`;
   const lapsingPlaced =
     lapsingText === undefined || lapsingAt === undefined
       ? undefined
@@ -611,7 +623,8 @@ export function UsageLane({
         )}
         {lapsingAt !== undefined && (
           <p>
-            Saved {outlook.lapsing === 1 ? 'reset' : 'resets'}: spend {outlook.lapsing === 1 ? 'one' : outlook.lapsing}{' '}
+            Saved {outlook.lapsing === 1 ? 'reset' : 'resets'}: spend{' '}
+            {outlook.lapsing === 1 && outlook.lapsingReset ? `the ${resetKind(outlook.lapsingReset)}` : outlook.lapsing}{' '}
             within {formatShort(lapsingAt - now)}, before its window resets, or lose it.
           </p>
         )}

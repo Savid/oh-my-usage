@@ -22,6 +22,38 @@ export const zSourceStatus = z.object({
 });
 
 /**
+ * Where the gateway would pick the account for a new conversation of its provider, as the gateway's own ranking says (omp's `/v1/usage/ranking`). A conversation already under way stays on its account. Absent when the gateway does not serve its ranking or does not rank the account, such as an API key or a login the daemon cannot match to a broker credential.
+ */
+export const zAccountPriority = z.object({
+  position: z.int().check(z.gte(0)),
+  rank: z.optional(z.int().check(z.gte(1))),
+  standing: z.enum(['ranked', 'later', 'last']),
+  reason: z.enum([
+    'paused',
+    'blocked',
+    'allowance-spent',
+    'reserve',
+    'hot',
+    'lapsing',
+    'boost',
+    'priority',
+    'unmeasured',
+    'headroom',
+    'order',
+  ]),
+  behindBecause: z.optional(z.string()),
+  usageRanked: z.boolean(),
+  blocked: z.boolean(),
+  blockedUntil: z.optional(z.iso.datetime()),
+  inReserve: z.boolean(),
+  reservePct: z.optional(z.number().check(z.gte(0), z.lte(100))),
+  hot: z.boolean(),
+  accountPriority: z.int(),
+  weekUsed: z.optional(z.number().check(z.gte(0))),
+  lapsingAt: z.optional(z.iso.datetime()),
+});
+
+/**
  * One usage window of an account.
  */
 export const zLimit = z.object({
@@ -39,8 +71,16 @@ export const zLimit = z.object({
  */
 export const zSavedReset = z.object({
   title: z.optional(z.string()),
+  program: z.optional(z.string()),
+  status: z.optional(z.string()),
+  remainingCount: z.optional(z.int().check(z.gte(1))),
   usable: z.optional(z.boolean()),
+  state: z.enum(['ready', 'cooldown', 'unavailable', 'unknown']),
+  scope: z.enum(['full', 'model']),
+  model: z.optional(z.string()),
   clears: z.array(z.string()),
+  usedFractions: z.optional(z.record(z.string(), z.number())),
+  grantedAt: z.optional(z.iso.datetime()),
   expiresAt: z.optional(z.iso.datetime()),
 });
 
@@ -51,6 +91,7 @@ export const zResets = z.object({
   available: z.int().check(z.gte(0)),
   usable: z.optional(z.int().check(z.gte(0))),
   soonestExpiresAt: z.optional(z.iso.datetime()),
+  cooldownUntil: z.optional(z.iso.datetime()),
   saved: z.optional(z.array(zSavedReset)),
 });
 
@@ -80,6 +121,7 @@ export const zAccount = z.object({
   resets: z.optional(zResets),
   fetchedAt: z.optional(z.iso.datetime()),
   monthlyUsd: z.optional(z.number().check(z.gte(0))),
+  priority: z.optional(zAccountPriority),
 });
 
 export const zAccountList = z.object({

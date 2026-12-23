@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"time"
 
 	"github.com/savid/oh-my-usage/api/rest"
@@ -76,6 +77,40 @@ func account(a accounts.Account, prices pricing.Table) rest.Account {
 		out.Resets = rest.NewOptResets(resets(*a.Resets))
 	}
 
+	if a.Priority != nil {
+		out.Priority = rest.NewOptAccountPriority(priority(*a.Priority))
+	}
+
+	return out
+}
+
+func priority(p accounts.Priority) rest.AccountPriority {
+	out := rest.AccountPriority{
+		Position:        p.Position,
+		Standing:        rest.AccountPriorityStanding(p.Standing),
+		Reason:          rest.AccountPriorityReason(p.Reason),
+		BehindBecause:   optString(p.BehindBecause),
+		UsageRanked:     p.UsageRanked,
+		Blocked:         p.Blocked,
+		BlockedUntil:    optTime(p.BlockedUntil),
+		InReserve:       p.InReserve,
+		Hot:             p.Hot,
+		AccountPriority: p.AccountPriority,
+		LapsingAt:       optTime(p.SecondaryDeadline),
+	}
+
+	if p.Rank > 0 {
+		out.Rank = rest.NewOptInt(p.Rank)
+	}
+
+	if p.ReservePct != nil {
+		out.ReservePct = rest.NewOptFloat64(min(100, max(0, *p.ReservePct)))
+	}
+
+	if p.UsageMeasured {
+		out.WeekUsed = rest.NewOptFloat64(max(0, p.SecondaryUsed))
+	}
+
 	return out
 }
 
@@ -83,6 +118,7 @@ func resets(r accounts.Resets) rest.Resets {
 	out := rest.Resets{
 		Available:        max(0, r.Available),
 		SoonestExpiresAt: optTime(r.SoonestExpiresAt),
+		CooldownUntil:    optTime(r.CooldownUntil),
 	}
 
 	if r.Usable != nil {
@@ -92,11 +128,25 @@ func resets(r accounts.Resets) rest.Resets {
 	for _, saved := range r.Saved {
 		entry := rest.SavedReset{
 			Title:     optString(saved.Title),
+			Program:   optString(saved.Program),
+			Status:    optString(saved.Status),
+			State:     rest.SavedResetState(saved.State),
+			Scope:     rest.SavedResetScope(saved.Scope),
+			Model:     optString(saved.Model),
 			Clears:    append([]string{}, saved.Clears...),
+			GrantedAt: optTime(saved.GrantedAt),
 			ExpiresAt: optTime(saved.ExpiresAt),
 		}
 		if saved.Usable != nil {
 			entry.Usable = rest.NewOptBool(*saved.Usable)
+		}
+
+		if saved.Remaining != nil && *saved.Remaining > 0 {
+			entry.RemainingCount = rest.NewOptInt(*saved.Remaining)
+		}
+
+		if len(saved.UsedFractions) > 0 {
+			entry.UsedFractions = rest.NewOptSavedResetUsedFractions(maps.Clone(saved.UsedFractions))
 		}
 
 		out.Saved = append(out.Saved, entry)

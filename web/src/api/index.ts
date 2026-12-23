@@ -21,6 +21,7 @@ export type {
   AccountFilter,
   AccountId,
   AccountList,
+  AccountPriority,
   Block,
   Breakdown,
   BreakdownGroup,

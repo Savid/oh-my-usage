@@ -1,8 +1,11 @@
-import type { Priority } from '@/lib/priority';
+import type { AccountPriority } from '@/api';
 
 export interface PriorityPillProps {
-  /** Where the gateway would pick the account, and why. */
-  priority: Priority;
+  /** Where the gateway's own ranking would pick the account, and why. */
+  priority: AccountPriority;
+
+  /** The current time in milliseconds, for a reason that counts down. */
+  now: number;
 
   /**
    * When the reason shows beside the place: `always`; `wide`, on a wide

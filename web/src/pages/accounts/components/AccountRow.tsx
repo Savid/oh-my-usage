@@ -6,9 +6,17 @@ import { StatusBadge } from '@/components/Feedback/StatusBadge';
 import type { StatusTone } from '@/components/Feedback/StatusBadge/StatusBadge.types';
 import { ProviderIcon } from '@/components/Data/ProviderIcon';
 import { ResetIcon } from '@/components/Data/ResetIcon';
-import { accountTitle, limitSeverity, limitTag, primaryLimit, resetOutlook, type LimitSeverity } from '@/lib/accounts';
+import {
+  accountTitle,
+  limitSeverity,
+  limitTag,
+  primaryLimit,
+  resetKind,
+  resetOutlook,
+  type LimitSeverity,
+} from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
-import { formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
+import { formatDateTime, formatPace, formatPercent, formatPrice, formatShort } from '@/lib/format';
 import { usePause } from '@/pages/accounts/hooks/usePause';
 import type { AccountRowProps } from './AccountRow.types';
 import { UsageLane } from './UsageLane';
@@ -40,8 +48,9 @@ function state(account: Account, now: number): { tone: StatusTone; label: string
 
 /**
  * The saved resets in a sentence, for the second look: how many are held and
- * usable, and when the first lapses. One about to lapse is drawn on the lane
- * instead, where its deadline falls.
+ * usable, and which lapses first and when: "2 saved resets, 1 usable now;
+ * full reset expires 25 Dec, 07:59, in 1d 8h". One about to lapse is drawn on the
+ * lane instead, where its deadline falls.
  */
 function savedResets(account: Account, now: number): string | undefined {
   const resets = account.resets;
@@ -51,7 +60,10 @@ function savedResets(account: Account, now: number): string | undefined {
   if (outlook.lapsingAt !== undefined) return undefined;
   const held = `${resets.available} saved ${resets.available === 1 ? 'reset' : 'resets'}`;
   const usable = resets.usable === undefined ? '' : `, ${resets.usable} usable now`;
-  const lapses = outlook.nextAt === undefined ? '' : `; the first lapses in ${formatShort(outlook.nextAt - now)}`;
+  const lapses =
+    outlook.nextAt === undefined || outlook.next === undefined
+      ? ''
+      : `; ${resetKind(outlook.next)} expires ${formatDateTime(outlook.nextAt)}, in ${formatShort(outlook.nextAt - now)}`;
   return `${held}${usable}${lapses}`;
 }
 

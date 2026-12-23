@@ -32,7 +32,7 @@ function state(account: Account, now: number): { tone: StatusTone; label: string
  * it; then every usage window on a line of its own, the main one first, each
  * with where it is heading.
  */
-export function AccountSummary({ account, priority, controls, samples, now }: AccountSummaryProps): JSX.Element {
+export function AccountSummary({ account, controls, samples, now }: AccountSummaryProps): JSX.Element {
   const pause = usePause(account);
   const { paused } = pause;
   const { tone, label, detail } = state({ ...account, paused }, now);
@@ -49,7 +49,7 @@ export function AccountSummary({ account, priority, controls, samples, now }: Ac
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="min-w-0 truncate text-title font-semibold">{accountTitle(account)}</h2>
-            {priority && <PriorityPill priority={priority} />}
+            {account.priority && <PriorityPill priority={account.priority} now={now} />}
           </div>
           <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted">
             <StatusBadge tone={tone}>{label}</StatusBadge>

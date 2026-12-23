@@ -88,6 +88,13 @@ export function formatTime(ms: number): string {
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric' });
 
+/** A place in an order: "1st", "2nd", "11th", "23rd". */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
 /** A day by its weekday and date, in the viewer's time zone: "Fri 13". */
 export function formatDay(ms: number): string {
   return weekday.format(ms);

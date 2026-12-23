@@ -25,6 +25,7 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('region', { name: 'Saved resets' })).toHaveTextContent('Saved resets21 usable now');
     await expect(canvas.getByText('usable now')).toBeInTheDocument();
+    await expect(canvas.getByText('Fable week')).toBeInTheDocument();
   },
 };
 

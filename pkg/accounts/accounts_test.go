@@ -73,8 +73,8 @@ func reports() []accounts.Report {
 		{
 			Provider: "anthropic", FetchedAt: now.Add(-time.Minute),
 			Email: "one@example.com", AccountID: "acct-1", OrgID: "org-1", OrgName: "One Org",
-			Limits: []accounts.Limit{{ID: "anthropic:7d", Label: "Claude 7 Day", UsedFraction: new(0.76)}},
-			Resets: &accounts.Resets{Available: 2, Usable: new(1)},
+			Limits:       []accounts.Limit{{ID: "anthropic:7d", Label: "Claude 7 Day", UsedFraction: new(0.76)}},
+			ResetCredits: &accounts.ResetInventory{Available: 2, Redeemable: new(1)},
 		},
 		{
 			Provider: "anthropic", FetchedAt: now.Add(-2 * time.Minute),

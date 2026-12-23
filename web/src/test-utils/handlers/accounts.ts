@@ -44,19 +44,45 @@ export const seatFixture: Account = {
     saved: [
       {
         title: 'One full limit reset (November 2026)',
+        program: 'cedar_ember',
+        status: 'available',
+        remainingCount: 1,
         usable: true,
+        state: 'ready',
+        scope: 'full',
         clears: ['anthropic:7d', 'anthropic:7d:fable'],
+        grantedAt: at(-2 * DAY),
         expiresAt: at(28 * DAY),
       },
       {
-        title: 'New model launch: one Fable reset',
+        title: 'New model launch: one Fable reset at 6 months',
+        program: 'cedar_ember',
+        status: 'unavailable',
+        remainingCount: 1,
         usable: false,
+        state: 'unavailable',
+        scope: 'model',
+        model: 'Fable',
         clears: ['anthropic:7d:fable'],
         expiresAt: at(117 * DAY),
       },
     ],
   },
   fetchedAt: at(-12_000),
+  // The gateway's own ranking puts it first: 24% of its week left.
+  priority: {
+    position: 0,
+    rank: 1,
+    standing: 'ranked',
+    reason: 'headroom',
+    usageRanked: true,
+    blocked: false,
+    inReserve: false,
+    reservePct: 10,
+    hot: false,
+    accountPriority: 0,
+    weekUsed: 0.76,
+  },
 };
 
 /**
@@ -99,6 +125,19 @@ export const pausedSeatFixture: Account = {
   ],
   resets: { available: 3, usable: 0 },
   fetchedAt: at(-40_000),
+  priority: {
+    position: 1,
+    standing: 'last',
+    reason: 'paused',
+    behindBecause: 'blocked',
+    usageRanked: true,
+    blocked: true,
+    blockedUntil: at(2 * HOUR),
+    inReserve: false,
+    hot: true,
+    accountPriority: 0,
+    weekUsed: 0.19,
+  },
 };
 
 /** An account the gateway reports that the broker does not hold: no kind, nothing to pause. */
@@ -112,7 +151,10 @@ export const strayFixture: Account = {
   blocks: [],
   limits: [{ id: 'codex:7d', label: '7 days', usedFraction: 0.66, status: 'ok', resetsAt: at(110 * HOUR) }],
   // Codex does not say how many of its resets can be spent now, or what they are called.
-  resets: { available: 1, saved: [{ clears: [], expiresAt: at(30 * DAY) }] },
+  resets: {
+    available: 1,
+    saved: [{ status: 'available', state: 'unknown', scope: 'full', clears: [], expiresAt: at(30 * DAY) }],
+  },
   fetchedAt: at(-90_000),
 };
 

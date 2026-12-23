@@ -169,6 +169,15 @@ startup.
   counts it. What a restarted gateway had not yet been read for is lost
   without a count. One gateway per oh-my-usage: replicas behind one URL
   each number their own log.
+- **Priority is the gateway's own order.** Where each account stands for a
+  new conversation, and why, is read from the gateway's ranking, which
+  [omp-patches](https://github.com/Savid/omp-patches) adds
+  (`GET /v1/usage/ranking`). A stock gateway has none, so accounts show no
+  priority rather than a guess, and the Priority order lists them as the
+  gateway lists them. It needs the broker to tell accounts apart.
+- **Saved resets are only the unspent ones.** A reset the provider calls
+  redeemed or expired, or holds none of, is left out; one it will not spend
+  yet (a tenure grant) is listed but does not set the soonest expiry.
 - **A paused account is used last, not never.** omp still falls back to it
   when every other account of the provider is blocked or spent. Redeeming a
   saved Codex reset in omp also clears a pause.

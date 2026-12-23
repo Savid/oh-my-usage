@@ -98,24 +98,24 @@ func TestGatewayUsage(t *testing.T) {
 		t.Errorf("limit amount: %+v", week)
 	}
 
-	if one.Resets == nil || one.Resets.Available != 2 || one.Resets.Usable == nil || *one.Resets.Usable != 1 || one.Resets.SoonestExpiresAt.IsZero() {
-		t.Errorf("resets: %+v", one.Resets)
+	if inv := one.ResetCredits; inv == nil || inv.Available != 2 || inv.Redeemable == nil || *inv.Redeemable != 1 || len(inv.Credits) != 2 {
+		t.Errorf("resets: %+v", one.ResetCredits)
 	}
 
 	codex := reports[2]
 	// Codex says neither how many resets are usable nor which.
-	if codex.Plan != "pro" || codex.Resets == nil || codex.Resets.Available != 1 || codex.Resets.Usable != nil {
-		t.Errorf("codex: %+v resets %+v", codex, codex.Resets)
+	if codex.Plan != "pro" || codex.ResetCredits == nil || codex.ResetCredits.Available != 1 || codex.ResetCredits.Redeemable != nil {
+		t.Errorf("codex: %+v resets %+v", codex, codex.ResetCredits)
 	}
 
 	key := reports[3]
-	if key.Email != "" || key.Plan != "OpenCode Go" || key.Resets != nil || len(key.Limits) != 3 {
+	if key.Email != "" || key.Plan != "OpenCode Go" || key.ResetCredits != nil || len(key.Limits) != 3 {
 		t.Errorf("API key report: %+v", key)
 	}
 }
 
-// Each saved reset is described as far as the provider describes it: what it
-// is, what it would clear, whether it can be spent and when it lapses.
+// Each reset credit is read as far as the provider describes it: what it is,
+// how many it holds, what it would clear, whether it can be spent and its dates.
 func TestGatewayUsageSavedResets(t *testing.T) {
 	t.Parallel()
 
@@ -131,22 +131,93 @@ func TestGatewayUsageSavedResets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	saved := reports[0].Resets.Saved
+	saved := reports[0].ResetCredits.Credits
 	if len(saved) != 2 {
 		t.Fatalf("saved resets: %+v", saved)
 	}
 
 	full := saved[0]
 	if full.Title != "One full limit reset (November 2026)" || full.Usable == nil || !*full.Usable ||
+		full.Program != "cedar_ember" || full.Status != "available" || full.Remaining == nil || *full.Remaining != 1 ||
+		full.UsedFractions["anthropic:7d"] != 0.76 ||
+		!full.GrantedAt.Equal(time.Date(2026, time.November, 10, 21, 30, 0, 0, time.UTC)) ||
 		!slices.Equal(full.Clears, []string{"anthropic:7d", "anthropic:7d:fable"}) ||
 		!full.ExpiresAt.Equal(time.Date(2026, time.December, 10, 22, 0, 0, 0, time.UTC)) {
 		t.Errorf("saved reset: %+v", full)
 	}
 
-	// Codex gives a reset only its dates.
-	bare := reports[2].Resets.Saved
-	if len(bare) != 1 || bare[0].Title != "" || bare[0].Usable != nil || len(bare[0].Clears) != 0 || bare[0].ExpiresAt.IsZero() {
+	// Codex gives a reset only its dates and status.
+	bare := reports[2].ResetCredits.Credits
+	if len(bare) != 1 || bare[0].Title != "" || bare[0].Usable != nil || len(bare[0].Clears) != 0 || bare[0].ExpiresAt.IsZero() ||
+		bare[0].Remaining != nil || bare[0].Status != "available" {
 		t.Errorf("codex saved resets: %+v", bare)
+	}
+}
+
+// The ranking is read place by place, each tagged with its provider's
+// ranking-wide fields; omp's epoch milliseconds become UTC times.
+func TestGatewayRanking(t *testing.T) {
+	t.Parallel()
+
+	srv := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/ranking": fixture(t, "ranking.json")})
+
+	gateway, err := omp.NewGateway(srv.URL, token, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	places, err := gateway.Ranking(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(places) != 3 {
+		t.Fatalf("places: %+v", places)
+	}
+
+	first := places[0]
+	if first.Provider != "anthropic" || first.CredentialID != 6 || first.Position != 0 || !first.UsageRanked ||
+		first.ReservePct == nil || *first.ReservePct != 10 || first.SecondaryUsed != 0.42 || !first.UsageMeasured ||
+		!first.SecondaryDeadline.Equal(time.UnixMilli(1795086400000).UTC()) || first.BehindBecause != "" || !first.BlockedUntil.IsZero() {
+		t.Errorf("first place: %+v", first)
+	}
+
+	blocked := places[1]
+	if !blocked.Blocked || !blocked.BlockedUntil.Equal(time.UnixMilli(1795010000000).UTC()) ||
+		blocked.AccountPriority != 5 || blocked.BehindBecause != "blocked" || !blocked.SecondaryDeadline.IsZero() {
+		t.Errorf("blocked place: %+v", blocked)
+	}
+
+	if codex := places[2]; codex.Provider != "openai-codex" || codex.UsageRanked || codex.ReservePct != nil {
+		t.Errorf("codex place: %+v", codex)
+	}
+}
+
+// An omp without the endpoint answers 404: that is no ranking, not a failure.
+func TestGatewayRankingUnsupported(t *testing.T) {
+	t.Parallel()
+
+	stock := serve(t, map[string]http.HandlerFunc{})
+	broken := serve(t, map[string]http.HandlerFunc{"GET /v1/usage/ranking": func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+	}})
+
+	for name, srv := range map[string]*httptest.Server{"stock": stock, "broken": broken} {
+		gateway, err := omp.NewGateway(srv.URL, token, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = gateway.Ranking(context.Background())
+		if err == nil {
+			t.Errorf("%s: Ranking() succeeded", name)
+
+			continue
+		}
+
+		if none := errors.Is(err, accounts.ErrNoRanking); none != (name == "stock") {
+			t.Errorf("%s: errors.Is(%v, ErrNoRanking) = %t", name, err, none)
+		}
 	}
 }
 

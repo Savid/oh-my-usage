@@ -102,6 +102,77 @@ export type Account = {
    * What the account's subscription costs a month, in US dollars, as the daemon's price file says. Absent when the file prices nothing for it or there is no price file.
    */
   monthlyUsd?: number;
+  priority?: AccountPriority;
+};
+
+/**
+ * Where the gateway would pick the account for a new conversation of its provider, as the gateway's own ranking says (omp's `/v1/usage/ranking`). A conversation already under way stays on its account. Absent when the gateway does not serve its ranking or does not rank the account, such as an API key or a login the daemon cannot match to a broker credential.
+ */
+export type AccountPriority = {
+  /**
+   * Its place among its provider's ranked accounts; 0 for the one a new conversation goes to.
+   */
+  position: number;
+  /**
+   * `position` + 1 when `standing` is `ranked`.
+   */
+  rank?: number;
+  /**
+   * `ranked`: picked in `rank` order; `later`: held back while a sibling is free (in its reserve, short window nearly full, allowance spent); `last`: blocked or paused, picked only when every sibling is.
+   */
+  standing: 'ranked' | 'later' | 'last';
+  /**
+   * Why it stands there. `lapsing`: a saved reset expires before its week resets, so its week is due first (`lapsingAt`); `priority`: its configured priority puts it ahead; `headroom`: its week's headroom and reset time; `order`: nothing tells it apart.
+   */
+  reason:
+    | 'paused'
+    | 'blocked'
+    | 'allowance-spent'
+    | 'reserve'
+    | 'hot'
+    | 'lapsing'
+    | 'boost'
+    | 'priority'
+    | 'unmeasured'
+    | 'headroom'
+    | 'order';
+  /**
+   * The gateway's comparator step that put it behind the account before it, such as `reserve`, `hot`, `account-priority` or `secondary-drain`. Absent for the first.
+   */
+  behindBecause?: string;
+  /**
+   * False when the gateway ranks the provider without usage (a lone account); the order is then policy and stored order.
+   */
+  usageRanked: boolean;
+  blocked: boolean;
+  /**
+   * When the block the ranking sees ends.
+   */
+  blockedUntil?: string;
+  /**
+   * Within its usage reserve, so it waits behind siblings outside theirs.
+   */
+  inReserve: boolean;
+  /**
+   * The provider's default usage reserve, in percent, when account policies turn it on.
+   */
+  reservePct?: number;
+  /**
+   * Its short window is nearly full.
+   */
+  hot: boolean;
+  /**
+   * Its configured priority; 0 when unset.
+   */
+  accountPriority: number;
+  /**
+   * The used share of the long window the ranking reads. Absent when unmeasured.
+   */
+  weekUsed?: number;
+  /**
+   * When a saved reset makes its long window's headroom due. Absent when none does.
+   */
+  lapsingAt?: string;
 };
 
 /**
@@ -139,11 +210,15 @@ export type Resets = {
    */
   usable?: number;
   /**
-   * When the first of them expires.
+   * When the first of them that can be spent now, or may be, expires. One the provider calls unavailable does not count.
    */
   soonestExpiresAt?: string;
   /**
-   * The resets the provider described. It may list fewer than `available`.
+   * Until when the provider refuses to spend another. Absent when it does not say.
+   */
+  cooldownUntil?: string;
+  /**
+   * The unspent resets the provider described, soonest expiry first. Spent and expired ones are left out. It may list fewer than `available`.
    */
   saved?: Array<SavedReset>;
 };
@@ -157,13 +232,47 @@ export type SavedReset = {
    */
   title?: string;
   /**
+   * The provider's reset program.
+   */
+  program?: string;
+  /**
+   * The provider's own status for it.
+   */
+  status?: string;
+  /**
+   * How many resets it still holds. Absent when the provider does not say.
+   */
+  remainingCount?: number;
+  /**
    * Whether it can be spent now. Absent when the provider does not say.
    */
   usable?: boolean;
   /**
+   * `ready`: it can be spent now; `cooldown`: it can once the account's cooldown ends (`cooldownUntil`); `unavailable`: the provider will not spend it yet, such as a grant that waits for tenure; `unknown`: the provider does not say.
+   */
+  state: 'ready' | 'cooldown' | 'unavailable' | 'unknown';
+  /**
+   * `full`: it clears the account's own windows (or names none, so clears them all); `model`: it clears only a model's own limit, such as Claude's Fable week, and the short window with it.
+   */
+  scope: 'full' | 'model';
+  /**
+   * The model whose limit it clears when `scope` is `model`.
+   */
+  model?: string;
+  /**
    * The `id` of each limit that spending it would reset.
    */
   clears: Array<string>;
+  /**
+   * The used share of each limit it clears when the provider last said, by limit `id`.
+   */
+  usedFractions?: {
+    [key: string]: number;
+  };
+  /**
+   * When it was granted. Absent when the provider does not say.
+   */
+  grantedAt?: string;
   /**
    * When it expires. Absent when it does not.
    */

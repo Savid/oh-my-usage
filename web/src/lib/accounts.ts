@@ -1,4 +1,5 @@
-import type { Account, Limit, SavedReset } from '@/api';
+import type { Account, AccountPriority, Limit, SavedReset } from '@/api';
+import { formatShort } from './format';
 
 // Every provider omp (v18.19.0) can hold a credential for, by its ID. The
 // names are omp's own, shortened where omp adds what the login is for.
@@ -241,6 +242,16 @@ export function limitSeverity(limit: Limit): LimitSeverity {
   return 'normal';
 }
 
+/** What spending a saved reset clears, in a few words: "full reset", "Fable week". */
+export function resetKind(reset: SavedReset): string {
+  return reset.scope === 'model' ? `${reset.model ?? 'model'} week` : 'full reset';
+}
+
+/** Whether a saved reset can be spent now or later; one the provider will not spend yet cannot. */
+function spendable(reset: SavedReset): boolean {
+  return reset.state !== 'unavailable';
+}
+
 /** With no window to judge it by, a saved reset is called lapsing in its last day. */
 const LAST_DAY_MS = 24 * 3_600_000;
 
@@ -260,7 +271,7 @@ export function resetWindow(reset: SavedReset, limits: readonly Limit[]): Limit 
  * day.
  */
 export function isLapsing(reset: SavedReset, limits: readonly Limit[], now: number): boolean {
-  if (reset.usable === false || reset.expiresAt === undefined) return false;
+  if (!spendable(reset) || reset.expiresAt === undefined) return false;
   const expires = Date.parse(reset.expiresAt);
   if (!(expires > now)) return false;
 
@@ -273,25 +284,92 @@ export function isLapsing(reset: SavedReset, limits: readonly Limit[], now: numb
 export interface ResetOutlook {
   /** When the first that can be spent, or may be, expires; undefined when none does. */
   nextAt?: number;
+  /** That first one. */
+  next?: SavedReset;
   /** How many are lapsing (`isLapsing`). */
   lapsing: number;
   /** When the first of those expires. */
   lapsingAt?: number;
+  /** That first lapsing one. */
+  lapsingReset?: SavedReset;
 }
 
 /** An account's saved resets read against its windows' clocks. */
 export function resetOutlook(account: Account, now: number): ResetOutlook {
   const outlook: ResetOutlook = { lapsing: 0 };
   for (const reset of account.resets?.saved ?? []) {
-    if (reset.usable === false || reset.expiresAt === undefined) continue;
+    if (!spendable(reset) || reset.expiresAt === undefined) continue;
     const expires = Date.parse(reset.expiresAt);
     if (!(expires > now)) continue;
 
-    outlook.nextAt = Math.min(outlook.nextAt ?? Infinity, expires);
+    if (outlook.nextAt === undefined || expires < outlook.nextAt) {
+      outlook.nextAt = expires;
+      outlook.next = reset;
+    }
     if (isLapsing(reset, account.limits, now)) {
       outlook.lapsing += 1;
-      outlook.lapsingAt = Math.min(outlook.lapsingAt ?? Infinity, expires);
+      if (outlook.lapsingAt === undefined || expires < outlook.lapsingAt) {
+        outlook.lapsingAt = expires;
+        outlook.lapsingReset = reset;
+      }
     }
   }
   return outlook;
+}
+
+/** The gateway's comparator steps, as a reader would say them. */
+const STEPS: Record<string, string> = {
+  blocked: 'blocked',
+  'unblocks-later': 'its block ends later',
+  plan: 'its plan',
+  'service-tier': 'its service tier',
+  'allowance-spent': 'its spent allowance',
+  reserve: 'its reserve',
+  'priority-boost': "a sibling's fresh window",
+  hot: 'its nearly full 5h window',
+  'account-priority': 'a configured priority',
+  'usage-measured': 'its unmeasured usage',
+  'secondary-drain': 'less of its week to use per hour',
+  'secondary-used': 'more of its week used',
+  'primary-drain': 'less of its 5h to use per hour',
+  'primary-used': 'more of its 5h used',
+  order: 'a tie, broken by stored order',
+};
+
+/** What put an account behind the one before it in the gateway's order; undefined for the first. */
+export function priorityBehind(priority: AccountPriority): string | undefined {
+  const step = priority.behindBecause;
+  return step === undefined ? undefined : `Behind the account before it because of ${STEPS[step] ?? step}`;
+}
+
+/** Why the gateway's ranking puts an account where it stands, in a few words: "reset lapses in 1d", "under 10%". */
+export function priorityReason(priority: AccountPriority, now: number): string {
+  switch (priority.reason) {
+    case 'paused':
+      return 'paused';
+    case 'blocked': {
+      const until = priority.blockedUntil === undefined ? undefined : Date.parse(priority.blockedUntil);
+      return until !== undefined && until > now ? `blocked ${formatShort(until - now)}` : 'blocked';
+    }
+    case 'allowance-spent':
+      return 'allowance spent';
+    case 'reserve':
+      return priority.reservePct === undefined ? 'in reserve' : `under ${Math.round(priority.reservePct)}%`;
+    case 'hot':
+      return '5h nearly full';
+    case 'lapsing': {
+      const at = priority.lapsingAt === undefined ? undefined : Date.parse(priority.lapsingAt);
+      return at !== undefined && at > now ? `reset lapses in ${formatShort(at - now)}` : 'reset lapsing';
+    }
+    case 'boost':
+      return '5h untouched';
+    case 'priority':
+      return `priority ${priority.accountPriority}`;
+    case 'unmeasured':
+      return 'no usage';
+    case 'headroom':
+      return priority.weekUsed === undefined ? 'headroom' : `${Math.round((1 - priority.weekUsed) * 100)}% left`;
+    case 'order':
+      return priority.usageRanked ? 'tied' : 'stored order';
+  }
 }

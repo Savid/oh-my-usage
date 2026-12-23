@@ -14,6 +14,7 @@ import {
   strayFixture,
   trendsFixture,
 } from '@/test-utils/handlers';
+import { formatDateTime } from '@/lib/format';
 import { at, NOW_MS } from '@/test-utils/time';
 import { AccountRow } from './AccountRow';
 
@@ -35,7 +36,7 @@ describe('AccountRow', () => {
     // The second look waits on hover over the name: who it is, its saved resets, its pace.
     expect(within(row).getByRole('link', { name: 'one@example.com' })).toHaveAttribute(
       'title',
-      'One Org · $200/mo · 2 saved resets, 1 usable now; the first lapses in 28d · +10.7%/day'
+      `One Org · $200/mo · 2 saved resets, 1 usable now; full reset expires ${formatDateTime(NOW_MS + 28 * 86_400_000)}, in 28d · +10.7%/day`
     );
     // Saved resets that are not about to lapse are not on the row.
     expect(within(row).queryByTestId('lapsing')).not.toBeInTheDocument();
@@ -251,7 +252,7 @@ describe('AccountRow', () => {
     // A provider that does not say how many resets are usable gets no count.
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d`
     );
   });
 
@@ -259,9 +260,9 @@ describe('AccountRow', () => {
     render(<AccountRow {...base} account={lapsingSeatFixture} />);
 
     const row = screen.getByRole('article', { name: 'one@example.com' });
-    expect(within(row).getByTestId('lapsing')).toHaveTextContent('▲ spend 1 in 12h');
+    expect(within(row).getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend in 12h');
     expect(
-      within(row).getByText('Saved reset: spend one within 12h, before its window resets, or lose it.')
+      within(row).getByText('Saved reset: spend the full reset within 12h, before its window resets, or lose it.')
     ).toBeInTheDocument();
     // The main window's own state is not changed by it.
     expect(row).toHaveAttribute('data-severity', 'normal');
@@ -416,7 +417,7 @@ describe('AccountRow, looking ahead', () => {
     );
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d · +2.0%/h'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d · +2.0%/h`
     );
 
     const flat = { ...climbing, points: climbing.points.map(point => ({ ...point, usedFraction: 0.5 })) };
@@ -425,7 +426,7 @@ describe('AccountRow, looking ahead', () => {
     expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'codex@example.com' })).toHaveAttribute(
       'title',
-      'pro · 1 saved reset; the first lapses in 30d'
+      `pro · 1 saved reset; full reset expires ${formatDateTime(NOW_MS + 30 * 86_400_000)}, in 30d`
     );
   });
 });

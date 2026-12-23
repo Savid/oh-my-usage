@@ -76,9 +76,15 @@ busy edge would run it out, it is a dotted amber line, `▲ may run out 2d`. A s
 to lapse is a dotted amber line at its deadline. A calm fleet looks calm.
 
 **A saved reset is spent or lost.** One that expires before the window it clears resets on its own has no later window
-to be spent in: that is trouble, so it is a dotted amber line on the lane at its deadline, `▲ spend 1 in 2d`, the
-whole sentence heard. Until then it waits with the second look, since spending a reset early gives back only what
-the window has used.
+to be spent in: that is trouble, so it is a dotted amber line on the lane at its deadline, `▲ full reset: spend in
+2d` (or `▲ spend 2 in 2d` for several), the whole sentence heard. Until then it waits with the second look, which
+names the first to expire, what it clears and its date: `full reset expires 25 Dec, 07:59, in 1d 20h`, since spending
+a reset early gives back only what the window has used. Only unspent resets are shown; one the provider will not
+spend yet (a tenure grant) is listed on the account's page, `not usable yet`, and never counted as lapsing.
+
+**Priority is the gateway's, not ours.** The Priority order and each account's pill come from the gateway's own
+ranking (`/v1/usage/ranking`), with the comparator step that put an account behind the one before it on hover. A
+gateway that does not serve a ranking gets no pill and the listed order, never a guess.
 
 <Story of={Stories.Calm} />
 

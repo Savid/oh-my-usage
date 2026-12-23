@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, Limit, SavedReset } from '@/api';
+import type { Account, AccountPriority, Limit, SavedReset } from '@/api';
 import { at, NOW_MS } from '@/test-utils/time';
 import {
   accountTitle,
   groupByProvider,
   isLapsing,
   primaryLimit,
+  priorityBehind,
+  priorityReason,
+  resetKind,
   resetOutlook,
   resetWindow,
   limitSeverity,
@@ -15,6 +18,7 @@ import {
   limitTag,
   shortLimitLabel,
 } from './accounts';
+import { formatShort } from './format';
 
 const base: Account = {
   id: '00000000000000a1',
@@ -198,15 +202,17 @@ const seat: Limit[] = [
 
 describe('resetWindow', () => {
   it("is the longest window the reset clears, or the account's own when it does not say", () => {
-    expect(resetWindow({ clears: ['5h', '7d'] }, seat)?.id).toBe('7d');
-    expect(resetWindow({ clears: ['5h'] }, seat)?.id).toBe('5h');
-    expect(resetWindow({ clears: [] }, seat)?.id).toBe('7d');
-    expect(resetWindow({ clears: [] }, [])).toBeUndefined();
+    expect(resetWindow({ state: 'unknown', scope: 'full', clears: ['5h', '7d'] }, seat)?.id).toBe('7d');
+    expect(resetWindow({ state: 'unknown', scope: 'full', clears: ['5h'] }, seat)?.id).toBe('5h');
+    expect(resetWindow({ state: 'unknown', scope: 'full', clears: [] }, seat)?.id).toBe('7d');
+    expect(resetWindow({ state: 'unknown', scope: 'full', clears: [] }, [])).toBeUndefined();
   });
 });
 
 describe('isLapsing', () => {
   const reset = (expiresIn: number, more: Partial<SavedReset> = {}): SavedReset => ({
+    state: 'unknown',
+    scope: 'full',
     clears: ['7d'],
     expiresAt: at(expiresIn),
     ...more,
@@ -217,15 +223,17 @@ describe('isLapsing', () => {
     // Its window resets first, so there is a later one to spend it in.
     expect(isLapsing(reset(3 * DAY), seat, NOW_MS)).toBe(false);
     // A reset for the session alone has a session after this one.
-    expect(isLapsing(reset(DAY, { clears: ['5h'] }), seat, NOW_MS)).toBe(false);
+    expect(isLapsing(reset(DAY, { state: 'unknown', scope: 'full', clears: ['5h'] }), seat, NOW_MS)).toBe(false);
     // One that does not say what it clears is read against the account's own window.
-    expect(isLapsing(reset(DAY, { clears: [] }), seat, NOW_MS)).toBe(true);
+    expect(isLapsing(reset(DAY, { state: 'unknown', scope: 'full', clears: [] }), seat, NOW_MS)).toBe(true);
   });
 
   it('leaves out a reset that cannot be spent, never expires or has expired', () => {
-    expect(isLapsing(reset(DAY, { usable: false }), seat, NOW_MS)).toBe(false);
+    expect(isLapsing(reset(DAY, { usable: false, state: 'unavailable' }), seat, NOW_MS)).toBe(false);
+    // On cooldown it can still be spent before it expires.
+    expect(isLapsing(reset(DAY, { usable: true, state: 'cooldown' }), seat, NOW_MS)).toBe(true);
     expect(isLapsing(reset(DAY, { usable: true }), seat, NOW_MS)).toBe(true);
-    expect(isLapsing({ clears: ['7d'] }, seat, NOW_MS)).toBe(false);
+    expect(isLapsing({ state: 'unknown', scope: 'full', clears: ['7d'] }, seat, NOW_MS)).toBe(false);
     expect(isLapsing(reset(-HOUR), seat, NOW_MS)).toBe(false);
   });
 
@@ -245,23 +253,67 @@ describe('resetOutlook', () => {
       resets: {
         available: 4,
         saved: [
-          { clears: ['7d'], expiresAt: at(3 * DAY) },
-          { clears: ['7d'], usable: false, expiresAt: at(HOUR) },
-          { clears: ['7d'], expiresAt: at(DAY) },
-          { clears: ['7d'], expiresAt: at(2 * HOUR) },
-          { clears: ['7d'] },
+          { state: 'unknown', scope: 'full', clears: ['7d'], expiresAt: at(3 * DAY) },
+          { state: 'unavailable', scope: 'full', clears: ['7d'], usable: false, expiresAt: at(HOUR) },
+          { state: 'unknown', scope: 'full', clears: ['7d'], expiresAt: at(DAY) },
+          { state: 'unknown', scope: 'full', clears: ['7d'], expiresAt: at(2 * HOUR) },
+          { state: 'unknown', scope: 'full', clears: ['7d'] },
         ],
       },
     };
+    const soonest = account.resets!.saved![3];
     expect(resetOutlook(account, NOW_MS)).toEqual({
       nextAt: NOW_MS + 2 * HOUR,
+      next: soonest,
       lapsing: 2,
       lapsingAt: NOW_MS + 2 * HOUR,
+      lapsingReset: soonest,
     });
   });
 
   it('has nothing to say without resets', () => {
     expect(resetOutlook(base, NOW_MS)).toEqual({ lapsing: 0 });
     expect(resetOutlook({ ...base, resets: { available: 2, usable: 0 } }, NOW_MS)).toEqual({ lapsing: 0 });
+  });
+});
+
+describe('resetKind', () => {
+  it("names a full reset, or the model's week a reset is for", () => {
+    expect(resetKind({ state: 'ready', scope: 'full', clears: [] })).toBe('full reset');
+    expect(resetKind({ state: 'ready', scope: 'model', model: 'Fable', clears: ['anthropic:7d:fable'] })).toBe(
+      'Fable week'
+    );
+  });
+});
+
+describe('priorityReason', () => {
+  const ranked: AccountPriority = {
+    position: 0,
+    rank: 1,
+    standing: 'ranked',
+    reason: 'headroom',
+    usageRanked: true,
+    blocked: false,
+    inReserve: false,
+    hot: false,
+    accountPriority: 0,
+  };
+
+  it("says in a few words why the gateway's ranking puts an account where it stands", () => {
+    expect(priorityReason({ ...ranked, weekUsed: 0.25 }, NOW_MS)).toBe('75% left');
+    expect(priorityReason({ ...ranked, reason: 'reserve', reservePct: 10 }, NOW_MS)).toBe('under 10%');
+    expect(priorityReason({ ...ranked, reason: 'priority', accountPriority: 5 }, NOW_MS)).toBe('priority 5');
+    expect(priorityReason({ ...ranked, reason: 'blocked', blockedUntil: at(3 * HOUR) }, NOW_MS)).toBe(
+      `blocked ${formatShort(3 * HOUR)}`
+    );
+    expect(priorityReason({ ...ranked, reason: 'lapsing', lapsingAt: at(-HOUR) }, NOW_MS)).toBe('reset lapsing');
+    expect(priorityReason({ ...ranked, reason: 'order', usageRanked: false }, NOW_MS)).toBe('stored order');
+  });
+
+  it('says what put an account behind the one before it, and nothing for the first', () => {
+    expect(priorityBehind(ranked)).toBeUndefined();
+    expect(priorityBehind({ ...ranked, behindBecause: 'reserve' })).toBe(
+      'Behind the account before it because of its reserve'
+    );
   });
 });

@@ -138,12 +138,17 @@ const showcaseAccounts: AccountList = {
           {
             title: 'One full limit reset (November 2026)',
             usable: true,
+            state: 'ready',
+            scope: 'full',
             clears: ['anthropic:7d', 'anthropic:7d:fable'],
             expiresAt: at(27 * DAY),
           },
           {
             title: 'New model launch: one Fable reset for Max, Team Premium and Enterprise Premium',
             usable: false,
+            state: 'unavailable',
+            scope: 'model',
+            model: 'Fable',
             clears: ['anthropic:5h', 'anthropic:7d:fable'],
             expiresAt: at(116 * DAY),
           },
@@ -219,7 +224,11 @@ const showcaseAccounts: AccountList = {
       pausable: true,
       blocks: [],
       limits: limits(codex),
-      resets: { available: 1, soonestExpiresAt: at(29 * DAY), saved: [{ clears: [], expiresAt: at(29 * DAY) }] },
+      resets: {
+        available: 1,
+        soonestExpiresAt: at(29 * DAY),
+        saved: [{ state: 'unknown', scope: 'full', clears: [], expiresAt: at(29 * DAY) }],
+      },
       fetchedAt: at(-14_000),
     },
     {

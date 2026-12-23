@@ -20,6 +20,30 @@ type fakeGateway struct {
 	reports []accounts.Report
 	err     error
 	version string
+	ranking []accounts.RankingPlace
+	rankErr error
+}
+
+func (g *fakeGateway) Ranking(context.Context) ([]accounts.RankingPlace, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if g.rankErr != nil {
+		return nil, g.rankErr
+	}
+
+	if g.ranking == nil {
+		return nil, accounts.ErrNoRanking
+	}
+
+	return g.ranking, nil
+}
+
+func (g *fakeGateway) setRanking(ranking []accounts.RankingPlace, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	g.ranking, g.rankErr = ranking, err
 }
 
 func (g *fakeGateway) Usage(context.Context) ([]accounts.Report, error) {
@@ -242,6 +266,59 @@ func TestGatewayFailureKeepsLastGoodData(t *testing.T) {
 
 	if got := r.monitor.State().Gateway; !got.Reachable || got.Err != "" || !got.UpdatedAt.Equal(r.now) {
 		t.Errorf("after recovery: %+v", got)
+	}
+}
+
+// Each broker account takes its place from the gateway's ranking. A gateway
+// without one leaves every account without a priority; a failed read keeps
+// the last ranking.
+func TestRankingSetsPriority(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	r := newRig(t, true)
+	r.monitor.Refresh(ctx)
+
+	for _, a := range r.monitor.State().Accounts {
+		if a.Priority != nil {
+			t.Fatalf("priority without a ranking: %+v", a)
+		}
+	}
+
+	r.gateway.setRanking([]accounts.RankingPlace{
+		{Provider: "anthropic", CredentialID: 6, Position: 0, UsageRanked: true, UsageMeasured: true},
+		{Provider: "anthropic", CredentialID: 1, Position: 1, UsageRanked: true, UsageMeasured: true, InReserve: true, BehindBecause: "reserve"},
+	}, nil)
+	r.monitor.Refresh(ctx)
+
+	check := func(when string) {
+		t.Helper()
+
+		state := r.monitor.State()
+		two, one := find(t, state, "two@example.com"), find(t, state, "one@example.com")
+
+		if two.Priority == nil || two.Priority.Rank != 1 || two.Priority.Standing != accounts.StandingRanked {
+			t.Errorf("%s: first: %+v", when, two.Priority)
+		}
+
+		if one.Priority == nil || one.Priority.Position != 1 || one.Priority.Standing != accounts.StandingLater ||
+			one.Priority.Reason != "reserve" || one.Priority.Rank != 0 {
+			t.Errorf("%s: second: %+v", when, one.Priority)
+		}
+	}
+	check("ranked")
+
+	r.gateway.setRanking(nil, errors.New("connection reset"))
+	r.monitor.Refresh(ctx)
+	check("after a failed read")
+
+	r.gateway.setRanking(nil, nil)
+	r.monitor.Refresh(ctx)
+
+	for _, a := range r.monitor.State().Accounts {
+		if a.Priority != nil {
+			t.Errorf("priority kept after the gateway stopped serving a ranking: %+v", a)
+		}
 	}
 }
 

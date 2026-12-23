@@ -5,7 +5,6 @@ import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { useTraffic } from '@/hooks/useTraffic';
 import { orderAccounts, viewAccount, type AccountOrder } from '@/lib/fleet';
-import { gatewayPriority, type Priority } from '@/lib/priority';
 import { primaryLimit } from '@/lib/accounts';
 import type { PoolForecast } from '@/api';
 import { headlinePools, poolLimits } from '@/lib/pools';
@@ -46,7 +45,6 @@ export function AccountsPage(): JSX.Element {
     if (forecast) poolForecasts.set(pool.provider, forecast);
   }
   const views = list ? list.accounts.map(account => viewAccount(account, charts.trends, now)) : [];
-  const priorities = list ? gatewayPriority(list.accounts, now) : new Map<string, Priority>();
   // One timeline for every lane, on one scale: the history's week, now, and half a week ahead.
   const span = timelineSpan(charts.since, now);
   const [cursor, setCursor] = useState<number>();
@@ -109,7 +107,7 @@ export function AccountsPage(): JSX.Element {
                 </div>
               </div>
               <div className="divide-y divide-border">
-                {orderAccounts(views, order, priorities).map(view => (
+                {orderAccounts(views, order).map(view => (
                   <AccountRow
                     key={view.account.id}
                     account={view.account}

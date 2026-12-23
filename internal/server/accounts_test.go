@@ -37,7 +37,7 @@ func TestListAccounts(t *testing.T) {
 	checkSeat(t, list.Accounts[0])
 
 	stray := list.Accounts[1]
-	if stray.Pausable || stray.Kind.Set || stray.MonthlyUsd.Set || stray.Email.Set || stray.Resets.Set || stray.FetchedAt.Set || stray.Limits == nil {
+	if stray.Pausable || stray.Kind.Set || stray.MonthlyUsd.Set || stray.Email.Set || stray.Resets.Set || stray.FetchedAt.Set || stray.Priority.Set || stray.Limits == nil {
 		t.Errorf("stray = %+v", stray)
 	}
 
@@ -79,25 +79,41 @@ func checkSeat(t *testing.T, seat rest.Account) {
 	}
 
 	checkResets(t, seat.Resets.Value)
+	checkPriority(t, seat.Priority)
+}
+
+func checkPriority(t *testing.T, opt rest.OptAccountPriority) {
+	t.Helper()
+
+	priority := opt.Value
+	if !opt.Set || priority.Position != 0 || priority.Rank.Value != 1 ||
+		priority.Standing != rest.AccountPriorityStandingRanked || priority.Reason != rest.AccountPriorityReasonLapsing ||
+		priority.ReservePct.Value != 10 || priority.WeekUsed.Value != 0.76 || !priority.LapsingAt.Value.Equal(testNow.Add(24*time.Hour)) ||
+		priority.BehindBecause.Set || priority.BlockedUntil.Set || !priority.UsageRanked {
+		t.Errorf("priority = %+v", opt)
+	}
 }
 
 func checkResets(t *testing.T, resets rest.Resets) {
 	t.Helper()
 
-	if resets.Available != 2 || resets.Usable.Value != 1 || !resets.SoonestExpiresAt.Set || len(resets.Saved) != 2 {
+	if resets.Available != 2 || resets.Usable.Value != 1 || !resets.SoonestExpiresAt.Set || !resets.CooldownUntil.Set ||
+		len(resets.Saved) != 2 {
 		t.Fatalf("resets = %+v", resets)
 	}
 
 	full := resets.Saved[0]
 	if full.Title.Value != "One full limit reset" || !full.Usable.Value || !slices.Equal(full.Clears, []string{"anthropic:7d"}) ||
-		!full.ExpiresAt.Set {
+		!full.ExpiresAt.Set || full.Program.Value != "cedar_ember" || full.Status.Value != "available" ||
+		full.RemainingCount.Value != 1 || full.State != rest.SavedResetStateReady || full.Scope != rest.SavedResetScopeFull ||
+		full.Model.Set || full.UsedFractions.Value["anthropic:7d"] != 0.76 || !full.GrantedAt.Set {
 		t.Errorf("saved reset = %+v", full)
 	}
 
 	// A reset the provider said nothing about: no title, no word on whether it
 	// can be spent, nothing it clears, no expiry.
 	if bare := resets.Saved[1]; bare.Title.Set || bare.Usable.Set || bare.ExpiresAt.Set || bare.Clears == nil ||
-		len(bare.Clears) != 0 {
+		len(bare.Clears) != 0 || bare.State != rest.SavedResetStateUnknown || bare.RemainingCount.Set || bare.UsedFractions.Set {
 		t.Errorf("bare saved reset = %+v", bare)
 	}
 }

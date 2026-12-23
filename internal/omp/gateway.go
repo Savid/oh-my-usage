@@ -3,6 +3,7 @@ package omp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -59,6 +60,70 @@ func (g *Gateway) Usage(ctx context.Context) ([]accounts.Report, error) {
 	return reports, nil
 }
 
+// Ranking reads the order the gateway picks each provider's OAuth accounts in
+// for a new conversation, from omp's own ranking. It reads the gateway's
+// cached usage and refreshes nothing upstream. An omp without
+// `/v1/usage/ranking` answers accounts.ErrNoRanking.
+func (g *Gateway) Ranking(ctx context.Context) ([]accounts.RankingPlace, error) {
+	var out struct {
+		Rankings []struct {
+			Provider    string   `json:"provider"`
+			UsageRanked bool     `json:"usageRanked"`
+			ReservePct  *float64 `json:"reservePct"`
+			Places      []struct {
+				CredentialID      int64   `json:"credentialId"`
+				Position          int     `json:"position"`
+				Blocked           bool    `json:"blocked"`
+				BlockedUntil      int64   `json:"blockedUntil"`
+				InReserve         bool    `json:"inReserve"`
+				AccountPriority   int     `json:"accountPriority"`
+				AllowanceSpent    bool    `json:"allowanceSpent"`
+				PriorityBoost     bool    `json:"priorityBoost"`
+				Hot               bool    `json:"hot"`
+				UsageMeasured     bool    `json:"usageMeasured"`
+				SecondaryUsed     float64 `json:"secondaryUsed"`
+				SecondaryDeadline int64   `json:"secondaryDeadline"`
+				BehindBecause     string  `json:"behindBecause"`
+			} `json:"places"`
+		} `json:"rankings"`
+	}
+
+	if err := g.c.do(ctx, http.MethodGet, "/v1/usage/ranking", nil, nil, &out); err != nil {
+		if statusErr, ok := errors.AsType[*StatusError](err); ok && statusErr.Status == http.StatusNotFound {
+			return nil, accounts.ErrNoRanking
+		}
+
+		return nil, err
+	}
+
+	var places []accounts.RankingPlace
+
+	for _, ranking := range out.Rankings {
+		for _, p := range ranking.Places {
+			places = append(places, accounts.RankingPlace{
+				Provider:          ranking.Provider,
+				CredentialID:      p.CredentialID,
+				Position:          p.Position,
+				UsageRanked:       ranking.UsageRanked,
+				ReservePct:        ranking.ReservePct,
+				Blocked:           p.Blocked,
+				BlockedUntil:      fromMillis(p.BlockedUntil),
+				InReserve:         p.InReserve,
+				AllowanceSpent:    p.AllowanceSpent,
+				PriorityBoost:     p.PriorityBoost,
+				Hot:               p.Hot,
+				UsageMeasured:     p.UsageMeasured,
+				AccountPriority:   p.AccountPriority,
+				SecondaryUsed:     p.SecondaryUsed,
+				SecondaryDeadline: fromMillis(p.SecondaryDeadline),
+				BehindBecause:     p.BehindBecause,
+			})
+		}
+	}
+
+	return places, nil
+}
+
 // usageReport is omp's UsageReport (packages/ai/src/usage.ts). Epoch fields
 // are milliseconds.
 type usageReport struct {
@@ -89,14 +154,21 @@ type usageLimit struct {
 	} `json:"amount"`
 }
 
+// resetCredits is omp's UsageResetCredits.
 type resetCredits struct {
-	AvailableCount  int  `json:"availableCount"`
-	RedeemableCount *int `json:"redeemableCount"`
+	AvailableCount  int    `json:"availableCount"`
+	RedeemableCount *int   `json:"redeemableCount"`
+	CooldownUntil   string `json:"cooldownUntil"`
 	Credits         []struct {
-		Title     string   `json:"title"`
-		Usable    *bool    `json:"usable"`
-		Clears    []string `json:"clears"`
-		ExpiresAt string   `json:"expiresAt"`
+		Title          string             `json:"title"`
+		Program        string             `json:"program"`
+		Status         string             `json:"status"`
+		RemainingCount *int               `json:"remainingCount"`
+		Usable         *bool              `json:"usable"`
+		Clears         []string           `json:"clears"`
+		UsedFractions  map[string]float64 `json:"usedFractions"`
+		GrantedAt      string             `json:"grantedAt"`
+		ExpiresAt      string             `json:"expiresAt"`
 	} `json:"credits"`
 }
 
@@ -141,7 +213,7 @@ func (r usageReport) report() accounts.Report {
 	}
 
 	if r.ResetCredits != nil {
-		out.Resets = r.ResetCredits.resets()
+		out.ResetCredits = r.ResetCredits.inventory()
 	}
 
 	return out
@@ -157,46 +229,39 @@ func (r usageReport) meta(key string) string {
 	return value
 }
 
-func (c resetCredits) resets() *accounts.Resets {
-	out := &accounts.Resets{Available: c.AvailableCount}
-
-	// Some providers say which resets can be spent now, some give a count,
-	// some neither: then Usable stays unknown rather than reading as zero.
-	var usable *int
-
-	for _, credit := range c.Credits {
-		if credit.Usable != nil {
-			if usable == nil {
-				usable = new(int)
-			}
-
-			if *credit.Usable {
-				*usable++
-			}
-		}
-
-		saved := accounts.SavedReset{Title: credit.Title, Usable: credit.Usable, Clears: credit.Clears}
-
-		// A reset with no readable expiry is still listed; it just never
-		// counts as the soonest to expire.
-		if expires, err := time.Parse(time.RFC3339, credit.ExpiresAt); err == nil {
-			saved.ExpiresAt = expires.UTC()
-
-			if out.SoonestExpiresAt.IsZero() || saved.ExpiresAt.Before(out.SoonestExpiresAt) {
-				out.SoonestExpiresAt = saved.ExpiresAt
-			}
-		}
-
-		out.Saved = append(out.Saved, saved)
+func (c resetCredits) inventory() *accounts.ResetInventory {
+	out := &accounts.ResetInventory{
+		Available:     c.AvailableCount,
+		Redeemable:    c.RedeemableCount,
+		CooldownUntil: parseTime(c.CooldownUntil),
+		Credits:       make([]accounts.Credit, 0, len(c.Credits)),
 	}
 
-	// The provider's own count wins over the per-credit flags when it has one.
-	out.Usable = usable
-	if c.RedeemableCount != nil {
-		out.Usable = c.RedeemableCount
+	for _, credit := range c.Credits {
+		out.Credits = append(out.Credits, accounts.Credit{
+			Title:         credit.Title,
+			Program:       credit.Program,
+			Status:        credit.Status,
+			Remaining:     credit.RemainingCount,
+			Usable:        credit.Usable,
+			Clears:        credit.Clears,
+			UsedFractions: credit.UsedFractions,
+			GrantedAt:     parseTime(credit.GrantedAt),
+			ExpiresAt:     parseTime(credit.ExpiresAt),
+		})
 	}
 
 	return out
+}
+
+// parseTime reads omp's ISO timestamps; an empty or unreadable one is zero.
+func parseTime(value string) time.Time {
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}
+	}
+
+	return t.UTC()
 }
 
 // fromMillis converts omp's epoch milliseconds; zero stays the zero time.

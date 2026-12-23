@@ -8,7 +8,6 @@ import { Panel } from '@/components/Layout/Panel';
 import { useConfig } from '@/hooks/useConfig';
 import { useNow } from '@/hooks/useNow';
 import { providerName } from '@/lib/accounts';
-import { gatewayPriority } from '@/lib/priority';
 import type { AccountPageProps } from './AccountPage.types';
 import { AccountFacts } from './components/AccountFacts';
 import { AccountTraffic } from './components/AccountTraffic';
@@ -60,13 +59,7 @@ export function AccountPage({ accountId }: AccountPageProps): JSX.Element {
                 Loading the account…
               </p>
             ) : account ? (
-              <AccountSummary
-                account={account}
-                priority={list ? gatewayPriority(list.accounts, now).get(account.id) : undefined}
-                controls={config.data?.controls ?? false}
-                samples={samples}
-                now={now}
-              />
+              <AccountSummary account={account} controls={config.data?.controls ?? false} samples={samples} now={now} />
             ) : (
               list && <p className="text-caption text-muted">The gateway no longer reports this account.</p>
             )}
