@@ -170,7 +170,8 @@ describe('UsageLane', () => {
     expect(resetPlan).toBeDefined();
     expect(screen.queryByTestId('runout')).not.toBeInTheDocument();
     expect(screen.queryByTestId('lapsing')).not.toBeInTheDocument();
-    expect(screen.getByTestId('priority-from')).toHaveTextContent('priority in 12h');
+    // The drop in the forecast says it: no words are added to the lane.
+    expect(screen.queryByText(/priority|full reset within/, { selector: 'text' })).not.toBeInTheDocument();
 
     // With no plan it does run out, and its reset is best spent then: one thing to do, not two dates.
     const bare = { ...resetPlanSeats.fillingFirst, resetPlan: undefined };
@@ -271,14 +272,5 @@ describe('UsageLane', () => {
     rerender(<UsageLane {...base} account={keyFixture} onPin={onPin} cursor={NOW_MS + DAY} pinned />);
     expect(screen.getByTestId('cursor')).toHaveAttribute('data-pinned', 'true');
     expect(screen.getByTestId('cursor').querySelector('line')).toHaveClass('stroke-accent');
-  });
-
-  it('marks the latest a planned reset is spent, inside the lane only', () => {
-    const { rerender } = render(<UsageLane {...base} account={resetPlanSeats.fillingFirst} />);
-    expect(screen.getByTestId('planned-reset')).toBeInTheDocument();
-
-    // Its latest moment is past the lane's end: the row's own line says it.
-    rerender(<UsageLane {...base} span={{ ...span, end: NOW_MS + DAY }} account={resetPlanSeats.fillingFirst} />);
-    expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();
   });
 });

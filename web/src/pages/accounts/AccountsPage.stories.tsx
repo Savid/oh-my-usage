@@ -96,7 +96,6 @@ export const PlannedResets: Story = {
   play: async ({ canvas }) => {
     const planned = await canvas.findByRole('region', { name: 'Planned resets' });
     await expect(within(planned).getAllByRole('listitem')).toHaveLength(8);
-    await expect(canvas.getAllByTestId('row-plan')).toHaveLength(9);
   },
 };
 

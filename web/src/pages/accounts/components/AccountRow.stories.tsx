@@ -152,8 +152,9 @@ export const PauseFailedInteraction: Story = {
 export const PlanNextWindow: Story = {
   args: { account: resetPlanSeats.nextWindow, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Priority once its week resets in 69m, to spend its full reset'
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Priority once its week resets in 69m, to spend its full reset')
     );
   },
 };
@@ -161,43 +162,59 @@ export const PlanNextWindow: Story = {
 export const PlanFilling: Story = {
   args: { account: resetPlanSeats.filling, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Priority in 12h, to fill and spend its full reset');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Priority in 12h, to fill and spend its full reset')
+    );
   },
 };
 
 export const PlanFillingFirst: Story = {
   args: { account: resetPlanSeats.fillingFirst, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('First now, to fill and spend its full reset');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('First now, to fill and spend its full reset')
+    );
   },
 };
 
 export const PlanDue: Story = {
   args: { account: resetPlanSeats.due, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('About to spend its full reset');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('About to spend its full reset')
+    );
   },
 };
 
 export const PlanHeld: Story = {
   args: { account: resetPlanSeats.held, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Full reset held: cooling down for 5h');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Full reset held: cooling down for 5h')
+    );
   },
 };
 
 export const PlanPaused: Story = {
   args: { account: resetPlanSeats.paused, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Paused, but still spends its full reset in 1d 8h');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Paused, but still spends its full reset in 1d 8h')
+    );
   },
 };
 
 export const PlanBlocked: Story = {
   args: { account: resetPlanSeats.blocked, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Fills to 98% once unblocked, then spends its full reset'
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Fills to 98% once unblocked, then spends its full reset')
     );
   },
 };
@@ -205,15 +222,19 @@ export const PlanBlocked: Story = {
 export const PlanSpent: Story = {
   args: { account: resetPlanSeats.spent, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Spent its full reset 12m ago');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Spent its full reset 12m ago')
+    );
   },
 };
 
 export const PlanOld: Story = {
   args: { account: resetPlanSeats.old, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Priority now, to fill and spend its full reset · plan 22m old'
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Priority now, to fill and spend its full reset')
     );
   },
 };
@@ -221,6 +242,9 @@ export const PlanOld: Story = {
 export const PlanLongName: Story = {
   args: { account: resetPlanSeats.several, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Priority now, to fill and spend its full reset');
+    await expect(canvas.getByRole('heading').querySelector('a')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Priority now, to fill and spend its full reset')
+    );
   },
 };

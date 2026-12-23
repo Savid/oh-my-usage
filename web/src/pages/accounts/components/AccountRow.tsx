@@ -173,15 +173,11 @@ export function AccountRow({
     const time = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
     return time !== undefined && time > now ? time - now : undefined;
   };
-  // What the gateway plans for its saved reset; one that opens on the window's own reset says that here.
-  const plan = planLine({ ...account, paused }, now);
   const resets = (
     blocked
       ? []
       : [
-          ...(primary && primary.id !== plan?.resetOf
-            ? [{ limit: primary, hit: (primary.usedFraction ?? 0) >= 1 }]
-            : []),
+          ...(primary ? [{ limit: primary, hit: (primary.usedFraction ?? 0) >= 1 }] : []),
           ...account.limits
             .filter(limit => limit !== primary && (limit.usedFraction ?? 0) >= 1)
             .map(limit => ({ limit, hit: true })),
@@ -190,10 +186,12 @@ export function AccountRow({
     const left = resetIn(limit);
     return left === undefined ? [] : [{ key: limit.id, tag: limitTag(limit), left, hit }];
   });
-  // The second look, on hover over the name: who it is beyond its name, its saved resets and its pace.
+  // The second look, on hover over the name: who it is beyond its name, its saved resets,
+  // what the gateway plans for the next one, and its pace.
   const details = [
     about(account),
     savedResets({ ...account, paused }, now),
+    planLine({ ...account, paused }, now),
     view.burn !== undefined && view.burn > 0 ? `+${formatPace(view.burn)}` : undefined,
   ]
     .filter(Boolean)
@@ -290,14 +288,6 @@ export function AccountRow({
           <div className="flex shrink-0">
             <PauseButton paused={paused} pending={pause.pending} onToggle={pause.toggle} />
           </div>
-        )}
-
-        {plan && (
-          // Its own line, as wide as the gutter lets it be, under the name.
-          <p data-testid="row-plan" className="basis-full pl-26 text-micro text-muted lg:pl-30">
-            {plan.text}
-            {plan.old !== undefined && <span className="text-warn"> · plan {formatShort(plan.old)} old</span>}
-          </p>
         )}
 
         {pause.error && (

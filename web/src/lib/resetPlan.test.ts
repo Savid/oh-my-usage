@@ -4,10 +4,10 @@ import { resetPlanSeats as seats, seatFixture } from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 import { resetOutlook } from './accounts';
 import { formatDateTime } from './format';
-import { planAge, planLine, planMark, plannedResets, planOnTrack, priorityMark, planSteps } from './resetPlan';
+import { planAge, planLine, planMark, plannedResets, planOnTrack, planSteps } from './resetPlan';
 
 const HOUR = 3_600_000;
-const line = (account: Account, now = NOW_MS): string | undefined => planLine(account, now)?.text;
+const line = (account: Account, now = NOW_MS): string | undefined => planLine(account, now);
 const planned = (account: Account, over: Partial<ResetPlan>): Account => ({
   ...account,
   resetPlan: { ...account.resetPlan!, ...over },
@@ -37,19 +37,18 @@ describe('planLine', () => {
     expect(planLine(seats.spent, NOW_MS + 25 * HOUR)).toBeUndefined();
   });
 
-  it('names the window whose reset it gives, so the row does not say it twice', () => {
-    expect(planLine(seats.nextWindow, NOW_MS)?.resetOf).toBe('anthropic:7d');
-    expect(planLine(seats.filling, NOW_MS)?.resetOf).toBeUndefined();
-  });
-
   it('says how old the plan is only once the gateway has missed a few', () => {
-    expect(planLine(seats.filling, NOW_MS)?.old).toBeUndefined();
-    expect(planLine(seats.old, NOW_MS)?.old).toBe(22 * 60_000);
+    expect(planAge([seats.filling], NOW_MS)).toBeUndefined();
     expect(planAge([seats.filling, seats.old], NOW_MS)).toBe(22 * 60_000);
   });
 
   it('names a model reset by its model', () => {
     expect(line(planned(seats.due, { scope: 'model', model: 'Fable' }))).toBe('About to spend its Fable reset');
+  });
+
+  it('gives the later of the week resetting and the switch', () => {
+    const later = planned(seats.nextWindow, { fillBy: at(50 * HOUR) });
+    expect(line(later)).toBe('Priority in 2d 2h, after its week resets, to spend its full reset');
   });
 
   it('keeps up with the clock between two plans', () => {
@@ -149,24 +148,6 @@ describe('planSteps', () => {
       'now: Full reset about to be spent',
       'next: Week resets on its own',
     ]);
-  });
-});
-
-describe('priorityMark', () => {
-  it('says when the gateway starts to prefer an account, while that is ahead', () => {
-    expect(priorityMark(seats.filling, NOW_MS)).toEqual({ at: NOW_MS + 12 * HOUR, text: 'priority in 12h' });
-    expect(priorityMark(seats.fillingFirst, NOW_MS)).toBeUndefined();
-    // First already, the moment changes nothing; at the reset, the reset says it; paused, it never comes.
-    expect(priorityMark({ ...seats.filling, priority: seats.fillingFirst.priority }, NOW_MS)).toBeUndefined();
-    expect(priorityMark(seats.nextWindow, NOW_MS)).toBeUndefined();
-    expect(priorityMark({ ...seats.filling, paused: true }, NOW_MS)).toBeUndefined();
-  });
-
-  it('waits for the week to reset, and says when both are known', () => {
-    const later = planned(seats.nextWindow, { fillBy: at(50 * HOUR) });
-    expect(line(later)).toBe('Priority in 2d 2h, after its week resets, to spend its full reset');
-    expect(planLine(later, NOW_MS)?.resetOf).toBeUndefined();
-    expect(priorityMark(later, NOW_MS)?.at).toBe(NOW_MS + 50 * HOUR);
   });
 });
 

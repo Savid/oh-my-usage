@@ -84,17 +84,15 @@ names the first to expire, what it clears and its date: `full reset expires 25 D
 a reset early gives back only what the window has used. Only unspent resets are shown; one the provider will not
 spend yet (a tenure grant) is listed on the account's page, `not usable yet`, and never counted as lapsing.
 
-**What is planned is said as a forecast.** A gateway that spends saved resets by itself serves what it plans
-(`/v1/usage/reset-plan`), and the row says it in one quiet line under the name: when the gateway starts to prefer the account, and what for. `Priority in 12h, to fill and
-spend its full reset`, then `Priority now, …`, for several accounts can have it at once; only the one the gateway ranks
-first says `First now, …`. Or `Priority once its week resets in 69m, …`, `Full reset held: cooling down for 5h`, `Spent its full reset 12m ago`. A line that gives the week's own reset takes its place, so the time is
-said once. When a reset is spent depends on demand, so nothing promises a moment, only a latest one. A reset the gateway
-is on its way to spend is no trouble: its amber line on the lane gives way to a thin grey one at the latest moment it is
-spent, `full reset within 1d 8h`, and where there is room a small blue one says when its priority starts. The two never
-stand beside a run-out they make untrue: a window whose reset is spent first is not said to run out, and one that runs
-out with a reset nobody plans to spend says to spend it `once out`. It turns amber again when the reset is held, the account is paused with too little used
-to spend it on (a pause stops traffic, not the spend), or the plan is over 15 minutes old, which the line says. Without a plan nothing is said, never a guess. Every word of it
-comes from one place, `lib/resetPlan.ts`.
+**What is planned is drawn, not written.** A gateway that spends saved resets by itself serves what it plans
+(`/v1/usage/reset-plan`). On the lane the forecast simply drops where the reset is spent and climbs again; the row
+itself stays as it is, no taller and with no words added. The sentence (`Priority in 12h, to fill and spend its full
+reset`) waits with the second look, on the account's page and in the Planned resets list. When a reset is spent depends
+on demand, so nothing promises a moment, only a latest one. A reset the gateway is on its way to spend is no trouble,
+so its amber line leaves the lane, and a window whose reset is spent first is not said to run out. The amber returns
+when the reset is held, the account is paused with too little used to spend it on (a pause stops traffic, not the
+spend), or the plan is over 15 minutes old. Without a plan nothing is said, never a guess. Every word of it comes from
+one place, `lib/resetPlan.ts`.
 
 **Priority is the gateway's, not ours.** The Priority order and each account's pill come from the gateway's own
 ranking (`/v1/usage/ranking`), with the comparator step that put an account behind the one before it on hover. A

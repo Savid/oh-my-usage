@@ -150,15 +150,6 @@ function recentlySpent(account: Account, now: number): { kind: string; at: numbe
   return { kind: kindOf(spent), at, used: spent.used };
 }
 
-/** What the gateway plans for an account's saved reset, or last did, on one line. */
-export interface PlanLine {
-  text: string;
-  /** How old the plan is, when it is old enough to say. */
-  old?: number;
-  /** The limit whose own reset the line already gives. */
-  resetOf?: string;
-}
-
 /**
  * When the gateway starts to prefer an account so its window is full before its
  * saved reset is lost: once its window has reset, and any block has lifted.
@@ -169,15 +160,15 @@ function priorityFrom(reading: Reading, account: Account, now: number): number {
   return Math.max(reading.fillBy ?? now, reset, isBlocked(account, now) ? Date.parse(account.blockedUntil ?? '') : now);
 }
 
-function lineOf(reading: Reading, account: Account, now: number): PlanLine {
-  const { kind, window, full, old, resetsAt } = reading;
+function lineOf(reading: Reading, account: Account, now: number): string {
+  const { kind, window, full, resetsAt } = reading;
   const to = full === undefined ? '' : ` to ${full}`;
 
   switch (reading.state) {
     case 'due':
-      return { text: `About to spend its ${kind}`, old };
+      return `About to spend its ${kind}`;
     case 'held':
-      return { text: `${sentence(kind)} held: ${holdWords(reading, account, now)}`, old };
+      return `${sentence(kind)} held: ${holdWords(reading, account, now)}`;
     case 'next-window':
     case 'filling':
       break;
@@ -185,26 +176,22 @@ function lineOf(reading: Reading, account: Account, now: number): PlanLine {
   if (account.paused) {
     // A pause stops traffic, not the sweep: what is used now is what it is judged by.
     const enough = reading.state === 'filling' && (reading.used ?? 0) >= (reading.minUsed ?? 0);
-    if (!enough) return { text: `Paused: its ${kind} is wasted unless it is resumed`, old };
+    if (!enough) return `Paused: its ${kind} is wasted unless it is resumed`;
     const by = reading.spendBy === undefined ? '' : ` in ${formatShort(reading.spendBy - now)}`;
-    return { text: `Paused, but still spends its ${kind}${by}`, old };
+    return `Paused, but still spends its ${kind}${by}`;
   }
   if (reading.state === 'next-window') {
     const from = priorityFrom(reading, account, now);
     if (resetsAt !== undefined && from > resetsAt) {
-      return { text: `Priority in ${formatShort(from - now)}, after its ${window} resets, to spend its ${kind}`, old };
+      return `Priority in ${formatShort(from - now)}, after its ${window} resets, to spend its ${kind}`;
     }
     const when = resetsAt === undefined ? '' : ` in ${formatShort(resetsAt - now)}`;
-    return {
-      text: `Priority once its ${window} resets${when}, to spend its ${kind}`,
-      old,
-      resetOf: reading.limitId,
-    };
+    return `Priority once its ${window} resets${when}, to spend its ${kind}`;
   }
-  if (isBlocked(account, now)) return { text: `Fills${to} once unblocked, then spends its ${kind}`, old };
+  if (isBlocked(account, now)) return `Fills${to} once unblocked, then spends its ${kind}`;
   const from = priorityFrom(reading, account, now);
   const turn = isFirst(account) ? 'First now' : from > now ? `Priority in ${formatShort(from - now)}` : 'Priority now';
-  return { text: `${turn}, to fill and spend its ${kind}`, old };
+  return `${turn}, to fill and spend its ${kind}`;
 }
 
 /**
@@ -212,12 +199,12 @@ function lineOf(reading: Reading, account: Account, now: number): PlanLine {
  * just spent when it plans no other: "Priority now, to fill and spend its full
  * reset". Undefined when there is neither.
  */
-export function planLine(account: Account, now: number): PlanLine | undefined {
+export function planLine(account: Account, now: number): string | undefined {
   const reading = read(account, now);
   if (reading) return lineOf(reading, account, now);
 
   const spent = recentlySpent(account, now);
-  return spent && { text: `Spent its ${spent.kind} ${formatShort(now - spent.at)} ago` };
+  return spent && `Spent its ${spent.kind} ${formatShort(now - spent.at)} ago`;
 }
 
 /**
@@ -239,15 +226,6 @@ export function refillsFirst(account: Account, limitId: string | undefined, now:
     (reading?.state === 'filling' || reading?.state === 'due') &&
     reading.limitId === limitId
   );
-}
-
-/** When the gateway starts to prefer the account, for the lane; undefined when it does by now, or at its reset. */
-export function priorityMark(account: Account, now: number): { at: number; text: string } | undefined {
-  const reading = read(account, now);
-  if (!reading || account.paused || !planOnTrack(account, now) || reading.state === 'due') return undefined;
-  if (reading.state === 'filling' && isFirst(account)) return undefined;
-  const at = priorityFrom(reading, account, now);
-  return at > now && at !== reading.resetsAt ? { at, text: `priority in ${formatShort(at - now)}` } : undefined;
 }
 
 /** The latest moment a reset on its way is spent, for the lane; undefined once that has come. */
@@ -420,7 +398,7 @@ export function plannedResets(accounts: readonly Account[], now: number): Planne
     .flatMap((account): PlannedEntry[] => {
       const reading = read(account, now);
       if (!reading) return [];
-      const line = lineOf(reading, account, now).text;
+      const line = lineOf(reading, account, now);
       if (reading.state === 'due') return [{ account, line, when: 'about now', at: now }];
       if (reading.state !== 'held' && reading.spendBy !== undefined) {
         return [{ account, line, when: `by ${formatDateTime(reading.spendBy)}`, at: reading.spendBy }];

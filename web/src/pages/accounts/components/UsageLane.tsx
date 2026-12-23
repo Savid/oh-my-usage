@@ -13,7 +13,7 @@ import {
 } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatCount, formatPercent, formatShort } from '@/lib/format';
-import { planMark, planOnTrack, priorityMark, refillsFirst } from '@/lib/resetPlan';
+import { planMark, planOnTrack, refillsFirst } from '@/lib/resetPlan';
 import { providerTone, type ProviderTone } from '@/lib/providerTones';
 import { ahead, basisWords, type Ahead } from '@/lib/pathAhead';
 import type { SparkPoint } from '@/lib/sparkline';
@@ -399,7 +399,6 @@ export function UsageLane({
   // A reset the gateway is on its way to spend is no trouble: a quiet mark at its latest moment, not an alarm.
   const outlook = resetOutlook(account, now, planOnTrack(seat, now));
   const planned = planMark(seat, now);
-  const priority = priorityMark(seat, now);
   const lapsingAt = outlook.lapsingAt;
   const mainTag = primary ? limitTag(primary) : '';
   const bars = primary ? [] : trafficBars(traffic, account.provider, span, now);
@@ -555,10 +554,6 @@ export function UsageLane({
       : outlook.lapsing === 1 && outlook.lapsingReset
         ? `▲ ${resetKind(outlook.lapsingReset)}: spend ${spendWhen}`
         : `▲ spend ${outlook.lapsing} ${spendWhen}`;
-  // Quiet: words with no room between now and the lane's end are left to the row's own line.
-  const plannedBeside =
-    planned && planned.at <= span.end ? beside(scale.x(planned.at), bottom - 6, planned.text, width) : undefined;
-  const plannedPlaced = plannedBeside && plannedBeside.box.left > nowX ? plannedBeside : undefined;
   const lapsingPlaced =
     lapsingText === undefined || lapsingAt === undefined
       ? undefined
@@ -566,8 +561,7 @@ export function UsageLane({
         ? before(scale.x(lapsingAt), bottom - 6, lapsingText)
         : place(width - STEP, bottom - 6, 'end', `${lapsingText} →`);
   // Should the held words meet a saved reset's, they move to the line above.
-  const resetWords = lapsingPlaced ?? plannedPlaced;
-  if (heldPlaced && heldText && resetWords && overlaps(heldPlaced.box, resetWords.box)) {
+  if (heldPlaced && heldText && lapsingPlaced && overlaps(heldPlaced.box, lapsingPlaced.box)) {
     heldPlaced = place(
       heldPlaced.x,
       bottom - 6 - MICRO_ASCENT - MICRO_DESCENT,
@@ -575,18 +569,6 @@ export function UsageLane({
       heldText.toUpperCase()
     );
   }
-
-  // On the line above where it would meet other words, and left to the row's own line where neither has room.
-  const priorityPlaced =
-    priority && priority.at <= span.end
-      ? [bottom - 6, bottom - 6 - MICRO_ASCENT - MICRO_DESCENT]
-          .map(y => beside(scale.x(priority.at), y, priority.text, width))
-          .find(
-            ({ box }) =>
-              box.left > nowX &&
-              ![resetWords, heldPlaced].some(other => other !== undefined && overlaps(other.box, box))
-          )
-      : undefined;
 
   /** The moment under the pointer, or nothing on a lane with no width. */
   const timeAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
@@ -623,7 +605,6 @@ export function UsageLane({
             ))}
           </ul>
         )}
-        {priority && <p>The gateway gives it {priority.text}, to fill it before its saved reset is spent.</p>}
         {planned && <p>The gateway plans to spend its {planned.text} at the latest.</p>}
         {lapsingAt !== undefined && (
           <p>
@@ -814,53 +795,6 @@ export function UsageLane({
                 opacity={shown(resetPlaced)}
                 className={resetsAt <= span.end ? 'fill-foreground text-foreground' : 'fill-muted text-muted'}
               />
-            )}
-          </g>
-        )}
-        {priority && priorityPlaced && (
-          <g data-testid="priority-from">
-            <line
-              x1={scale.x(priority.at)}
-              x2={scale.x(priority.at)}
-              y1={priorityPlaced.y - MICRO_ASCENT}
-              y2={bottom}
-              strokeWidth="1"
-              className="stroke-info"
-            />
-            <text
-              x={priorityPlaced.x}
-              y={priorityPlaced.y}
-              textAnchor={priorityPlaced.textAnchor}
-              opacity={shown(priorityPlaced)}
-              {...haloProps}
-              className="fill-info stroke-raised text-micro"
-            >
-              {priority.text}
-            </text>
-          </g>
-        )}
-        {planned && planned.at <= span.end && (
-          <g data-testid="planned-reset">
-            <line
-              x1={scale.x(planned.at)}
-              x2={scale.x(planned.at)}
-              y1={TOP - 4}
-              y2={bottom}
-              strokeWidth="1"
-              strokeDasharray="2 2"
-              className="stroke-muted"
-            />
-            {plannedPlaced && (
-              <text
-                x={plannedPlaced.x}
-                y={plannedPlaced.y}
-                textAnchor={plannedPlaced.textAnchor}
-                opacity={shown(plannedPlaced)}
-                {...haloProps}
-                className="fill-muted stroke-raised text-micro"
-              >
-                {planned.text}
-              </text>
             )}
           </g>
         )}
