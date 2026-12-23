@@ -146,3 +146,20 @@ func TestProjectKeepsAHeldAccountsDemand(t *testing.T) {
 		t.Errorf("held path ends at %.4f, want level at %.4f", last.P50, in.Used)
 	}
 }
+
+// Some providers move the reported reset at every read. The share did not
+// fall, so no window ended, and what was used before is not burnt again.
+func TestProjectReadsAMovingReset(t *testing.T) {
+	t.Parallel()
+
+	in := recorded(History, workday)
+	want := sum(Project(in).Demand, 24)
+
+	for i := range in.Samples {
+		in.Samples[i].ResetsAt = in.Samples[i].ResetsAt.Add(time.Duration(i%3) * 2 * time.Minute)
+	}
+
+	if got := sum(Project(in).Demand, 24); math.Abs(got-want) > 0.05*want {
+		t.Errorf("the next day burns %.4f, want %.4f as with a still reset", got, want)
+	}
+}

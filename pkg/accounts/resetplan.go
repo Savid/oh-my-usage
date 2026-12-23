@@ -76,11 +76,16 @@ type ResetSpent struct {
 	Used  *float64
 }
 
-// ResetHeld is the state of a saved reset the sweep does not spend now.
-const ResetHeld = "held"
+const (
+	// ResetHeld is the state of a saved reset the sweep does not spend now.
+	ResetHeld = "held"
+	// ResetNextWindow is the state of one spent only after the window it
+	// refills has reset by itself.
+	ResetNextWindow = "next-window"
+)
 
 // resetStates are the plan states this build knows; it reads any other as held.
-var resetStates = map[string]bool{"filling": true, "next-window": true, "due": true, ResetHeld: true}
+var resetStates = map[string]bool{"filling": true, ResetNextWindow: true, "due": true, ResetHeld: true}
 
 // holds names the planner's reasons for the API. Any other reads as "other".
 var holds = map[string]string{

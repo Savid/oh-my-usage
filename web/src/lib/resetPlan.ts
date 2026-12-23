@@ -132,6 +132,11 @@ function holdWords(reading: Reading, account: Account, now: number): string {
   }
 }
 
+/** Whether the gateway picks the account before its siblings now, by its own ranking. */
+function isFirst(account: Account): boolean {
+  return account.priority?.rank === 1;
+}
+
 function isBlocked(account: Account, now: number): boolean {
   const until = time(account.blockedUntil);
   return until !== undefined && until > now;
@@ -154,6 +159,16 @@ export interface PlanLine {
   resetOf?: string;
 }
 
+/**
+ * When the gateway starts to prefer an account so its window is full before its
+ * saved reset is lost: once its window has reset, and any block has lifted.
+ * It climbs the order before that, and several accounts can be preferred at once.
+ */
+function priorityFrom(reading: Reading, account: Account, now: number): number {
+  const reset = reading.state === 'next-window' ? (reading.resetsAt ?? now) : now;
+  return Math.max(reading.fillBy ?? now, reset, isBlocked(account, now) ? Date.parse(account.blockedUntil ?? '') : now);
+}
+
 function lineOf(reading: Reading, account: Account, now: number): PlanLine {
   const { kind, window, full, old, resetsAt } = reading;
   const to = full === undefined ? '' : ` to ${full}`;
@@ -167,23 +182,34 @@ function lineOf(reading: Reading, account: Account, now: number): PlanLine {
     case 'filling':
       break;
   }
-  if (account.paused) return { text: `Fills${to} only once resumed, then spends its ${kind}`, old };
+  if (account.paused) {
+    // A pause stops traffic, not the sweep: what is used now is what it is judged by.
+    const enough = reading.state === 'filling' && (reading.used ?? 0) >= (reading.minUsed ?? 0);
+    if (!enough) return { text: `Paused: its ${kind} is wasted unless it is resumed`, old };
+    const by = reading.spendBy === undefined ? '' : ` in ${formatShort(reading.spendBy - now)}`;
+    return { text: `Paused, but still spends its ${kind}${by}`, old };
+  }
   if (reading.state === 'next-window') {
+    const from = priorityFrom(reading, account, now);
+    if (resetsAt !== undefined && from > resetsAt) {
+      return { text: `Priority in ${formatShort(from - now)}, after its ${window} resets, to spend its ${kind}`, old };
+    }
     const when = resetsAt === undefined ? '' : ` in ${formatShort(resetsAt - now)}`;
     return {
-      text: `${sentence(window)} resets${when}, then fills, then spends its ${kind}`,
+      text: `Priority once its ${window} resets${when}, to spend its ${kind}`,
       old,
       resetOf: reading.limitId,
     };
   }
   if (isBlocked(account, now)) return { text: `Fills${to} once unblocked, then spends its ${kind}`, old };
-  const first = reading.fillBy !== undefined && reading.fillBy <= now ? ' first' : '';
-  return { text: `Filling${first}${to}, then spends its ${kind}`, old };
+  const from = priorityFrom(reading, account, now);
+  const turn = isFirst(account) ? 'First now' : from > now ? `Priority in ${formatShort(from - now)}` : 'Priority now';
+  return { text: `${turn}, to fill and spend its ${kind}`, old };
 }
 
 /**
  * The plan for an account's saved reset in one line, or the reset the gateway
- * just spent when it plans no other: "Filling to 98%, then spends its full
+ * just spent when it plans no other: "Priority now, to fill and spend its full
  * reset". Undefined when there is neither.
  */
 export function planLine(account: Account, now: number): PlanLine | undefined {
@@ -196,12 +222,32 @@ export function planLine(account: Account, now: number): PlanLine | undefined {
 
 /**
  * Whether the gateway is on its way to spend the planned reset by itself, so
- * it is no trouble. Not when it is held, when a pause keeps the account from
- * filling, or when the plan is too old to stand on.
+ * it is no trouble. Not when it is held, when the account is paused with too
+ * little used to spend it on, or when the plan is too old to stand on.
  */
 export function planOnTrack(account: Account, now: number): boolean {
   const reading = read(account, now);
-  return reading !== undefined && reading.state !== 'held' && !account.paused && reading.old === undefined;
+  if (!reading || reading.state === 'held' || reading.old !== undefined) return false;
+  return !account.paused || (reading.state !== 'next-window' && (reading.used ?? 0) >= (reading.minUsed ?? 0));
+}
+
+/** Whether a limit's saved reset is on its way to be spent in the window under way, so the limit does not run out first. */
+export function refillsFirst(account: Account, limitId: string | undefined, now: number): boolean {
+  const reading = read(account, now);
+  return (
+    planOnTrack(account, now) &&
+    (reading?.state === 'filling' || reading?.state === 'due') &&
+    reading.limitId === limitId
+  );
+}
+
+/** When the gateway starts to prefer the account, for the lane; undefined when it does by now, or at its reset. */
+export function priorityMark(account: Account, now: number): { at: number; text: string } | undefined {
+  const reading = read(account, now);
+  if (!reading || account.paused || !planOnTrack(account, now) || reading.state === 'due') return undefined;
+  if (reading.state === 'filling' && isFirst(account)) return undefined;
+  const at = priorityFrom(reading, account, now);
+  return at > now && at !== reading.resetsAt ? { at, text: `priority in ${formatShort(at - now)}` } : undefined;
 }
 
 /** The latest moment a reset on its way is spent, for the lane; undefined once that has come. */
@@ -250,15 +296,27 @@ function fillStep(reading: Reading, account: Account, now: number): PlanStep {
     const left = formatShort(Date.parse(account.blockedUntil ?? '') - now);
     return { state: 'now', title: waiting, note: `${share}Blocked for ${left}; it fills after that.` };
   }
-  return fillBy !== undefined && fillBy > now
-    ? {
-        state: 'now',
-        title,
-        note: `${share}The gateway prefers it, aiming to be full by this time.`,
-        at: fillBy,
-        by: true,
-      }
-    : { state: 'now', title, note: `${share}The gateway picks it first until it is full.` };
+  const turn =
+    fillBy !== undefined && fillBy > now
+      ? 'The gateway picks it sooner as its priority nears.'
+      : isFirst(account)
+        ? 'The gateway picks it first now.'
+        : 'It has priority, as may others in the same hurry.';
+  return { state: 'now', title, note: `${share}${turn}` };
+}
+
+/** The moment the gateway starts to prefer the account, while that is ahead. */
+function priorityStep(reading: Reading, account: Account, now: number): PlanStep[] {
+  const { full, resetsAt } = reading;
+  const from = priorityFrom(reading, account, now);
+  if (from <= now || (reading.state !== 'next-window' && (isFirst(account) || isBlocked(account, now)))) return [];
+  const until = `until about ${full ?? '100%'} full`;
+  const note = account.paused
+    ? 'Only once resumed: it is paused.'
+    : from === resetsAt
+      ? `The gateway prefers it from the moment it resets, ${until}.`
+      : `The gateway prefers it from then, ${until}.`;
+  return [{ state: 'next', title: 'Gets priority', note, at: from === resetsAt ? undefined : from }];
 }
 
 /** The dated ends of a plan, in the order they come. */
@@ -313,7 +371,7 @@ export function planSteps(account: Account, now: number): PlanStep[] {
     return steps;
   }
 
-  const { kind, window, full, fillBy, resetsAt } = reading;
+  const { kind, window, resetsAt } = reading;
   switch (reading.state) {
     case 'due':
       steps.push({
@@ -330,10 +388,9 @@ export function planSteps(account: Account, now: number): PlanStep[] {
       });
       break;
     case 'filling':
-      steps.push(fillStep(reading, account, now), spendStep(reading));
+      steps.push(fillStep(reading, account, now), ...priorityStep(reading, account, now), spendStep(reading));
       break;
-    case 'next-window': {
-      const later = fillBy !== undefined && resetsAt !== undefined && fillBy > resetsAt;
+    case 'next-window':
       steps.push(
         {
           state: 'now',
@@ -341,20 +398,9 @@ export function planSteps(account: Account, now: number): PlanStep[] {
           note: 'The saved reset is not spent before that.',
           at: resetsAt,
         },
-        {
-          state: 'next',
-          title: `Preferred until about ${full ?? '100%'} full`,
-          note: account.paused
-            ? 'Only once resumed: it is paused.'
-            : later
-              ? 'The gateway prefers it, aiming to be full by this time.'
-              : 'The gateway picks it first from the moment it resets.',
-          at: later ? fillBy : undefined,
-          by: later || undefined,
-        },
+        ...priorityStep(reading, account, now),
         spendStep(reading)
       );
-    }
   }
   return [...steps, ...endSteps(reading, now)];
 }

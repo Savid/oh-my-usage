@@ -216,6 +216,22 @@ export function budgetWindow<T>(
 }
 
 /**
+ * When omp's own longest block on a limit ends; undefined when none stands. A
+ * block on a model (`tier:fable`) or a service tier leaves the account's other
+ * limits serving.
+ */
+export function limitBlockedUntil(account: Account, limitId: string | undefined, now: number): number | undefined {
+  const ends = account.blocks
+    .filter(({ scope }) => {
+      const tier = /tier:(.*)$/.exec(scope)?.[1];
+      return tier === undefined || (limitId ?? '').endsWith(`:${tier}`);
+    })
+    .map(block => Date.parse(block.until));
+  const last = Math.max(0, ...ends);
+  return last > now ? last : undefined;
+}
+
+/**
  * The window an account's row is drawn for: of those that report usage, the
  * budget the account lives on (`budgetWindow`).
  */

@@ -39,7 +39,9 @@ weeks counting most, one odd day not dragging it, scaled by how the last hours r
 (hatched, with the word), up to 100% where it would run out, and down to nothing at its reset, a line named with its window and countdown (`7d ↻ 21h`). A reset beyond the edge is pointed at from it
 (`30d ↻ in 18d →`). Pointing anywhere reads every lane at that moment, recorded or forecast, in one readout per lane on a pill of the surface (`12% · 5h 0% · Fable 9%`; ahead of now, the band and what it rests on, `80% forecast · 76%–84% · based on 3 wk`): beside the crosshair, flipped left near the end, above or below the point it reads, whichever has room, never past the lane's edge; the lane's own words step aside where it lands, and the axis names the moment. Nothing on the axis is cut: a word with no room is left off.
 With too little history, no use, or old usage the server makes no forecast, and none is drawn; on a few hours
-it only says it may run out. A paused or blocked lane is level to its reset, whatever an older forecast said. When
+it only says it may run out. A paused lane is level to its reset and a blocked one until the block lifts, whatever an
+older forecast said. Where the gateway likely spends a saved reset the path drops to nothing and climbs again to the
+window's own reset, and the band spans both sides while the drop is open: a forecast, not an appointment. When
 the forecasts cannot be read, a quiet note says so and nothing ahead of now is drawn.
 An account with no usage window draws its provider's requests an hour through the gateway instead of an empty row.
 On a narrow screen the lane runs under the gutter, the whole row wide, on the same axis.
@@ -83,13 +85,15 @@ a reset early gives back only what the window has used. Only unspent resets are 
 spend yet (a tenure grant) is listed on the account's page, `not usable yet`, and never counted as lapsing.
 
 **What is planned is said as a forecast.** A gateway that spends saved resets by itself serves what it plans
-(`/v1/usage/reset-plan`), and the row says it in one quiet line under the name, in the order it happens: `Week resets
-in 69m, then fills, then spends its full reset`, `Filling to 98%, then spends its full reset`, `Full reset held: cooling
-down for 5h`, `Spent its full reset 12m ago`. A line that opens on the week's own reset takes its place, so the time is
+(`/v1/usage/reset-plan`), and the row says it in one quiet line under the name: when the gateway starts to prefer the account, and what for. `Priority in 12h, to fill and
+spend its full reset`, then `Priority now, …`, for several accounts can have it at once; only the one the gateway ranks
+first says `First now, …`. Or `Priority once its week resets in 69m, …`, `Full reset held: cooling down for 5h`, `Spent its full reset 12m ago`. A line that gives the week's own reset takes its place, so the time is
 said once. When a reset is spent depends on demand, so nothing promises a moment, only a latest one. A reset the gateway
 is on its way to spend is no trouble: its amber line on the lane gives way to a thin grey one at the latest moment it is
-spent, `full reset within 1d 8h`. It turns amber again when the reset is held, the account is paused so it never fills,
-or the plan is over 15 minutes old, which the line says. Without a plan nothing is said, never a guess. Every word of it
+spent, `full reset within 1d 8h`, and where there is room a small blue one says when its priority starts. The two never
+stand beside a run-out they make untrue: a window whose reset is spent first is not said to run out, and one that runs
+out with a reset nobody plans to spend says to spend it `once out`. It turns amber again when the reset is held, the account is paused with too little used
+to spend it on (a pause stops traffic, not the spend), or the plan is over 15 minutes old, which the line says. Without a plan nothing is said, never a guess. Every word of it
 comes from one place, `lib/resetPlan.ts`.
 
 **Priority is the gateway's, not ours.** The Priority order and each account's pill come from the gateway's own
@@ -109,13 +113,15 @@ along its top. Under the mark it answers the first question for every provider a
 window used across all its accounts, as a figure and a meter in its colour, and one short verdict on whether it
 lasts. One line each, three things, so the figures fall in columns and it fits a phone; the window, the seats and the
 next reset are in the line's name and on hover. The verdict comes from the server simulating the pool hour by hour to one
-window ahead: the seats' forecast demand drawn from the seat that resets soonest, as the gateway moves traffic off a
-spent seat, and whatever a seat has left at its reset counted as wasted. A pool that runs dry says when, `▲ out in 2d
+window ahead: the seats' forecast demand drawn in the gateway's order, from the seat most urgent to use up, planned
+saved resets refilling theirs, and whatever a seat has left when it refills, or a saved reset that expires unspent,
+counted as wasted. A pool that runs dry says when, `▲ out in 2d
 8h`, in the warning colour, its meter run on to the end; one only busy demand would run dry, `▲ may run out`. Otherwise
 it says how much capacity resets unused: quietly `on pace` when next to none, `~30% wasted`, and `▼ ~60% wasted` with a
 mark and the warning colour when much is paid for and idle; the likely range is heard and on hover (`20%–35% likely to go
 unused before resets`). The meter runs on, faint, to where the pool will stand when capacity first comes back. A pool
-with a seat that has too little history or old usage, or with seats on different plans (whose capacities are not
+with half its seats or more on old usage or too little history (fewer are left out, and the line on hover says so:
+`Forecast from 12 of 13 seats`), or with seats on different plans (whose capacities are not
 known to compare), shows no verdict rather than a made-up one.
 
 Beside it, with a broker, the gateway's traffic as it happens, drawn edge to edge over the last ten minutes with each

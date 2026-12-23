@@ -19,6 +19,7 @@ import { SourceAlerts } from './components/SourceAlerts';
 import { UsageHistoryChart } from './components/UsageHistoryChart';
 import { useAccounts } from './hooks/useAccounts';
 import { chartsSince } from './hooks/useCharts';
+import { useForecasts } from './hooks/useForecasts';
 
 const NO_SAMPLES: readonly UsageSample[] = [];
 
@@ -35,6 +36,7 @@ export function AccountPage({ accountId }: AccountPageProps): JSX.Element {
   const now = useNow();
   const config = useConfig();
   const accounts = useAccounts();
+  const forecasts = useForecasts();
 
   const history = useQuery({
     ...getAccountHistoryOptions({ path: { accountId }, query: { since: new Date(chartsSince(now)).toISOString() } }),
@@ -62,7 +64,22 @@ export function AccountPage({ accountId }: AccountPageProps): JSX.Element {
                 Loading the account…
               </p>
             ) : account ? (
-              <AccountSummary account={account} controls={config.data?.controls ?? false} samples={samples} now={now} />
+              <AccountSummary
+                account={account}
+                controls={config.data?.controls ?? false}
+                samples={samples}
+                // None over usage that could not be read again: it would be presented as current.
+                forecasts={
+                  accounts.isError
+                    ? undefined
+                    : new Map(
+                        [...forecasts.limits.values()]
+                          .filter(forecast => forecast.accountId === accountId)
+                          .map(forecast => [forecast.limitId, forecast])
+                      )
+                }
+                now={now}
+              />
             ) : (
               list && <p className="text-caption text-muted">The gateway no longer reports this account.</p>
             )}

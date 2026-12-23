@@ -159,7 +159,15 @@ startup.
   twelve hours ran. Each hour is how often it is busy times what it burns when busy, so bursty use
   is neither averaged away nor overstated. With under six hours of history, or
   no use, there is none; with only hours of it, it says only that it may run
-  out. Pools of seats on different plans get no verdict.
+  out. A saved reset the gateway plans to spend drops the share when it is
+  likely due, the band spanning both sides of it while that is open. A pool is
+  run in the gateway's order (configured priority, then the most urgent to use
+  up), its planned resets refilling their seats; how busy it was lately is read
+  over all its seats, since the gateway moves traffic between them. It cannot
+  know which conversations stay on a seat or when a five-hour window fills, so
+  it says nothing of either. A seat with old usage or little history is left
+  out and counted; half of them, or seats on different plans, and the pool gets
+  no verdict.
   `-retention` below four weeks shortens what it learns from.
 - **Sessions need the request log.** A stock omp gateway does not keep one;
   [omp-patches](https://github.com/Savid/omp-patches) adds it

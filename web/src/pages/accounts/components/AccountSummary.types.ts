@@ -1,4 +1,4 @@
-import type { Account, UsageSample } from '@/api';
+import type { Account, LimitForecast, UsageSample } from '@/api';
 
 export interface AccountSummaryProps {
   /** The account to sum up. */
@@ -9,6 +9,9 @@ export interface AccountSummaryProps {
 
   /** The account's recorded usage, for each window's pace. Empty when there is none. */
   samples: readonly UsageSample[];
+
+  /** The server's forecast of each of its limits, by limit ID. */
+  forecasts?: ReadonlyMap<string, LimitForecast>;
 
   /** The current time in milliseconds. */
   now: number;

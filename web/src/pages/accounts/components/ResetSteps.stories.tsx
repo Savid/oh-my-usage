@@ -25,7 +25,7 @@ export const Default: Story = {
 export const Filling: Story = {
   args: { account: resetPlanSeats.fillingFirst },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('At 62% now. The gateway picks it first until it is full.')).toBeInTheDocument();
+    await expect(canvas.getByText('At 62% now. The gateway picks it first now.')).toBeInTheDocument();
   },
 };
 
@@ -33,6 +33,7 @@ export const Filling: Story = {
 export const FillingInTime: Story = {
   args: { account: resetPlanSeats.filling },
   play: async ({ canvas }) => {
+    await expect(canvas.getByText('Gets priority')).toBeInTheDocument();
     await expect(canvas.getByText('Full reset kept for the next week')).toBeInTheDocument();
   },
 };

@@ -15,6 +15,8 @@ interface Shape {
   resetsIn: number;
   /** How far back its history reaches, in weeks. */
   weeks?: number;
+  /** When a block lifts and it starts to fill, in milliseconds from now. */
+  heldFor?: number;
 }
 
 /**
@@ -53,6 +55,41 @@ export function buildForecast(shape: Shape, when: (ms: number) => string = at): 
   };
 }
 
+/**
+ * A forecast with a planned saved reset, as the server shapes it: the share
+ * starts again from nothing at each `restarts`, given for the busy, the likely
+ * and the quiet run, in milliseconds from now. While only some have, the band
+ * spans both.
+ */
+export function buildPlannedForecast(
+  shape: Shape,
+  restarts: readonly (readonly [number, number, number])[]
+): LimitForecast {
+  const { accountId, limitId, used, perHour, resetsIn, weeks = 4, heldFor = 0 } = shape;
+  const moments = [
+    ...Array.from({ length: Math.ceil(resetsIn / HOUR) }, (_, hour) => hour * HOUR),
+    ...restarts.flat(),
+    resetsIn,
+  ];
+  const point = (t: number, after: boolean): LimitForecast['points'][number] => {
+    const runs = [2, 0, -2].map((spread, run) => {
+      const start = restarts.map(each => each[run]!).filter(ms => (after ? ms <= t : ms < t));
+      const hours = Math.max(0, t - Math.max(heldFor, ...start)) / HOUR;
+      const from = start.length > 0 ? 0 : used;
+      return Math.min(1, Math.max(from, from + perHour * (hours + spread * Math.sqrt(hours))));
+    });
+    return { at: at(t), p10: Math.min(...runs), p50: runs[1]!, p90: Math.max(...runs) };
+  };
+  return {
+    accountId,
+    limitId,
+    basis: { kind: 'weekly', weeks, hours: weeks * 7 * 24 },
+    points: [...new Set(moments)]
+      .sort((a, b) => a - b)
+      .flatMap(t => (restarts.flat().includes(t) ? [point(t, false), point(t, true)] : [point(t, true)])),
+  };
+}
+
 /** Forecasts for the accounts fixture: the seat climbing, the paused seat level, the Codex seat running out. */
 export const forecastsFixture: ForecastList = {
   forecasts: [
@@ -83,6 +120,7 @@ export const forecastsFixture: ForecastList = {
       provider: 'anthropic',
       limitId: 'anthropic:7d',
       seats: 2,
+      seatsLeftOut: 0,
       horizonSeconds: 7 * 24 * 3600,
       ahead: 0.52,
       wasted: { p10: 0.24, p50: 0.31, p90: 0.38 },
@@ -91,6 +129,7 @@ export const forecastsFixture: ForecastList = {
       provider: 'openai-codex',
       limitId: 'codex:7d',
       seats: 1,
+      seatsLeftOut: 0,
       horizonSeconds: 7 * 24 * 3600,
       ahead: 1,
       wasted: { p10: 0, p50: 0, p90: 0.02 },

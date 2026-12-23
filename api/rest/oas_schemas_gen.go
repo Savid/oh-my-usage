@@ -1512,7 +1512,9 @@ type LimitForecast struct {
 	LimitId   string        `json:"limitId"`
 	Basis     ForecastBasis `json:"basis"`
 	// From now, hourly, to the reset (or a week ahead without one), ending early at the moment the p50
-	// reaches 100%. Shares stop at 1.
+	// reaches 100%. Shares stop at 1. Two points at one moment are a drop: a planned saved reset spent.
+	// One planned for the next window runs the path on through that window. While the reset may or may not
+	// have been spent, the band spans both.
 	Points []ForecastPoint `json:"points"`
 	// When the p50 reaches 100% before the reset. Absent when it does not.
 	RunOutAt OptDateTime `json:"runOutAt"`
@@ -2345,7 +2347,10 @@ func (s *PauseRequest) SetPaused(val bool) {
 type PoolForecast struct {
 	Provider string `json:"provider"`
 	LimitId  string `json:"limitId"`
-	Seats    int    `json:"seats"`
+	// How many seats were simulated.
+	Seats int `json:"seats"`
+	// How many more it has whose usage is old, or whose history is too short to forecast.
+	SeatsLeftOut int `json:"seatsLeftOut"`
 	// How far ahead it was run.
 	HorizonSeconds int `json:"horizonSeconds"`
 	// The pool's used share, at p50, just before capacity first comes back.
@@ -2370,6 +2375,11 @@ func (s *PoolForecast) GetLimitId() string {
 // GetSeats returns the value of Seats.
 func (s *PoolForecast) GetSeats() int {
 	return s.Seats
+}
+
+// GetSeatsLeftOut returns the value of SeatsLeftOut.
+func (s *PoolForecast) GetSeatsLeftOut() int {
+	return s.SeatsLeftOut
 }
 
 // GetHorizonSeconds returns the value of HorizonSeconds.
@@ -2410,6 +2420,11 @@ func (s *PoolForecast) SetLimitId(val string) {
 // SetSeats sets the value of Seats.
 func (s *PoolForecast) SetSeats(val int) {
 	s.Seats = val
+}
+
+// SetSeatsLeftOut sets the value of SeatsLeftOut.
+func (s *PoolForecast) SetSeatsLeftOut(val int) {
+	s.SeatsLeftOut = val
 }
 
 // SetHorizonSeconds sets the value of HorizonSeconds.
@@ -3776,8 +3791,8 @@ type SkippedPool struct {
 	Provider string `json:"provider"`
 	LimitId  string `json:"limitId"`
 	// `mixed-plans`: its seats are on different plans, whose capacities are not known to compare;
-	// `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's
-	// usage is old.
+	// `insufficient-history`: half its seats or more have too little history or old usage, the first the
+	// former; `stale-usage`: the same, the first the latter.
 	Reason SkippedPoolReason `json:"reason"`
 }
 
@@ -3812,8 +3827,8 @@ func (s *SkippedPool) SetReason(val SkippedPoolReason) {
 }
 
 // `mixed-plans`: its seats are on different plans, whose capacities are not known to compare;
-// `insufficient-history`: a seat that is not idle has too little history; `stale-usage`: a seat's
-// usage is old.
+// `insufficient-history`: half its seats or more have too little history or old usage, the first the
+// former; `stale-usage`: the same, the first the latter.
 type SkippedPoolReason string
 
 const (
@@ -4569,7 +4584,8 @@ func (s *UsageTrendList) SetTrends(val []UsageTrend) {
 }
 
 // Capacity that resets unused within the horizon, as a share of one window's capacity of the whole
-// pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+// pool; a planned saved reset that expires unspent is a window of its seat's. `p10` is the least waste
+// (busy demand), `p90` the most (quiet demand).
 // Ref: #/components/schemas/WasteRange
 type WasteRange struct {
 	P10 float64 `json:"p10"`

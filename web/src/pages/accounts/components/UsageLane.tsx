@@ -2,6 +2,7 @@ import { useId, type JSX, type PointerEvent } from 'react';
 import clsx from 'clsx';
 import type { Limit, LimitForecast, TrafficSeries, UsageTrend } from '@/api';
 import {
+  limitBlockedUntil,
   limitSeverity,
   limitTag,
   primaryLimit,
@@ -12,8 +13,9 @@ import {
 } from '@/lib/accounts';
 import { viewAccount } from '@/lib/fleet';
 import { formatCount, formatPercent, formatShort } from '@/lib/format';
-import { planMark, planOnTrack } from '@/lib/resetPlan';
+import { planMark, planOnTrack, priorityMark, refillsFirst } from '@/lib/resetPlan';
 import { providerTone, type ProviderTone } from '@/lib/providerTones';
+import { ahead, basisWords, type Ahead } from '@/lib/pathAhead';
 import type { SparkPoint } from '@/lib/sparkline';
 import { clipPath, midnights, valueAlong, type Span } from '@/lib/timeline';
 import { useElementSize } from '@/pages/accounts/hooks/useElementSize';
@@ -177,57 +179,9 @@ function shortTag(limit: Limit, primary: Limit | undefined): string {
 /** Text with a halo of the lane's ground, so a line passing behind it never strikes it through. */
 const haloProps = { strokeWidth: 3, paintOrder: 'stroke', strokeLinejoin: 'round' } as const;
 
-/** The server's forecast as the lane draws it. */
-interface Ahead {
-  /** The p50 from now, dropping to nothing at the reset when the path ends there. */
-  points: SparkPoint[];
-  /** The band's edges, at the same moments as the path before any drop. */
-  p90: SparkPoint[];
-  p10: SparkPoint[];
-  /** When the p50 runs out before the reset. */
-  spentAt?: number;
-  /** When the p90 runs out, if the p50 does not or does later. */
-  mayRunOutAt?: number;
-  /** The reset the path ends at, when it does. */
-  resetAt?: number;
-  /** What the forecast rests on, in a few words: `based on 3 wk`. */
-  basis: string;
-}
-
-/** A forecast's path reaches the reset when it ends within a minute of it. */
-const AT_RESET_MS = 60_000;
-
-function basisWords(forecast: LimitForecast): string {
-  const { kind, weeks, hours } = forecast.basis;
-  if (kind === 'weekly') return `based on ${Math.round(weeks)} wk`;
-  if (kind === 'daily') return `based on ${Math.round(hours / 24)} d`;
-  return `based on ${Math.round(hours)} h`;
-}
-
-/** A moment the forecast names, when it is still to come: a run-out already past is not a forecast. */
-function upcoming(iso: string | undefined, now: number): number | undefined {
-  const time = iso === undefined ? undefined : Date.parse(iso);
-  return time !== undefined && time > now ? time : undefined;
-}
-
-function ahead(forecast: LimitForecast, resetsAt: number | undefined, now: number): Ahead {
-  const at = (point: LimitForecast['points'][number]): number => Date.parse(point.at);
-  const points = forecast.points.map(point => ({ time: at(point), value: point.p50 }));
-  const last = points.at(-1);
-  const spentAt = upcoming(forecast.runOutAt, now);
-  const resetAt =
-    resetsAt !== undefined && last && spentAt === undefined && Math.abs(last.time - resetsAt) <= AT_RESET_MS
-      ? resetsAt
-      : undefined;
-  return {
-    points: resetAt === undefined ? points : [...points, { time: resetAt, value: 0 }],
-    p90: forecast.points.map(point => ({ time: at(point), value: point.p90 })),
-    p10: forecast.points.map(point => ({ time: at(point), value: point.p10 })),
-    spentAt,
-    mayRunOutAt: upcoming(forecast.mayRunOutAt, now),
-    resetAt,
-    basis: basisWords(forecast),
-  };
+/** Whether a forecast climbs while the account is held: it is from before that. */
+function predates(forecast: LimitForecast, used: number, heldUntil: number): boolean {
+  return forecast.points.some(point => Date.parse(point.at) <= heldUntil && point.p50 > used + 0.005);
 }
 
 /** A held window's path: level where it stands, to its reset or the lane's end, with no band. */
@@ -242,7 +196,11 @@ function level(used: number, now: number, until: number, forecast: LimitForecast
 /** What a window is heading for, in a sentence for a screen reader. */
 function said(limit: Limit, path: Ahead, paused: boolean, now: number): string {
   const name = shortLimitLabel(limit);
-  if ((limit.usedFraction ?? 0) >= 1) return `${name} is spent until it resets.`;
+  if ((limit.usedFraction ?? 0) >= 1) {
+    return path.refillAt === undefined
+      ? `${name} is spent until it resets.`
+      : `${name} is spent until the gateway spends its saved reset.`;
+  }
   if (paused) return `${name}: paused, so it holds at ${formatPercent(limit.usedFraction ?? 0)}.`;
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
   if (path.spentAt !== undefined) {
@@ -250,9 +208,8 @@ function said(limit: Limit, path: Ahead, paused: boolean, now: number): string {
     return `${name}: at this pace it runs out in ${formatShort(path.spentAt - now)}${reset}; ${path.basis}.`;
   }
   const may = path.mayRunOutAt === undefined ? '' : `, and may run out in ${formatShort(path.mayRunOutAt - now)}`;
-  const end = path.p10.length > 0 ? path.points[path.p10.length - 1]?.value : undefined;
-  if (path.resetAt !== undefined && end !== undefined) {
-    return `${name}: at this pace it reaches ${formatPercent(end)} by its reset in ${formatShort(path.resetAt - now)}${may}; ${path.basis}.`;
+  if (path.resetAt !== undefined && path.atReset !== undefined) {
+    return `${name}: at this pace it reaches ${formatPercent(path.atReset)} by its reset in ${formatShort(path.resetAt - now)}${may}; ${path.basis}.`;
   }
   return `${name}: at this pace it stays clear of its limit for now${may}; ${path.basis}.`;
 }
@@ -382,7 +339,7 @@ function trafficBars(
  * it; at now a bold line; on the right, the forecast: dashed at its pace,
  * level while paused or blocked (hatched), to 100% where it would run out
  * (flagged, the dead time after it hatched in red) and down to nothing at
- * its reset. Its other windows are strips along the foot, each stretch as
+ * its reset, or where the gateway likely spends a saved one. Its other windows are strips along the foot, each stretch as
  * deep as it was used. An account with no window draws its provider's
  * traffic instead. Pointing anywhere reads every lane at that moment.
  */
@@ -415,26 +372,34 @@ export function UsageLane({
   const nowX = scale.x(now);
 
   const past = primary ? recorded(trends, account.id, primary, span, now) : [];
-  const blockedUntil = account.blockedUntil === undefined ? undefined : Date.parse(account.blockedUntil);
+  const blockedUntil = limitBlockedUntil(account, primary?.id, now);
   const resetsAt = primary?.resetsAt === undefined ? undefined : Date.parse(primary.resetsAt);
-  // Held (paused, or blocked by omp) it uses nothing: never a climb or a run-out, whatever an
-  // older forecast said, only level to its reset.
-  const held = paused || (blockedUntil !== undefined && blockedUntil > now);
-  const path =
+  // Held (paused, or blocked by omp) it uses nothing: never a climb or a run-out, whatever a
+  // forecast from before said, only level to its reset. One that knows of it climbs once a block
+  // lifts, and drops where a saved reset is spent, which a pause does not stop.
+  const heldUntil = paused ? Infinity : blockedUntil;
+  const outdated = heldUntil !== undefined && forecast !== undefined && predates(forecast, used ?? 0, heldUntil);
+  const read =
     primary && used !== undefined && forecast
-      ? held
+      ? outdated
         ? level(used, now, Math.min(resetsAt ?? span.end, span.end), forecast)
         : ahead(forecast, resetsAt, now)
       : undefined;
+  // A forecast from before the plan of a reset runs out where that reset is now spent first.
+  const seat = { ...account, paused };
+  const path =
+    read && read.refillAt === undefined && refillsFirst(seat, primary?.id, now)
+      ? { ...read, spentAt: undefined, mayRunOutAt: undefined }
+      : read;
   const spent = used !== undefined && used >= 1;
   const deadFrom = spent ? now : path?.spentAt;
-  const deadTo = Math.min(resetsAt ?? span.end, span.end);
+  const deadTo = Math.min(resetsAt ?? span.end, (spent ? path?.refillAt : undefined) ?? span.end, span.end);
   // Held: paused to the lane's end, or blocked until omp lifts it; nothing is used meanwhile.
-  const heldTo = paused ? span.end : blockedUntil !== undefined && blockedUntil > now ? blockedUntil : undefined;
+  const heldTo = paused ? span.end : blockedUntil;
   // A reset the gateway is on its way to spend is no trouble: a quiet mark at its latest moment, not an alarm.
-  const seat = { ...account, paused };
   const outlook = resetOutlook(account, now, planOnTrack(seat, now));
   const planned = planMark(seat, now);
+  const priority = priorityMark(seat, now);
   const lapsingAt = outlook.lapsingAt;
   const mainTag = primary ? limitTag(primary) : '';
   const bars = primary ? [] : trafficBars(traffic, account.provider, span, now);
@@ -577,12 +542,19 @@ export function UsageLane({
         : `blocked ${formatShort(heldTo - now)} · holds`
       : undefined;
   let heldPlaced = heldText ? beside(nowX, bottom - 6, heldText.toUpperCase(), width, 6) : undefined;
+  // One that would refill the window it runs out of first is best spent then: one instruction, not two dates.
+  const onceOut =
+    lapsingAt !== undefined &&
+    path?.spentAt !== undefined &&
+    path.spentAt < lapsingAt &&
+    outlook.lapsingReset?.clears?.includes(primary?.id ?? '');
+  const spendWhen = onceOut ? 'once out' : `in ${formatShort((lapsingAt ?? now) - now)}`;
   const lapsingText =
     lapsingAt === undefined
       ? undefined
       : outlook.lapsing === 1 && outlook.lapsingReset
-        ? `▲ ${resetKind(outlook.lapsingReset)}: spend in ${formatShort(lapsingAt - now)}`
-        : `▲ spend ${outlook.lapsing} in ${formatShort(lapsingAt - now)}`;
+        ? `▲ ${resetKind(outlook.lapsingReset)}: spend ${spendWhen}`
+        : `▲ spend ${outlook.lapsing} ${spendWhen}`;
   // Quiet: words with no room between now and the lane's end are left to the row's own line.
   const plannedBeside =
     planned && planned.at <= span.end ? beside(scale.x(planned.at), bottom - 6, planned.text, width) : undefined;
@@ -603,6 +575,18 @@ export function UsageLane({
       heldText.toUpperCase()
     );
   }
+
+  // On the line above where it would meet other words, and left to the row's own line where neither has room.
+  const priorityPlaced =
+    priority && priority.at <= span.end
+      ? [bottom - 6, bottom - 6 - MICRO_ASCENT - MICRO_DESCENT]
+          .map(y => beside(scale.x(priority.at), y, priority.text, width))
+          .find(
+            ({ box }) =>
+              box.left > nowX &&
+              ![resetWords, heldPlaced].some(other => other !== undefined && overlaps(other.box, box))
+          )
+      : undefined;
 
   /** The moment under the pointer, or nothing on a lane with no width. */
   const timeAt = (event: { currentTarget: SVGRectElement; clientX: number }): number | undefined => {
@@ -639,6 +623,7 @@ export function UsageLane({
             ))}
           </ul>
         )}
+        {priority && <p>The gateway gives it {priority.text}, to fill it before its saved reset is spent.</p>}
         {planned && <p>The gateway plans to spend its {planned.text} at the latest.</p>}
         {lapsingAt !== undefined && (
           <p>
@@ -830,6 +815,28 @@ export function UsageLane({
                 className={resetsAt <= span.end ? 'fill-foreground text-foreground' : 'fill-muted text-muted'}
               />
             )}
+          </g>
+        )}
+        {priority && priorityPlaced && (
+          <g data-testid="priority-from">
+            <line
+              x1={scale.x(priority.at)}
+              x2={scale.x(priority.at)}
+              y1={priorityPlaced.y - MICRO_ASCENT}
+              y2={bottom}
+              strokeWidth="1"
+              className="stroke-info"
+            />
+            <text
+              x={priorityPlaced.x}
+              y={priorityPlaced.y}
+              textAnchor={priorityPlaced.textAnchor}
+              opacity={shown(priorityPlaced)}
+              {...haloProps}
+              className="fill-info stroke-raised text-micro"
+            >
+              {priority.text}
+            </text>
           </g>
         )}
         {planned && planned.at <= span.end && (

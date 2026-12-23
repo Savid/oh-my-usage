@@ -153,7 +153,7 @@ export const PlanNextWindow: Story = {
   args: { account: resetPlanSeats.nextWindow, trends: resetPlanTrends },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Week resets in 69m, then fills, then spends its full reset'
+      'Priority once its week resets in 69m, to spend its full reset'
     );
   },
 };
@@ -161,14 +161,14 @@ export const PlanNextWindow: Story = {
 export const PlanFilling: Story = {
   args: { account: resetPlanSeats.filling, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling to 98%, then spends its full reset');
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Priority in 12h, to fill and spend its full reset');
   },
 };
 
 export const PlanFillingFirst: Story = {
   args: { account: resetPlanSeats.fillingFirst, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('First now, to fill and spend its full reset');
   },
 };
 
@@ -189,9 +189,7 @@ export const PlanHeld: Story = {
 export const PlanPaused: Story = {
   args: { account: resetPlanSeats.paused, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Fills to 98% only once resumed, then spends its full reset'
-    );
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Paused, but still spends its full reset in 1d 8h');
   },
 };
 
@@ -215,7 +213,7 @@ export const PlanOld: Story = {
   args: { account: resetPlanSeats.old, trends: resetPlanTrends },
   play: async ({ canvas }) => {
     await expect(canvas.getByTestId('row-plan')).toHaveTextContent(
-      'Filling first to 98%, then spends its full reset · plan 22m old'
+      'Priority now, to fill and spend its full reset · plan 22m old'
     );
   },
 };
@@ -223,6 +221,6 @@ export const PlanOld: Story = {
 export const PlanLongName: Story = {
   args: { account: resetPlanSeats.several, trends: resetPlanTrends },
   play: async ({ canvas }) => {
-    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
+    await expect(canvas.getByTestId('row-plan')).toHaveTextContent('Priority now, to fill and spend its full reset');
   },
 };

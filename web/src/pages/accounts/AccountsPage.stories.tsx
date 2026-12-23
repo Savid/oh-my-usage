@@ -90,13 +90,7 @@ export const Showcase: Story = {
 export const PlannedResets: Story = {
   parameters: {
     msw: {
-      handlers: [
-        forecastsHandlers.ok,
-        configHandlers.ok,
-        ...resetPlansHandlers,
-        trafficHandlers.ok,
-        breakdownHandlers.ok,
-      ],
+      handlers: [configHandlers.ok, ...resetPlansHandlers, trafficHandlers.ok, breakdownHandlers.ok],
     },
   },
   play: async ({ canvas }) => {

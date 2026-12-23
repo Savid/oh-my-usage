@@ -253,7 +253,7 @@ export const zLimitForecast = z.object({
 });
 
 /**
- * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
+ * Capacity that resets unused within the horizon, as a share of one window's capacity of the whole pool; a planned saved reset that expires unspent is a window of its seat's. `p10` is the least waste (busy demand), `p90` the most (quiet demand).
  */
 export const zWasteRange = z.object({
   p10: z.number().check(z.gte(0)),
@@ -268,6 +268,7 @@ export const zPoolForecast = z.object({
   provider: z.string(),
   limitId: z.string(),
   seats: z.int().check(z.gte(1)),
+  seatsLeftOut: z.int().check(z.gte(0)),
   horizonSeconds: z.int().check(z.gte(1)),
   ahead: z.number().check(z.gte(0)),
   wasted: zWasteRange,

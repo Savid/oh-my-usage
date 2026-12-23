@@ -4,6 +4,7 @@ import {
   accountsHandlers,
   breakdownHandlers,
   configHandlers,
+  forecastsHandlers,
   historyHandlers,
   sessionsHandlers,
   trendsHandlers,
@@ -24,7 +25,16 @@ const meta = {
   tags: ['!autodocs'],
   parameters: {
     layout: 'fullscreen',
-    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.ok, trendsHandlers.ok, ...logged] },
+    msw: {
+      handlers: [
+        configHandlers.ok,
+        accountsHandlers.ok,
+        historyHandlers.ok,
+        trendsHandlers.ok,
+        forecastsHandlers.ok,
+        ...logged,
+      ],
+    },
   },
   args: { accountId: seatFixture.id },
   // The fixtures are built against NOW_MS, so the page reads its clock there; a
@@ -59,6 +69,7 @@ export const WithoutRequestLog: Story = {
         accountsHandlers.ok,
         historyHandlers.ok,
         trendsHandlers.ok,
+        forecastsHandlers.ok,
         sessionsHandlers.unavailable,
         breakdownHandlers.unavailable,
       ],
@@ -91,7 +102,14 @@ export const Paused: Story = {
 export const Loading: Story = {
   parameters: {
     msw: {
-      handlers: [configHandlers.ok, accountsHandlers.pending, historyHandlers.pending, trendsHandlers.ok, ...logged],
+      handlers: [
+        configHandlers.ok,
+        accountsHandlers.pending,
+        historyHandlers.pending,
+        trendsHandlers.ok,
+        forecastsHandlers.ok,
+        ...logged,
+      ],
     },
   },
   play: async ({ canvas }) => {
@@ -101,7 +119,16 @@ export const Loading: Story = {
 
 export const NoHistory: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.ok, historyHandlers.empty, trendsHandlers.ok, ...logged] },
+    msw: {
+      handlers: [
+        configHandlers.ok,
+        accountsHandlers.ok,
+        historyHandlers.empty,
+        trendsHandlers.ok,
+        forecastsHandlers.ok,
+        ...logged,
+      ],
+    },
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No usage has been recorded in this period yet.')).toBeInTheDocument();
@@ -110,7 +137,16 @@ export const NoHistory: Story = {
 
 export const Unreachable: Story = {
   parameters: {
-    msw: { handlers: [configHandlers.ok, accountsHandlers.down, historyHandlers.down, trendsHandlers.ok, ...logged] },
+    msw: {
+      handlers: [
+        configHandlers.ok,
+        accountsHandlers.down,
+        historyHandlers.down,
+        trendsHandlers.ok,
+        forecastsHandlers.ok,
+        ...logged,
+      ],
+    },
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Could not reach oh-my-usage')).toBeInTheDocument();

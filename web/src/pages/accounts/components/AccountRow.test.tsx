@@ -434,7 +434,7 @@ describe('AccountRow, looking ahead', () => {
   it('says what the gateway plans for its saved reset, once, and drops the alarm it handles', () => {
     const { rerender } = render(<AccountRow {...base} account={resetPlanSeats.fillingFirst} />);
 
-    expect(screen.getByTestId('row-plan')).toHaveTextContent('Filling first to 98%, then spends its full reset');
+    expect(screen.getByTestId('row-plan')).toHaveTextContent('First now, to fill and spend its full reset');
     // It would lapse before the week resets, but the gateway spends it: a quiet mark, no alarm.
     expect(screen.queryByTestId('lapsing')).not.toBeInTheDocument();
     expect(screen.getByTestId('planned-reset')).toHaveTextContent('full reset within 1d 8h');
@@ -442,8 +442,10 @@ describe('AccountRow, looking ahead', () => {
       screen.getByText('The gateway plans to spend its full reset within 1d 8h at the latest.')
     ).toBeInTheDocument();
 
-    // Held, or paused so it never fills, it may still be lost: the alarm stands.
-    for (const account of [resetPlanSeats.held, resetPlanSeats.paused]) {
+    // Held, or paused with too little used to spend it on, it may still be lost: the alarm stands.
+    const paused = resetPlanSeats.paused;
+    const low = { ...paused, resetPlan: { ...paused.resetPlan!, minUsed: 0.5 } };
+    for (const account of [resetPlanSeats.held, low]) {
       rerender(<AccountRow {...base} account={account} />);
       expect(screen.getByTestId('lapsing')).toHaveTextContent('▲ full reset: spend in 1d 14h');
       expect(screen.queryByTestId('planned-reset')).not.toBeInTheDocument();

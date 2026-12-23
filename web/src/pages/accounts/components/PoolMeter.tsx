@@ -95,6 +95,11 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
   const mark = severityMarks[severity];
   const used = Math.min(1, pool.usedFraction);
   const verdict = forecast && verdictOf(forecast, now);
+  // What was left out is said, so the verdict is not taken for the whole pool's.
+  const partial =
+    forecast && forecast.seatsLeftOut > 0
+      ? ` Forecast from ${forecast.seats} of ${forecast.seats + forecast.seatsLeftOut} seats: the rest have old usage or too little history.`
+      : '';
   const runsOut = verdict?.short.startsWith('▲ out') ?? false;
   const ahead = forecast && (runsOut ? 1 : Math.max(used, Math.min(1, forecast.ahead)));
   const name = providerName(pool.provider);
@@ -111,7 +116,7 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
   return (
     <li
       data-testid="pool"
-      title={verdict ? `${about}. ${verdict.said}` : about}
+      title={verdict ? `${about}. ${verdict.said}${partial}` : about}
       data-severity={severity}
       className="flex min-w-0 items-center gap-2 sm:gap-3"
     >
@@ -159,7 +164,10 @@ export function PoolMeter({ pool, now, forecast }: PoolMeterProps): JSX.Element 
         {verdict && (
           <span data-testid="verdict" className={verdictClasses[verdict.tone]}>
             <span aria-hidden="true">{verdict.short}</span>
-            <span className="sr-only">{verdict.said}</span>
+            <span className="sr-only">
+              {verdict.said}
+              {partial}
+            </span>
           </span>
         )}
       </span>

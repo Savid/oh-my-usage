@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { limitSeverity, shortLimitLabel, type LimitSeverity } from '@/lib/accounts';
 import { forecast, type Forecast } from '@/lib/forecast';
 import { formatPace, formatPercent, formatShort } from '@/lib/format';
+import { ahead } from '@/lib/pathAhead';
 import { providerTone } from '@/lib/providerTones';
 import type { WindowMeterProps } from './WindowMeter.types';
 
@@ -25,6 +26,23 @@ interface Outlook {
   full: string;
   /** It runs out before it resets. */
   alarming: boolean;
+}
+
+/** Where the server's forecast has the window, when it has a saved reset spent on it before its own reset. */
+function refilled(path: ReturnType<typeof ahead>, used: number, now: number): Outlook | undefined {
+  const { refillAt, atReset } = path;
+  if (refillAt === undefined) return undefined;
+  if (used >= 1) {
+    const full = 'Spent until the gateway spends its saved reset.';
+    return { short: 'Spent until its saved reset is spent', full, alarming: false };
+  }
+  const when = formatShort(refillAt - now);
+  const then = atReset === undefined ? '' : `, then ends the window near ${formatPercent(atReset)}`;
+  return {
+    short: `Saved reset in about ${when}`,
+    full: `At this pace its saved reset is spent in about ${when}${then}.`,
+    alarming: false,
+  };
 }
 
 function outlook(view: Forecast, used: number, resetsAt: number | undefined, now: number): Outlook {
@@ -81,16 +99,35 @@ function paceOf(view: Forecast): { short: string; full: string } | undefined {
  * in the provider's colour with a tick where an even pace would be by now,
  * the share used and when it resets. Under it, in a few words, where it is
  * heading and how fast it is filling, in the warning colour when it runs out
- * before it resets; the whole sentence on hover.
+ * before it resets; the whole sentence on hover. The server's forecast says
+ * where when there is one, so this and the account's lane agree.
  */
-export function WindowMeter({ limit, provider, samples, now }: WindowMeterProps): JSX.Element {
+export function WindowMeter({
+  limit,
+  provider,
+  samples,
+  forecast: server,
+  refills = false,
+  now,
+}: WindowMeterProps): JSX.Element {
   const used = limit.usedFraction;
   const severity = limitSeverity(limit);
   const marked = severityMarks[severity];
   const tone = providerTone(provider);
   const resetsAt = limit.resetsAt === undefined ? undefined : Date.parse(limit.resetsAt);
-  const view = forecast(limit, samples, now);
-  const heading = used === undefined ? undefined : outlook(view, used, resetsAt, now);
+  const own = forecast(limit, samples, now);
+  const path = server && ahead(server, resetsAt, now);
+  const known = path && (path.spentAt !== undefined || path.atReset !== undefined);
+  const view = known ? { ...own, spentAt: path.spentAt, endsAt: path.atReset } : own;
+  // Until the forecast has the planned reset in it, it is never said to run out first.
+  const first: Outlook | undefined =
+    refills && (view.spentAt !== undefined || (used ?? 0) >= 1)
+      ? { short: 'Saved reset spent first', full: 'Its saved reset is spent before it runs out.', alarming: false }
+      : undefined;
+  const heading =
+    used === undefined
+      ? undefined
+      : ((path && refilled(path, used, now)) ?? first ?? outlook(view, used, resetsAt, now));
   // A spent window is not filling: its pace would only be noise.
   const pace = used !== undefined && used < 1 ? paceOf(view) : undefined;
   const gone = view.elapsed === undefined ? undefined : `${formatPercent(view.elapsed)} of the window gone`;

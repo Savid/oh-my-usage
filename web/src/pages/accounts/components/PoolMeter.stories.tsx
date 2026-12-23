@@ -11,6 +11,7 @@ const simulated: PoolForecast = {
   provider: 'anthropic',
   limitId: 'anthropic:7d',
   seats: 8,
+  seatsLeftOut: 0,
   horizonSeconds: 7 * 24 * 3600,
   ahead: 0.61,
   wasted: { p10: 0.19, p50: 0.27, p90: 0.34 },

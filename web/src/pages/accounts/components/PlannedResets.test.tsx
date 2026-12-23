@@ -15,7 +15,7 @@ describe('PlannedResets', () => {
       'href',
       `/accounts/${seats.due.id}`
     );
-    expect(rows[1]).toHaveTextContent('Filling to 98%, then spends its full reset');
+    expect(rows[1]).toHaveTextContent('Priority in 12h, to fill and spend its full reset');
   });
 
   it('calls out an old plan, and is not there without one', () => {

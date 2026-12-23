@@ -1,7 +1,8 @@
 import type { JSX, ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import type { Limit, UsageSample } from '@/api';
+import type { Limit, LimitForecast, UsageSample } from '@/api';
 import { render, screen } from '@/test-utils';
+import { buildPlannedForecast } from '@/test-utils/handlers';
 import { at, NOW_MS } from '@/test-utils/time';
 import { WindowMeter } from './WindowMeter';
 
@@ -44,6 +45,25 @@ describe('WindowMeter', () => {
     // The meter wears the provider's colour, with a tick where an even pace would be.
     expect(container.querySelector('rect.fill-anthropic')).toHaveAttribute('width', '50');
     expect(Number(screen.getByTestId('even-pace').getAttribute('x1'))).toBeCloseTo((5 / 7) * 100);
+  });
+
+  it('says when a saved reset is spent rather than that it runs out', () => {
+    const samples = [sample(-10, 0.3), sample(0, 0.5)];
+    const planned = buildPlannedForecast(
+      { accountId: 'a', limitId: week.id, used: 0.5, perHour: 0.02, resetsIn: 48 * HOUR },
+      [[20 * HOUR, 24 * HOUR, 30 * HOUR]]
+    );
+    const meter = (props: { forecast?: LimitForecast; refills?: boolean }): JSX.Element =>
+      list(<WindowMeter limit={week} provider="anthropic" samples={samples} now={NOW_MS} {...props} />);
+
+    const { rerender } = render(meter({ forecast: planned, refills: true }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Saved reset in about 1d');
+    expect(screen.queryByText(/Out in/)).not.toBeInTheDocument();
+
+    // Until the server's forecast is here, or when it is from before the plan.
+    rerender(meter({ refills: true }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Saved reset spent first');
+    expect(screen.queryByText(/Out in/)).not.toBeInTheDocument();
   });
 
   it('warns when it runs out before it resets', () => {

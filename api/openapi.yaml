@@ -152,15 +152,18 @@ paths:
         its reset with a p10 to p90 band, learnt from up to four weeks of its
         recorded usage: an hour-of-week profile, weighted to recent weeks,
         robust to an unusual day, pooled towards the hour of day where
-        history is thin, and scaled by how the last hours ran. A paused
+        history is thin, and scaled by how the last hours ran. A saved reset
+        the gateway plans to spend on it drops the share when it is due. A paused
         account projects no burn. A limit with too little history, no use,
         or old usage has no forecast and is left out. For each provider's
         window across its accounts, a simulation of the pool to one window
-        ahead, the gateway moving demand to the seat that resets soonest:
-        how much capacity resets unused, and when, if ever, no seat has any
-        left, a held seat's demand moving to the others. A pool is left out,
-        and listed with the reason, when a seat that is not idle has no
-        forecast or old usage, or when its seats are on different plans.
+        ahead, demand going to the seats in the gateway's order (configured
+        priority, then the most urgent to use up) and planned saved resets
+        refilling theirs: how much capacity resets unused, and when, if ever,
+        no seat has any left, a held seat's demand moving to the others. A seat with old
+        usage, or no forecast though it is not idle, is left out and counted; a
+        pool is left out, and listed with the reason, when half its seats are,
+        or when its seats are on different plans.
         Forecasts are computed at most once a minute, and again when an
         account is paused, resumed or blocked.
       responses:
@@ -937,9 +940,9 @@ components:
           enum: [mixed-plans, insufficient-history, stale-usage]
           description: >-
             `mixed-plans`: its seats are on different plans, whose capacities
-            are not known to compare; `insufficient-history`: a seat that is
-            not idle has too little history; `stale-usage`: a seat's usage is
-            old.
+            are not known to compare; `insufficient-history`: half its seats or
+            more have too little history or old usage, the first the former;
+            `stale-usage`: the same, the first the latter.
     LimitForecast:
       type: object
       description: Where one limit of one account is heading.
@@ -956,6 +959,9 @@ components:
           description: >-
             From now, hourly, to the reset (or a week ahead without one),
             ending early at the moment the p50 reaches 100%. Shares stop at 1.
+            Two points at one moment are a drop: a planned saved reset spent. One
+            planned for the next window runs the path on through that window.
+            While the reset may or may not have been spent, the band spans both.
           items:
             $ref: '#/components/schemas/ForecastPoint'
         runOutAt:
@@ -1008,7 +1014,7 @@ components:
       description: >-
         One provider's window across its accounts, simulated hour by hour to
         one window ahead.
-      required: [provider, limitId, seats, horizonSeconds, ahead, wasted]
+      required: [provider, limitId, seats, seatsLeftOut, horizonSeconds, ahead, wasted]
       properties:
         provider:
           type: string
@@ -1017,6 +1023,11 @@ components:
         seats:
           type: integer
           minimum: 1
+          description: How many seats were simulated.
+        seatsLeftOut:
+          type: integer
+          minimum: 0
+          description: How many more it has whose usage is old, or whose history is too short to forecast.
         horizonSeconds:
           type: integer
           minimum: 1
@@ -1039,7 +1050,8 @@ components:
       type: object
       description: >-
         Capacity that resets unused within the horizon, as a share of one
-        window's capacity of the whole pool. `p10` is the least waste (busy
+        window's capacity of the whole pool; a planned saved reset that expires
+        unspent is a window of its seat's. `p10` is the least waste (busy
         demand), `p90` the most (quiet demand).
       required: [p10, p50, p90]
       properties:
